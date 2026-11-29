@@ -53,7 +53,7 @@ Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-che
 - What: the digest that leads with results: a head, "What changed", "Plan", "Merged" with protected paths and unreviewed code listed, a conclusion that repeats nothing, times in the tenant's zone (#316, #324, #360, #365).
 - Run: `nightshift digest <tenant> --send` on the stable instance, after the upgrade to a commit that holds #365.
 - Expect: Slack renders the sections and dividers, with no raw markup and no cut message; times carry the tenant's zone; each plan line is the heading of a plan file with open items; when the conclusion counts unreviewed code or protected paths, "Merged" lists some of each; "Nothing waits for you" appears once; the links open the pull requests and the two searches.
-- Status: pending
+- Status: passed 2026-11-29 on 5c33066. The owner read the digest in Slack and said it reads well; the line checks are in `docs/live-checks/V6-digest-health-review-plan.md`.
 
 ### Alert counts in the digest
 

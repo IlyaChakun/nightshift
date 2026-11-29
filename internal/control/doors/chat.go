@@ -134,7 +134,11 @@ func (in *Inbox) taskFor(ctx context.Context, q *bookdb.Queries, t config.Tenant
 }
 
 func (in *Inbox) reply(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, kind string, ev chatapi.ChatEvent) error {
-	text := replyText(kind == "task_created", task.ID, chatapi.WantsRussian(t.Language.Chat, ev.Text))
+	ack, err := ackOf(ctx, q, task, kind == "task_created")
+	if err != nil {
+		return err
+	}
+	text := replyText(ack, task.ID, chatapi.WantsRussian(t.Language.Chat, ev.Text))
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: t.Name, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
 		Kind: chatapi.CardBlocker, Text: text, Thread: ev.Thread,
@@ -150,19 +154,69 @@ func (in *Inbox) reply(ctx context.Context, q *bookdb.Queries, t config.Tenant, 
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, key, card)
 }
 
-// replyText is the bot's answer to an owner message: short, in the language of the
-// message, no echo of the task text, and it says what happens next. A first message
-// opens a task; later messages in its thread add to it.
-func replyText(created bool, taskID int64, ru bool) string {
-	switch {
-	case created && ru:
-		return fmt.Sprintf("Принял, это задача #%d. Lead подготовит спеку и пришлёт её сюда на согласование.", taskID)
-	case created:
-		return fmt.Sprintf("Got it, this is task #%d. Lead will draft a spec and post it here for your OK.", taskID)
-	case ru:
-		return fmt.Sprintf("Учёл в задаче #%d.", taskID)
+// ack is what the bot's instant reply to an owner message promises.
+type ack int
+
+const (
+	ackCreated  ack = iota // a new task: Lead will draft a spec
+	ackLead                // Lead reads the message and answers it in the thread
+	ackLeadBusy            // Lead is writing a reply to an earlier message and answers this one next
+	ackOnSpec              // the spec waits for a decision: Lead reads the message only after Edit
+	ackRecorded            // the task is past Lead: the message is kept on the task, nobody answers it
+)
+
+// ackOf says what happens to an owner message, so the instant reply never stands in for Lead's
+// answer: in a task Lead is talking about, Lead answers; on a spec card, Edit sends it to Lead.
+func ackOf(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask, created bool) (ack, error) {
+	if created {
+		return ackCreated, nil
 	}
-	return fmt.Sprintf("Added to task #%d.", taskID)
+	switch flow.State(task.State) { //nolint:exhaustive // every later state only records the message
+	case flow.Idea, flow.Grilling, flow.DocChecks: // Lead's next job reads the whole thread
+		jobs, err := q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: task.ID, Role: "lead"})
+		if err != nil {
+			return ackLead, fmt.Errorf("inbox: lead jobs of task %d: %w", task.ID, err)
+		}
+		// A job that is queued, running or done with its reply not posted yet answers the earlier message.
+		if n := len(jobs); n > 0 && !jobs[n-1].ConsumedAt.Valid && (jobs[n-1].State == "queued" || jobs[n-1].State == "running" || jobs[n-1].State == "done") {
+			return ackLeadBusy, nil
+		}
+		return ackLead, nil
+	case flow.Spec, flow.DesignReview:
+		return ackOnSpec, nil
+	}
+	return ackRecorded, nil
+}
+
+// replyText is the bot's instant answer to an owner message: short, in the language of the
+// message, no echo of the task text, and it says what happens next and who answers.
+func replyText(a ack, taskID int64, ru bool) string {
+	texts := map[ack][2]string{
+		ackCreated: {
+			"Got it, this is task #%d. Lead will draft a spec and post it here for your OK.",
+			"Принял, это задача #%d. Lead подготовит спеку и пришлёт её сюда на согласование.",
+		},
+		ackLead: {
+			"Task #%d: Lead is reading this and will answer here.",
+			"Задача #%d: Lead читает и ответит здесь.",
+		},
+		ackLeadBusy: {
+			"Task #%d: Lead is finishing a reply to your earlier message and will answer this one right after.",
+			"Задача #%d: Lead дописывает ответ на прошлое сообщение и сразу после ответит на это.",
+		},
+		ackOnSpec: {
+			"Saved on task #%d. The spec waits for your decision: press Edit to send this to Lead for an answer or a new spec.",
+			"Записал в задачу #%d. Спека ждёт решения: нажми Edit, чтобы Lead ответил на это или переделал спеку.",
+		},
+		ackRecorded: {
+			"Saved on task #%d. The task is past Lead, so this message gets no answer here.",
+			"Записал в задачу #%d. Задача уже ушла от Lead, поэтому ответа здесь не будет.",
+		},
+	}[a]
+	if ru {
+		return fmt.Sprintf(texts[1], taskID)
+	}
+	return fmt.Sprintf(texts[0], taskID)
 }
 
 func (in *Inbox) log() *slog.Logger {

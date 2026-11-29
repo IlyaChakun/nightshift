@@ -6,7 +6,7 @@ Done when: raw idea → spec → tasks without a terminal; 3 duplicates get a li
 
 ## Status
 
-- Last done: Q1a held an unreserved job across a service restart. Q2 and M5 passed on the stable Mac. The tracker approval boundary passed on Postgres with the tracker twin.
+- Last done: N9, the instant chat reply says who answers an owner message. Before it: Q1a, Q2, M5, the tracker approval boundary.
 - Next: the [tracker acceptance check](../live-checks.md#tracker-projection) needs a real adapter and a test project. Q1b remains open for [funded runs](Q1a-monthly-credit-pools.md).
 - Open: L3a scheduling passed with a fake Lead on Postgres and needs a real Lead run. M4 tenant isolation, S1 on Codex, voice, support and tracker checks remain open. The owner deferred Slack. Preview acceptance belongs to phase 6 P5.
 
@@ -45,6 +45,7 @@ Phase 5 Lead work; each starts after the phase 5 thread's open PRs on `roles/` a
 - [x] N5. `feat(lead): coverage check` — code check that each number, name and negation the owner wrote is in the spec; a miss goes back once (`docs/research/safety-nets.md`); T1.
 - [x] N6. `feat(lead): independent reading` — role `reader` sees only the owner's messages and lists what "done" means; what the spec lacks goes on the spec card. Off without a `reader` chain; T1, T4 on the fake harness. Switch it on only if planted-misreading cases show a benefit on a real run (not measured).
 - [x] N8. `feat(lead): problem reports` — skill `support`, spec field `report`, buttons Create task and Not needed, two eval cases. Open: a live reproduction.
+- [ ] N9. `fix(chat): the instant reply says who answers` — an owner message in a Lead thread gets "Lead is reading this and will answer here" (or "answers right after" while a Lead job is open), on a spec card "press Edit", later "no answer here", never a bare "Added to task" that reads as the answer (market-brain task, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N9-chat-ack-says-who-answers.md)
 - [x] L5. `feat(summary): Lead run record` — model and effort asked and the model run (`usage.model`) in the S2 timeline; pins are S3.
 
 ## Scope and open work

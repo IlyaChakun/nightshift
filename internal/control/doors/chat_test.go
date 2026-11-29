@@ -27,27 +27,33 @@ func TestRouteTenantFor(t *testing.T) {
 func TestReplyText(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		created bool
-		msg     string
-		want    string
+		name string
+		ack  ack
+		msg  string
+		want string
 	}{
-		{"new, ru", true, "Тест 2: добавь в README раздел про запуск", "Принял, это задача #7. Lead подготовит спеку и пришлёт её сюда на согласование."},
-		{"new, en", true, "Add CSV export", "Got it, this is task #7. Lead will draft a spec and post it here for your OK."},
-		{"follow-up, ru", false, "Уточнение: раздел короткий, 5 строк", "Учёл в задаче #7."},
-		{"follow-up, en", false, "also a footer", "Added to task #7."},
-		{"ru with english terms", true, "Сделай retry для webhook", "Принял, это задача #7. Lead подготовит спеку и пришлёт её сюда на согласование."},
-		{"empty defaults to en", false, "", "Added to task #7."},
+		{"new, ru", ackCreated, "Тест 2: добавь в README раздел про запуск", "Принял, это задача #7. Lead подготовит спеку и пришлёт её сюда на согласование."},
+		{"new, en", ackCreated, "Add CSV export", "Got it, this is task #7. Lead will draft a spec and post it here for your OK."},
+		{"ru with english terms", ackCreated, "Сделай retry для webhook", "Принял, это задача #7. Lead подготовит спеку и пришлёт её сюда на согласование."},
+		{"Lead answers, ru", ackLead, "а разбит ли роадмап на фазы?", "Задача #7: Lead читает и ответит здесь."},
+		{"Lead answers, en", ackLead, "is the roadmap split into phases?", "Task #7: Lead is reading this and will answer here."},
+		{"Lead busy, ru", ackLeadBusy, "так а ответы будут?", "Задача #7: Lead дописывает ответ на прошлое сообщение и сразу после ответит на это."},
+		{"on a spec, en", ackOnSpec, "one more thing", "Saved on task #7. The spec waits for your decision: press Edit to send this to Lead for an answer or a new spec."},
+		{"past Lead, ru", ackRecorded, "ещё футер", "Записал в задачу #7. Задача уже ушла от Lead, поэтому ответа здесь не будет."},
+		{"empty defaults to en", ackRecorded, "", "Saved on task #7. The task is past Lead, so this message gets no answer here."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := replyText(tt.created, 7, chatapi.IsRussian(tt.msg))
+			got := replyText(tt.ack, 7, chatapi.IsRussian(tt.msg))
 			if got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 			if strings.Contains(got, tt.msg) && tt.msg != "" {
 				t.Errorf("reply echoes the message: %q", got)
+			}
+			if strings.HasPrefix(got, "Учёл") || strings.HasPrefix(got, "Added to") {
+				t.Errorf("a bare ack reads as the answer: %q", got)
 			}
 		})
 	}

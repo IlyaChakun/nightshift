@@ -91,12 +91,16 @@ func TestReplays(t *testing.T) {
 
 func TestAPullRequestNumberIsMatchedWhole(t *testing.T) {
 	t.Parallel()
-	h := journey.History{State: "checks", PR: 3,
+	h := journey.History{State: "human_review", PR: 3,
 		Events: []journey.Event{{At: at(0), Kind: "task.moved", Move: "pr_opened"}},
 		Cards:  []journey.Card{{At: at(1), Text: "pull request #30 is open"}}}
 	found := journey.Check(h, at(30), journey.DefaultLimits())
 	if len(found) != 1 || found[0].Rule != journey.RulePRInThread {
 		t.Fatalf("#30 must not count as #3: %v", found)
+	}
+	h.Cards = append(h.Cards, journey.Card{At: at(2), Text: "Saved on task #3"})
+	if found := journey.Check(h, at(30), journey.DefaultLimits()); len(found) != 1 {
+		t.Fatalf("the task's own number is not the pull request: %v", found)
 	}
 	h.Cards = append(h.Cards, journey.Card{At: at(2), Text: "https://github.com/example-owner/example-solo/pull/3"})
 	if found := journey.Check(h, at(30), journey.DefaultLimits()); len(found) != 0 {
@@ -132,6 +136,32 @@ func TestAnOwnerTurnIsNeverStalled(t *testing.T) {
 		h := journey.History{State: state, Events: []journey.Event{{At: at(0), Kind: "task.moved"}}}
 		if found := journey.Check(h, at(600), journey.DefaultLimits()); len(found) != 0 {
 			t.Errorf("%s waits for a person, not the factory: %v", state, found)
+		}
+	}
+}
+
+func TestTheClockStartsAtTheLatestApproval(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "checks",
+		Events: []journey.Event{
+			{At: at(0), Kind: "task.moved", Move: "approve"},
+			{At: at(1), Kind: "task.moved", Move: "research_needed"},
+			{At: at(60), Kind: "task.moved", Move: "approve"},
+			{At: at(70), Kind: "task.moved", Move: "pr_opened"},
+		}}
+	if found := journey.Check(h, at(75), journey.DefaultLimits()); len(found) != 0 {
+		t.Fatalf("the owner's time before the second approval is not the factory's: %v", found)
+	}
+}
+
+func TestWaitingForOthersIsNotStalled(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"grilling", "queued", "merging", "checks"} {
+		h := journey.History{State: state,
+			Events: []journey.Event{{At: at(0), Kind: "lead.reply", Text: "Which name should it greet?"}},
+			Jobs:   []journey.Job{{ID: 1, Role: "lead", State: "done", Created: at(-1), Finished: at(0)}}}
+		if found := journey.Check(h, at(120), journey.DefaultLimits()); len(found) != 0 {
+			t.Errorf("%s waits for the owner, other tasks or CI: %v", state, found)
 		}
 	}
 }

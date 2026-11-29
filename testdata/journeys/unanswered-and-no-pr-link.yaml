@@ -1,6 +1,7 @@
 # Replays the shape of a real task of 2026-11-29: the owner asked for the PR link while the spec
 # waited for Approve and got no answer; the task was released and the thread never named the
-# pull request. A question sent during Lead's turn was answered by that turn's reply. Times are
+# pull request. A question sent during Lead's turn was answered by that turn's reply. The door's
+# instant acknowledgement is no answer, and its "task #14" does not name pull request #14. Times are
 # minutes after the task was created; texts are synthetic.
 now: 60
 state: released
@@ -40,4 +41,5 @@ cards:
   - { at: 4, text: "Where is the MVP boundary?" }
   - { at: 7.6, text: "Yes: the plan is split into versions; the first is the skeleton." }
   - { at: 16.6, text: "Spec: an MVP plan section in four phases." }
+  - { at: 20, text: "Saved on task #14; Lead reads it before the next step." }
 want: [unanswered, pr_in_thread]

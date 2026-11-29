@@ -95,22 +95,26 @@ func Check(h History, now time.Time, l Limits) []Finding {
 	return out
 }
 
-// moveAt is the time of the first move that matches, or zero.
-func (h History) moveAt(match func(Event) bool) time.Time {
+// approvedAt is the time of the latest approval: a spec sent back and approved again starts
+// the clock again.
+func (h History) approvedAt() time.Time {
+	var at time.Time
 	for _, e := range h.Events {
-		if e.Kind == "task.moved" && match(e) {
+		if e.Kind == "task.moved" && e.Move == string(flow.Approve) {
+			at = e.At
+		}
+	}
+	return at
+}
+
+// prAt is the time of the first push at or after from, or zero.
+func (h History) prAt(from time.Time) time.Time {
+	for _, e := range h.Events {
+		if e.Kind == "task.moved" && e.Move == string(flow.PROpened) && !e.At.Before(from) {
 			return e.At
 		}
 	}
 	return time.Time{}
-}
-
-func (h History) approvedAt() time.Time {
-	return h.moveAt(func(e Event) bool { return e.Move == string(flow.Approve) })
-}
-
-func (h History) prAt() time.Time {
-	return h.moveAt(func(e Event) bool { return e.Move == string(flow.PROpened) })
 }
 
 func toPR(h History, now time.Time, l Limits) []Finding {
@@ -119,7 +123,7 @@ func toPR(h History, now time.Time, l Limits) []Finding {
 	if approved.IsZero() || state == flow.Canceled || state == flow.Rejected {
 		return nil
 	}
-	opened := h.prAt()
+	opened := h.prAt(approved)
 	switch {
 	case opened.IsZero() && now.Sub(approved) > l.ToPR:
 		return []Finding{{RuleToPR, fmt.Sprintf("no pull request %s after approval; the task is in %s", round(now.Sub(approved)), h.State)}}
@@ -129,11 +133,13 @@ func toPR(h History, now time.Time, l Limits) []Finding {
 	return nil
 }
 
-// stalled: the factory has the next step, no job is open, and nothing happened for Idle. In
-// checks the next step is the code host's CI, which has its own timeout.
+// stalled: an agent or a preview has the next step (a slot state), no job is open, and nothing
+// happened for Idle. In checks the next step is the code host's CI, which has its own timeout;
+// grilling waits for the owner's answer once Lead asked, and queued and merging wait for other
+// tasks.
 func stalled(h History, now time.Time, l Limits) []Finding {
 	state := flow.State(h.State)
-	if !state.InProgress() || state == flow.Checks {
+	if !state.TakesSlot() || state == flow.Checks {
 		return nil
 	}
 	last := time.Time{}
@@ -191,7 +197,8 @@ func failure(kind string) bool {
 		strings.HasSuffix(kind, ".failed") || strings.HasSuffix(kind, ".error")
 }
 
-// unanswered: an owner message with no Lead reply or card after it within Answer.
+// unanswered: an owner message with no Lead reply after it within Answer. The door's instant
+// acknowledgement ("Saved on task #N") is a card, not an answer, so cards do not count.
 func unanswered(h History, now time.Time, l Limits) []Finding {
 	var out []Finding
 	for _, e := range h.Events {
@@ -211,21 +218,17 @@ func (h History) answered(from, until time.Time) bool {
 			return true
 		}
 	}
-	for _, c := range h.Cards {
-		if after(c.At, from) && !c.At.After(until) {
-			return true
-		}
-	}
 	return false
 }
 
-// prInThread: a task with a chat thread hears about its pull request there.
+// prInThread: a task with a chat thread hears about its pull request there, as a link or as
+// "pull request #N"; a bare "#N" may be the task's own number.
 func prInThread(h History, now time.Time, l Limits) []Finding {
-	opened := h.prAt()
+	opened := h.prAt(time.Time{})
 	if h.PR == 0 || len(h.Cards) == 0 || opened.IsZero() || now.Sub(opened) <= l.Answer {
 		return nil
 	}
-	names := regexp.MustCompile(`(#|/pull/)` + strconv.Itoa(h.PR) + `\b`)
+	names := regexp.MustCompile(`(?i)(/pull/|pull request:? #)` + strconv.Itoa(h.PR) + `\b`)
 	for _, c := range h.Cards {
 		if !c.At.Before(opened) && names.MatchString(c.Text) {
 			return nil

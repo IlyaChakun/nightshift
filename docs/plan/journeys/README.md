@@ -1,6 +1,6 @@
 # Stream — Real-life journeys before each upgrade
 
-Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-11-29 ("давай делай" on the coordinator's proposal): unit and scenario tests check each part alone, while the defects of the first real tenant came from the joins and from real data. A 180 KB patch ending in a blank context line never applied and its task sat in `building` with no word in Slack; an owner question got no answer; the thread never named the pull request.
+Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-11-29, who approved the coordinator's proposal: unit and scenario tests check each part alone, while the defects of the first real tenant came from the joins and from real data. A 180 KB patch ending in a blank context line never applied and its task sat in `building` with no word in Slack; an owner question got no answer; the thread never named the pull request.
 
 Done when: every item below is merged with its test, `deploy/upgrade.sh` runs the journeys before it tags a release, and one upgrade on the owner's Mac ran them green (live check `docs/live-checks/J2-journeys-before-upgrade.md`).
 

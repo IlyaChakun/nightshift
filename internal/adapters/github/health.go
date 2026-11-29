@@ -70,12 +70,23 @@ func (c *Client) OpenPullRequests(ctx context.Context, repo string) ([]summary.P
 			HTMLURL   string    `json:"html_url"`
 			Draft     bool      `json:"draft"`
 			UpdatedAt time.Time `json:"updated_at"`
+			CreatedAt time.Time `json:"created_at"`
+			Head      struct {
+				SHA string `json:"sha"`
+			} `json:"head"`
+			Labels []struct {
+				Name string `json:"name"`
+			} `json:"labels"`
 		}
 		if err := c.do(ctx, http.MethodGet, base+"/pulls?state=open&per_page=100&page="+strconv.Itoa(page), nil, &docs); err != nil {
 			return out, err
 		}
 		for _, d := range docs {
-			out = append(out, summary.PRActivity{Number: d.Number, Title: d.Title, URL: d.HTMLURL, Draft: d.Draft, Updated: d.UpdatedAt})
+			pr := summary.PRActivity{Number: d.Number, Title: d.Title, URL: d.HTMLURL, Draft: d.Draft, Updated: d.UpdatedAt, Created: d.CreatedAt, HeadSHA: d.Head.SHA}
+			for _, l := range d.Labels {
+				pr.Labels = append(pr.Labels, l.Name)
+			}
+			out = append(out, pr)
 		}
 		if len(docs) < 100 {
 			break

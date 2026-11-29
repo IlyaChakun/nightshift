@@ -69,4 +69,7 @@ type PRActivity struct {
 	URL     string    `json:"url"`
 	Draft   bool      `json:"draft"`
 	Updated time.Time `json:"updated"`
+	Created time.Time `json:"created"`
+	HeadSHA string    `json:"head_sha,omitempty"`
+	Labels  []string  `json:"labels,omitempty"`
 }

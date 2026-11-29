@@ -21,6 +21,8 @@ Connect projects, run their previews and releases, and give them skills, packs a
    check reports.
 6. **Connect.** Merge the PR, create the tenant's chat channels and invite the bot, restart
    `nightshift`, then `nightshift tenant doctor <name> --repo-dir <checkout of main>`: no FAIL line.
+   With `slack-app`, the factory then posts one note on how to work with it into the planning
+   channel (else your chat), once, while the tenant has no task.
 
 Before a restart or a PR, `nightshift config validate --config <instance dir> --repo-dir <checkout> --tenant <name>`
 checks the instance, its tenants and the project's `.nightshift/` files against `schemas/`, and the

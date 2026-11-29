@@ -7,7 +7,7 @@ Done when: one instance builds several projects at once; an agent configures a t
 ## Status
 
 - Last done: C1, C2, M1, M2, M4, M5; M3 is built (each attempt has its own checkout, `TMPDIR` and agent HOME per tenant; the agent's files in `/tmp` go after each job). Merged, live check pending.
-- Also built: C6 (onboarding PR from the interview's drafts), live check pending.
+- Also built: C6 (onboarding PR from the interview's drafts) and C7 (health tasks leave a new tenant's PRs alone, welcome note); live check pending.
 - Next: M3b and M3c, before the first tenant of another person; the owner's own second project does not wait for them.
 - Not verified live: two tenants at once (with the M3 checks), the tenants bind mount, the one-click GitHub App creation.
 
@@ -18,6 +18,7 @@ One instance builds several projects at once; an agent configures a tenant throu
 - [x] C1. `feat(cli): nightshift config validate` — instance, providers, tenants and (`--repo-dir`) `.nightshift/` files against `schemas/`, plus references (providers, skills, packs, repos); no secrets or network; T1, T3
 - [x] C2. `docs(skills): own skill configure-tenant` — stack, skills, Lead instructions, gates, review mode via files and a PR, with C1 and `tenant doctor`; never secrets, `deploy/` or egress; runbook updated
 - [ ] C6. `feat(cli): tenant init opens the onboarding PR` — without `--discover`: validates the interview's drafts as the repository would look after the PR, writes `tenant.yaml`, proposes the blast radius file, `AGENTS.md`, `LEARNINGS.md` and a CI draft a person commits; `tenant doctor` fails on a missing blast radius file or CI; T1, end-to-end test on twins. built; [live check pending](../../live-checks/onboarding-new-tenant.md)
+- [ ] C7. `fix(periodic): health tasks and a welcome for a new tenant` — an idle PR gets no task when labelled `on-hold` or `parked`, opened before a person's first task, or with green or running CI; code reads CI and the task carries the failing checks (Builder has no code-host access); one welcome note in a new tenant's planning channel; T1, T3. built; [live check pending](../../live-checks/onboarding-new-tenant.md)
 - Proposed: [C4](C4-self-service-onboarding.md) self-service onboarding from the App installation, [C5](C5-tenant-artifact-language.md) a docs language per tenant.
 - [x] M1. `feat(dispatch): capacity.tasks per tenant` — a queued task over the cap stays `queued`; a freed slot goes to the first queued task; T1, T3
 - [x] M2. `feat(book): claim fairly across tenants` — oldest job of the tenant with the fewest running jobs per `budget.weight`, a provider's `concurrency` enforced at the claim under a lock, expired leases swept there (#250); one conductor loop per tenant, one tenant per repository; T2, T3.

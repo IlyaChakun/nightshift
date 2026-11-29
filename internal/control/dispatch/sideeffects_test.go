@@ -30,6 +30,7 @@ var repeatSafe = map[string]string{
 	"chatcmd.go Outbox.Enqueue":      "an answer to a chat command: the key holds the time of the command, so a redelivery repeats it; without a time a repeat gives a second answer card, nothing else (commands change the book only)",
 	"lead.go Outbox.Enqueue":         "the outbox key makes a second message a no-op",
 	"morning.go Outbox.Enqueue":      "the outbox key carries the day, so one digest per tenant and day",
+	"welcome.go Outbox.Enqueue":      "the outbox key is the tenant's name, so one welcome per tenant ever (TestWelcomeGoesOnceToANewTenantOnly)",
 	"tracker.go Outbox.Enqueue":      "the outbox key holds the task and its version, so a state is queued once; the adapter's Upsert gives the same task the same issue (TestTrackerProjectionAndTheTwoThingsThatComeBack)",
 	"train.go Git.Rebase":            "a rebase onto the same base is a no-op, and the journal keeps the rebased SHA",
 	"revert.go Forge.OpenPR":         "a refusal returns the open pull request of the revert branch (TestOpenPRTwiceReturnsTheSamePullRequest)",

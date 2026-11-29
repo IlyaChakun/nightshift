@@ -103,10 +103,13 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
 	}
-	blocking := false
+	var blockingRules []string
 	for _, f := range found {
-		blocking = blocking || (f.Severity == "block" && f.Status == "open")
+		if f.Severity == "block" && f.Status == "open" && !slices.Contains(blockingRules, f.RuleID) {
+			blockingRules = append(blockingRules, f.RuleID)
+		}
 	}
+	blocking := len(blockingRules) > 0
 	if environment := environmentOnly(found); len(environment) > 0 {
 		// The checks could not run (network, registry, disk): a new Builder round cannot fix
 		// that and would only spend the budget. The owner sees why; Continue runs it again.
@@ -114,7 +117,8 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return c.escalate(ctx, t, task, job, flow.JobFailed, "the checks could not run in the worker's environment ("+strings.Join(environment, ", ")+"), not because of the patch")
 	}
 	if blocking {
-		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems")
+		// The rule ids say which check blocked, so the timeline and an escalation name it.
+		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems ("+strings.Join(blockingRules, ", ")+")")
 	}
 	patch, err := c.patchOf(ctx, job)
 	if err != nil || patch == nil {

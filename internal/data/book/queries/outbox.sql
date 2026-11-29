@@ -27,3 +27,10 @@ UPDATE book.outbox SET status = 'failed', attempts = attempts + 1, last_error = 
 -- ParkOutbox holds a message until a later time without counting an attempt: quiet hours, not a failure.
 -- name: ParkOutbox :exec
 UPDATE book.outbox SET next_attempt_at = @next_attempt_at WHERE id = @id AND status = 'pending';
+
+-- ListTaskChatCards is every chat card of a task, oldest first, whatever its delivery state: the
+-- doors read the cards from here, so a chat app tenant's inbox shows what its chat shows.
+-- name: ListTaskChatCards :many
+SELECT id, payload, created_at FROM book.outbox
+WHERE task_id = @task_id AND target = 'chat'
+ORDER BY id;

@@ -59,7 +59,7 @@ func TestRemoteDoorNeedsTheToken(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cs.Close() })
 	tools, err := cs.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 8 {
+	if err != nil || len(tools.Tools) != 10 {
 		t.Fatalf("tools: %+v %v", tools, err)
 	}
 	for _, tool := range tools.Tools { // T6: no tool reaches a merge, a rollback or the settings

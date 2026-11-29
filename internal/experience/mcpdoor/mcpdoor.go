@@ -23,6 +23,8 @@ type Backend interface {
 	AddIdea(ctx context.Context, repo, text string) (id int64, title string, err error)
 	Reply(ctx context.Context, task int64, text string) error
 	Approve(ctx context.Context, task int64, card int) error
+	Continue(ctx context.Context, task int64, card int) error
+	Cancel(ctx context.Context, task int64) error
 	Timeline(ctx context.Context, task int64) ([]summary.Entry, error)
 	Digest(ctx context.Context) (summary.SentDigest, error)
 	Counters(ctx context.Context, since time.Time) (summary.Counters, error)
@@ -35,6 +37,9 @@ const (
 	ToolInbox   = "inbox"
 	ToolReply   = "reply"
 	ToolApprove = "approve"
+	// Decisions on a task that stopped: the same as the Continue and Cancel buttons of its card.
+	ToolContinue = "continue"
+	ToolCancel   = "cancel"
 	// Read tools: they show what the book holds and change nothing.
 	ToolTimeline = "task_timeline"
 	ToolDigest   = "digest"
@@ -80,6 +85,15 @@ type approveIn struct {
 	Card int   `json:"card" jsonschema:"the version field of the spec card the owner read, from inbox or status; a card replaced since is refused"`
 }
 
+type continueIn struct {
+	Task int64 `json:"task" jsonschema:"the task number of an escalated task"`
+	Card int   `json:"card" jsonschema:"the version field of its Decision needed card, from inbox or status; a card replaced since is refused"`
+}
+
+type cancelIn struct {
+	Task int64 `json:"task" jsonschema:"the task number"`
+}
+
 type okOut struct {
 	OK bool `json:"ok"`
 }
@@ -118,14 +132,14 @@ func New(b Backend, o Options) *mcp.Server {
 			})
 	}
 	if on(ToolInbox) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolInbox, Description: "Show the cards that wait for the owner's answer: Lead's questions and spec cards."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolInbox, Description: "Show the cards that wait for the owner's answer: Lead's questions, spec cards with the spec text, and the Decision needed card of a stopped task."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, inboxOut, error) {
 				cards, err := b.Inbox(ctx)
 				return nil, inboxOut{Cards: orEmpty(cards)}, err
 			})
 	}
 	if on(ToolReply) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolReply, Description: "Answer Lead's question in a task thread. Say what the owner said, in their words."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolReply, Description: "Answer Lead's question in an open task's thread. Say what the owner said, in their words. A finished task refuses it."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, okOut, error) {
 				err := b.Reply(ctx, in.Task, in.Text)
 				return nil, okOut{OK: err == nil}, err
@@ -142,8 +156,30 @@ func New(b Backend, o Options) *mcp.Server {
 				return nil, okOut{OK: err == nil}, err
 			})
 	}
+	addDecisionTools(s, b, on)
 	addReadTools(s, b, on)
 	return s
+}
+
+// addDecisionTools adds Continue and Cancel for a task that stopped and waits for the owner.
+func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
+	if on(ToolContinue) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolContinue, Description: "Run an escalated task again with a fresh budget, as the Continue button of its Decision needed card. Only when the owner said so."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in continueIn) (*mcp.CallToolResult, okOut, error) {
+				if in.Card < 1 {
+					return nil, okOut{}, fmt.Errorf("continue needs the card version from inbox or status, got %d", in.Card)
+				}
+				err := b.Continue(ctx, in.Task, in.Card)
+				return nil, okOut{OK: err == nil}, err
+			})
+	}
+	if on(ToolCancel) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolCancel, Description: "Cancel a task that should not run any more and stop its jobs. A released task cannot be canceled. Only when the owner said so."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in cancelIn) (*mcp.CallToolResult, okOut, error) {
+				err := b.Cancel(ctx, in.Task)
+				return nil, okOut{OK: err == nil}, err
+			})
+	}
 }
 
 // addReadTools adds the tools that only read the book: one task's history, the last digest and
@@ -225,6 +261,16 @@ func (d Doors) Reply(ctx context.Context, task int64, text string) error {
 // Approve implements Backend.
 func (d Doors) Approve(ctx context.Context, task int64, card int) error {
 	return d.Doors.Approve(ctx, d.Tenant, task, card, d.Source)
+}
+
+// Continue implements Backend.
+func (d Doors) Continue(ctx context.Context, task int64, card int) error {
+	return d.Doors.Continue(ctx, d.Tenant, task, card, d.Source)
+}
+
+// Cancel implements Backend.
+func (d Doors) Cancel(ctx context.Context, task int64) error {
+	return d.Doors.Cancel(ctx, d.Tenant, task, d.Source)
 }
 
 // Timeline implements Backend. Its lines quote event payloads and the reasons in job results,

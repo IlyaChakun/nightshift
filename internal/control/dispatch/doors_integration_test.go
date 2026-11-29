@@ -152,6 +152,17 @@ func TestDoorIdeaOnAChatTenantPostsInItsPlanningChannel(t *testing.T) {
 	if err != nil || got.ID != task.ID {
 		t.Fatalf("the owner's reply in the card's thread finds task %d, %v; want %d", got.ID, err, task.ID)
 	}
+	// Regression (MCP door test 2026-11-29): the inbox of a chat app tenant was always empty.
+	pending, err := d.Inbox(ctx, r.tenant)
+	if err != nil || len(pending) != 1 || pending[0].TaskID != task.ID || !strings.Contains(pending[0].Text, "Which columns?") {
+		t.Fatalf("inbox of a chat app tenant: %+v %v", pending, err)
+	}
+	if err := d.Reply(ctx, r.tenant, task.ID, "All columns", "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if pending, _ := d.Inbox(ctx, r.tenant); len(pending) != 0 {
+		t.Fatalf("an answered question is still pending: %+v", pending)
+	}
 }
 
 func TestPostingTheSameCardTwiceStoresItOnce(t *testing.T) {

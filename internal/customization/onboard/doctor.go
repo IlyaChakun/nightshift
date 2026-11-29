@@ -69,7 +69,27 @@ func (d Doctor) Run() []Result {
 		out = append(out, d.ci(project))
 	}
 	out = append(out, d.secrets()...)
+	out = append(out, d.privateFiles()...)
 	return append(out, d.readiness(project)...)
+}
+
+// privateLooking are files that usually hold one person's local context or secrets; in a public
+// repository anyone reads them, and agents read them as instructions.
+var privateLooking = []string{"CLAUDE.local.md", "AGENTS.local.md", ".claude/settings.local.json", ".env", ".env.local", "id_rsa", "id_ed25519", ".npmrc", ".netrc"}
+
+// privateFiles warns about files in the checkout that look personal. It cannot see whether the
+// repository is public, so it says what to check.
+func (d Doctor) privateFiles() []Result {
+	var found []string
+	for _, f := range privateLooking {
+		if exists(d.Repo, f) {
+			found = append(found, f)
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return []Result{{"personal files", Warn, "in the checkout: " + strings.Join(found, ", ") + "; if they are committed, anyone who can read the repository reads them", "remove them from the repository (and its history if they held a secret), or keep the repository private"}}
 }
 
 // Failed reports whether any check failed.

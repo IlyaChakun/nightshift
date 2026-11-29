@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,8 @@ import (
 	"github.com/ilyachakun/nightshift/internal/assurance/policy"
 	"github.com/ilyachakun/nightshift/internal/control/dispatch"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/control/mask"
+	"github.com/ilyachakun/nightshift/internal/control/outbox"
 	"github.com/ilyachakun/nightshift/internal/control/routing"
 	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
@@ -639,5 +642,36 @@ func TestRoundAfterAMergedPullRequestStartsFromTheBase(t *testing.T) {
 	r.twin.Merge("example/app", 1)
 	if got, err = r.c.StartFrom(ctx, r.task, main); err != nil || got != main {
 		t.Fatalf("a merged pull request: starts from %s, want main %s (%v)", got, main, err)
+	}
+}
+
+// Regression (onboarding of a new tenant, 2026-11-29, and its review): checks the code host
+// refused to start tell the owner once and keep the task in checks, so the checks that run after
+// the owner's fix move it on, with no Builder round spent.
+func TestCIThatNeverStartedWaitsInChecksAndTellsTheOwnerOnce(t *testing.T) {
+	r := newRig(t)
+	r.c.Outbox = &outbox.Outbox{Pool: r.c.Pool, Mask: mask.NewMasker("x-secret-value")}
+	r.tenant.People.Owner.Chat = "D-owner"
+	r.advance()
+	r.finish(r.patchFor("feature.txt", "done\n"))
+	r.advance()
+	head := r.task.HeadSha.String
+	r.twin.SetChecks("example/app", head, fake.Check{Name: "verify", Status: "completed", Conclusion: "failure", HostNote: "The job was not started because your spending limit needs to be increased."})
+	r.advance()
+	r.advance()
+	var cards int
+	if err := r.c.Pool.QueryRow(t.Context(), `SELECT count(*) FROM book.outbox WHERE idempotency_key = $1`, fmt.Sprintf("ci-not-started:%d:%s", r.task.ID, head)).Scan(&cards); err != nil {
+		t.Fatal(err)
+	}
+	if r.task.State != "checks" || cards != 1 {
+		t.Fatalf("refused CI: state %s, %d cards", r.task.State, cards)
+	}
+	if jobs, _ := r.q.ListTaskJobs(t.Context(), bookdb.ListTaskJobsParams{TaskID: r.task.ID, Role: "builder"}); len(jobs) != 1 {
+		t.Fatalf("refused CI started a Builder round: %d jobs", len(jobs))
+	}
+	r.twin.SetChecks("example/app", head, fake.Check{Name: "verify", Status: "completed", Conclusion: "success"})
+	r.advance()
+	if r.task.State != "review" {
+		t.Fatalf("CI after the fix left the task in %s", r.task.State)
 	}
 }

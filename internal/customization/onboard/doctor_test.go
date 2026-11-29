@@ -211,3 +211,13 @@ func TestDoctorWarnsAboutAStackWithoutItsFiles(t *testing.T) {
 		t.Fatal("a present stack needs no warning")
 	}
 }
+
+// Regression (a tenant repository went public, 2026-11-29): the doctor said nothing about
+// files that look personal.
+func TestDoctorWarnsAboutPersonalLookingFiles(t *testing.T) {
+	t.Parallel()
+	repo := fstest.MapFS{".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), "CLAUDE.local.md": file("x"), ".env": file("x")}
+	if r, ok := byName(doctor(repo, "", "", "inbox").Run(), "personal files"); !ok || r.Status != onboard.Warn || !strings.Contains(r.Detail, "CLAUDE.local.md, .env") {
+		t.Fatalf("personal files: %+v", r)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ilyachakun/nightshift/internal/assurance/policy"
+	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/control/deploy"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
@@ -231,6 +232,11 @@ func (c *Conductor) checks(ctx context.Context, t config.Tenant, task bookdb.Boo
 	if err != nil {
 		return fmt.Errorf("conductor: ci of task %d: %w", task.ID, err)
 	}
+	if why := ciNotStarted(res, task, c.now()); why != "" {
+		// A fix to the patch cannot start CI, so Builder gets nothing. The task stays in checks
+		// and moves on by itself once CI reports after the owner's fix.
+		return c.tellCINotStarted(ctx, t, task, why)
+	}
 	switch res.State {
 	case codehost.CIPending:
 		// Nothing to do until CI reports.
@@ -320,4 +326,32 @@ func (c *Conductor) queued(ctx context.Context, t config.Tenant, task bookdb.Boo
 	case depsWaiting:
 	}
 	return nil
+}
+
+// ciSilence is how long a pushed head may go without any check reporting before the owner is
+// told that CI did not start.
+const ciSilence = 30 * time.Minute
+
+// ciNotStarted says why CI never ran on the head, or "" while it may still run: checks the code
+// host refused to start, or no check at all for ciSilence since the task entered checks.
+func ciNotStarted(res codehost.CIResult, task bookdb.BookTask, now time.Time) string {
+	if res.State == codehost.CIFailure && res.NotStarted {
+		return "the code host refused to start the checks for the account (billing or a spending limit). Fix it in the account's billing settings and run the checks again."
+	}
+	if res.State == codehost.CIPending && res.Reported == 0 && task.UpdatedAt.Valid && now.Sub(task.UpdatedAt.Time) >= ciSilence {
+		return fmt.Sprintf("no check reported on the pull request in %d minutes. Actions may be off for the repository, out of minutes or blocked by billing, or no workflow runs on pull requests. Fix it and push or run the checks again.", int(ciSilence.Minutes()))
+	}
+	return ""
+}
+
+// tellCINotStarted tells the owner once per head; the outbox key keeps it from repeating.
+func (c *Conductor) tellCINotStarted(ctx context.Context, t config.Tenant, task bookdb.BookTask, why string) error {
+	ref, ok := ownerThread(t, task)
+	if !ok || c.Outbox == nil {
+		c.log().WarnContext(ctx, "CI did not start and the owner has no chat to hear it", "tenant", t.Name, "task", task.ID, "why", why)
+		return nil
+	}
+	text := fmt.Sprintf("CI did not start on pull request #%d of task #%d: %s The task waits in checks and goes on when CI reports.", prNumber(task), task.ID, why)
+	key := fmt.Sprintf("ci-not-started:%d:%s", task.ID, task.HeadSha.String)
+	return c.postCard(ctx, bookdb.New(c.Pool), task, chatapi.CardBlocker, text, nil, ref, key)
 }

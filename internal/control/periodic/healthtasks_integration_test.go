@@ -39,7 +39,7 @@ func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	src := &healthSource{
 		alerts: []summary.Alert{{Number: 4, Rule: "go/x", Severity: "high", Path: "a.go", Created: now.Add(-40 * time.Hour)}},
-		prs:    []summary.PRActivity{{Number: 7, Title: "t", Updated: now.Add(-30 * time.Hour), Created: time.Now().Add(time.Hour)}},
+		prs:    []summary.PRActivity{{Number: 7, Title: "t", Updated: now.Add(-30 * time.Hour), Created: time.Now().Add(time.Hour), Author: "Example-Owner"}}, // logins ignore case
 	}
 	// Idle pull requests count only after a person gave the tenant work.
 	if _, err := doors.AddTask(ctx, pool, tenant, "example-owner/example-solo", "first work", "owner", doors.Plan{}); err != nil {
@@ -80,7 +80,7 @@ func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 
 func soloTenant() config.Tenant {
 	t := config.Tenant{Name: "example-solo", Governance: "solo", Repos: []string{"github.com/example-owner/example-solo"}}
-	t.People.Owner.Chat = "U0OWNER"
+	t.People.Owner.Chat, t.People.Owner.GitHub = "U0OWNER", "example-owner"
 	t.People.Approvers = []string{"owner"}
 	return t
 }

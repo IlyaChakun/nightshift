@@ -26,6 +26,8 @@ irreversible is never taken that way.
 
 ## Taken
 
+- 2026-11-29 (owner, Mac thread): the owner's second tenant runs with review mode `off` during its MVP, until its first deploy or real broker keys; only `.github/` and `.nightshift/` stay `critical` there. Spec approval is not delegated: no per-tenant switch exists yet (proposed: `docs/plan/tenants/C10-delegated-spec-approval.md`).
+
 - 2026-11-28 (owner, Mac thread, 19:46 and 20:12 UTC: "turn review off in the test project", then "I already wrote that"): the sandbox tenant `example-solo` runs test rounds without required human review, so the factory merges after its own Verifier. The instruction stands until the owner revokes it. The human gates were proven live in V4 the same day (tasks #1010 and #1011). The tenant `nightshift` keeps the owner's Approve. Rules for the session that runs the rounds: `.agents/skills/live-validation`.
 
 - 2026-11-28 (owner, in the project chat): the Verifier's acceptance job browses through a pinned Playwright MCP server in the worker image, writing only screenshots to its evidence directory, with no shell or file tools (ADR 0029). The OK covers the new image dependency and the MCP server for this role.

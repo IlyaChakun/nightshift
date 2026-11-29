@@ -85,7 +85,7 @@ func TestHealthReadsAlertsOpenPullRequestsAndFailedChecks(t *testing.T) {
 			_, _ = fmt.Fprint(w, `[{"number":4,"html_url":"https://x/a4","created_at":"2026-11-25T17:20:00Z","rule":{"id":"go/x","severity":"error","security_severity_level":"high"},"most_recent_instance":{"location":{"path":"a.go"}}},
  {"number":5,"html_url":"https://x/a5","created_at":"2026-11-25T18:00:00Z","rule":{"id":"go/y","severity":"warning"},"most_recent_instance":{"location":{"path":"b.go"}}}]`)
 		case "/repos/example/app/pulls":
-			_, _ = fmt.Fprint(w, `[{"number":9,"title":"new","html_url":"https://x/9","updated_at":"2026-11-26T08:00:00Z"},{"number":3,"title":"old","html_url":"https://x/3","draft":true,"updated_at":"2026-11-20T08:00:00Z","created_at":"2026-11-19T08:00:00Z","head":{"sha":"abc"},"labels":[{"name":"on-hold"}]}]`)
+			_, _ = fmt.Fprint(w, `[{"number":9,"title":"new","html_url":"https://x/9","updated_at":"2026-11-26T08:00:00Z"},{"number":3,"title":"old","html_url":"https://x/3","draft":true,"updated_at":"2026-11-20T08:00:00Z","created_at":"2026-11-19T08:00:00Z","head":{"sha":"abc"},"labels":[{"name":"on-hold"}],"user":{"login":"someone"}}]`)
 		case "/repos/example/app/commits/main/check-runs":
 			_, _ = fmt.Fprintf(w, `{"check_runs":[{"name":"verify","conclusion":"failure"},{"name":"codeql","conclusion":%q},{"name":"ci-ok","conclusion":"success"}]}`, "cancel"+"led") // the code host's spelling
 		default:
@@ -99,7 +99,7 @@ func TestHealthReadsAlertsOpenPullRequestsAndFailedChecks(t *testing.T) {
 		t.Fatalf("alerts = %+v, %v", alerts, err)
 	}
 	prs, err := c.OpenPullRequests(t.Context(), "example/app")
-	if err != nil || len(prs) != 2 || prs[0].Number != 3 || !prs[0].Draft || prs[0].HeadSHA != "abc" || prs[0].Created.Day() != 19 || len(prs[0].Labels) != 1 || prs[0].Labels[0] != "on-hold" {
+	if err != nil || len(prs) != 2 || prs[0].Number != 3 || !prs[0].Draft || prs[0].HeadSHA != "abc" || prs[0].Created.Day() != 19 || len(prs[0].Labels) != 1 || prs[0].Labels[0] != "on-hold" || prs[0].Author != "someone" {
 		t.Fatalf("prs = %+v, %v (least recently updated first)", prs, err)
 	}
 	failed, err := c.DefaultBranchFailures(t.Context(), "example/app")

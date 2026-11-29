@@ -329,6 +329,30 @@ func TestCIDetailOfAFailingCheck(t *testing.T) {
 	}
 }
 
+// Regression (onboarding of a new tenant, 2026-11-29): a run the code host refused to start for
+// the account is told apart from a failure, and a run held in a queue counts as reported.
+func TestCINamesChecksThatNeverStarted(t *testing.T) {
+	t.Parallel()
+	c, srv := setup(t)
+	head := strings.Repeat("d", 40)
+	refusal := "The job was not started because recent account payments have failed or your spending limit needs to be increased."
+	srv.SetChecks(repo, head, fake.Check{Name: "verify", Status: "completed", Conclusion: "failure", HostNote: refusal})
+	if r, err := c.CI(t.Context(), repo, head); err != nil || r.State != codehost.CIFailure || !r.NotStarted {
+		t.Fatalf("refused run: %+v, %v", r, err)
+	}
+	// A real failure beside it is Builder's; a test that prints the words on a line is too.
+	srv.SetChecks(repo, head,
+		fake.Check{Name: "verify", Status: "completed", Conclusion: "failure", HostNote: refusal},
+		fake.Check{Name: "test", Status: "completed", Conclusion: "failure", Annotations: []string{refusal}})
+	if r, err := c.CI(t.Context(), repo, head); err != nil || r.NotStarted {
+		t.Fatalf("a real failure is not a refusal: %+v, %v", r, err)
+	}
+	srv.SetChecks(repo, head, fake.Check{Name: "verify", Status: "queued", Waiting: true})
+	if r, err := c.CI(t.Context(), repo, head); err != nil || r.State != codehost.CIPending || r.Reported != 1 {
+		t.Fatalf("waiting run: %+v, %v", r, err)
+	}
+}
+
 // A call that died after GitHub opened the pull request but before the factory recorded its
 // number is repeated by the next tick (plan R2, ADR 0018): it must get the same pull request.
 func TestOpenPRTwiceReturnsTheSamePullRequest(t *testing.T) {

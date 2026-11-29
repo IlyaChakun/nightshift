@@ -1,15 +1,15 @@
 package trustedgit_test
 
 import (
+	"fmt"
 	"io/fs"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"pgregory.net/rapid"
 
 	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
 )
@@ -18,6 +18,7 @@ import (
 type file struct {
 	body string
 	exec bool
+	link bool // body is the link's target
 }
 
 // roundTrip commits before as the base, makes the worker's change with edit in a checkout,
@@ -113,6 +114,14 @@ func TestPatchesSurviveTheRoundTrip(t *testing.T) {
 			}},
 		"mode change only": {map[string]file{"run.sh": {body: "#!/bin/sh\necho hi\n"}},
 			func(t *testing.T, d string) { chmod(t, d, "run.sh", 0o755) }},
+		"exec bit removed": {map[string]file{"run.sh": {body: "#!/bin/sh\necho hi\n", exec: true}},
+			func(t *testing.T, d string) { chmod(t, d, "run.sh", 0o644) }},
+		"symlink added": {map[string]file{"target.txt": {body: "x\n"}},
+			func(t *testing.T, d string) {
+				if err := os.Symlink("target.txt", filepath.Join(d, "link.txt")); err != nil {
+					t.Fatal(err)
+				}
+			}},
 		"delete": {map[string]file{"gone.txt": {body: "x\n"}, "kept.txt": {body: "y\n"}},
 			func(t *testing.T, d string) { remove(t, d, "gone.txt") }},
 		"names with spaces and unicode": {nil,
@@ -127,25 +136,34 @@ func TestPatchesSurviveTheRoundTrip(t *testing.T) {
 }
 
 // TestRandomTextEditsSurviveTheRoundTrip edits files made of the lines that broke patches before:
-// blank, space-only, trailing spaces, carriage returns, and no final newline.
+// blank, space-only, trailing spaces, carriage returns, and no final newline. The cases come from
+// a fixed seed, so a failure names a case that runs again the same way.
 func TestRandomTextEditsSurviveTheRoundTrip(t *testing.T) {
 	t.Parallel()
-	line := rapid.SampledFrom([]string{"", " ", "  ", "a", "a ", "b\t", "\r", "c\r", "same"})
-	text := func(t *rapid.T, label string) string {
-		lines := rapid.SliceOfN(line, 0, 12).Draw(t, label)
-		s := strings.Join(lines, "\n")
-		if rapid.Bool().Draw(t, label+" ends in a newline") {
+	lines := []string{"", " ", "  ", "a", "a ", "b\t", "\r", "c\r", "same"}
+	rnd := rand.New(rand.NewPCG(2026, 1129)) //nolint:gosec // G404: test data from a fixed seed, not a secret
+	text := func() string {
+		n := rnd.IntN(12)
+		parts := make([]string, n)
+		for i := range parts {
+			parts[i] = lines[rnd.IntN(len(lines))]
+		}
+		s := strings.Join(parts, "\n")
+		if rnd.IntN(2) == 0 {
 			s += "\n"
 		}
 		return s
 	}
-	rapid.Check(t, func(rt *rapid.T) {
-		before, after := text(rt, "before"), text(rt, "after")
+	for i := range 30 {
+		before, after := text(), text()
 		if before == after {
 			after += "x\n"
 		}
-		checkRoundTrip(t, map[string]file{"doc.txt": {body: before}}, func(d string) { write(t, d, "doc.txt", after) })
-	})
+		t.Run(fmt.Sprintf("case %d", i), func(t *testing.T) {
+			t.Parallel()
+			checkRoundTrip(t, map[string]file{"doc.txt": {body: before}}, func(d string) { write(t, d, "doc.txt", after) })
+		})
+	}
 }
 
 func writeTree(t *testing.T, dir string, files map[string]file) {
@@ -197,15 +215,20 @@ func readTree(t *testing.T, dir string) map[string]file {
 			}
 			return nil
 		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			out[rel] = file{body: target, link: true}
+			return err
+		}
 		b, err := os.ReadFile(path) //nolint:gosec // G304: a path inside the test's temp dir
 		if err != nil {
 			return err
 		}
 		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err
 		}

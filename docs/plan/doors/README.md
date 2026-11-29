@@ -6,9 +6,9 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I1–I5 (inbox adapter, CLI, `nightshift mcp` over stdio, the remote door over HTTPS, `nightshift setup` picks the door).
-- Next: I6 (tunnel profile), I7 (read tools), then the live check I8 on the Mac.
-- Not verified live: the remote MCP door (decision 7).
+- Last done: I6 (the `tunnel` profile with ngrok; a token per tenant, so tenants share one address and the token picks the tenant).
+- Next: I7 (read tools), then the live check I8 on the Mac (`docs/live-checks/I8-remote-door-claude-ai.md`); it needs the owner's ngrok account.
+- Not verified live: the remote MCP door and the tunnel (decision 7).
 
 ## Items
 
@@ -18,9 +18,9 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
 
 - [x] I1–I3. inbox adapter, CLI `status`, `inbox`, `reply`, `approve`, and `nightshift mcp` over stdio
 - [x] I4–I5. remote door over HTTPS (off by default, loopback, short-scope token; T6); `nightshift setup` picks the door
-- [ ] I6. `feat(deploy): reach the remote door` — `nightshift` publishes no port, so a tunnel cannot reach its
-  loopback listener (`deploy/docker-compose.yml`); add an opt-in `tunnel` profile with the ngrok agent
-  (decision 17, `docs/research/remote-door-tunnel.md`); T6: no profile, no listener
+- [x] I6. `feat(deploy): reach the remote door` — opt-in `tunnel` profile whose ngrok agent shares nightshift's
+  loopback (decision 17); a token per tenant (`tenants/<name>/mcp_token`), so tenants on one address share
+  the tunnel and a connector reaches only its own tenant; T6. Live check pending (I8)
 - [ ] I7. `feat(mcp): read tools for results` — `task_timeline` (as `nightshift status --task`), `digest`
  , `counters` (24-hour task, token and cost counts behind Grafana); T1
 - [ ] I8. Live check on the Mac (decision 7): a claude.ai connector with a static bearer reaches the door through

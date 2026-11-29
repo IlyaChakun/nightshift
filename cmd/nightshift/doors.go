@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -287,41 +289,90 @@ func mcpCmd(args []string, stderr io.Writer) int {
 	return exitOK
 }
 
-// secretMCPToken is the file in the secrets directory that holds the remote door's token.
+// secretMCPToken is the file that holds a remote door's token: tenants/<name>/mcp_token for one
+// tenant, or mcp_token in the secrets directory when only one tenant opens the door.
 const secretMCPToken = "mcp_token"
 
+// remoteListener is one loopback address and the tenants served on it, each with its own token.
+type remoteListener struct {
+	addr    string
+	tenants []config.Tenant
+	tokens  []string
+}
+
+// planRemoteDoors groups the tenants that open the remote door by listen address, so tenants
+// on one address share one tunnel and the token picks the tenant. A tenant's token is its own
+// tenants/<name>/mcp_token; the instance's mcp_token serves only when a single tenant opens the
+// door, so one connector never reaches two tenants.
+func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) ([]remoteListener, error) {
+	var open []config.Tenant
+	for _, name := range slices.Sorted(maps.Keys(tenants)) {
+		if t := tenants[name]; t.MCP.Remote.Listen != "" {
+			open = append(open, t)
+		}
+	}
+	var out []remoteListener
+	byAddr := map[string]int{}
+	for _, t := range open {
+		addr := t.MCP.Remote.Listen
+		if err := mcpdoor.ValidateListen(addr); err != nil {
+			return nil, fmt.Errorf("tenant %s: %w", t.Name, err)
+		}
+		ts, err := sec.Tenant(t.Name)
+		if err != nil {
+			return nil, err
+		}
+		token, err := ts.Read(secretMCPToken)
+		if err != nil && len(open) == 1 {
+			token, err = sec.Read(secretMCPToken)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("tenant %s: the remote MCP door needs tenants/%s/%s (or %s when only one tenant opens the door): %w",
+				t.Name, t.Name, secretMCPToken, secretMCPToken, err)
+		}
+		i, ok := byAddr[addr]
+		if !ok {
+			i = len(out)
+			byAddr[addr] = i
+			out = append(out, remoteListener{addr: addr})
+		}
+		out[i].tenants = append(out[i].tenants, t)
+		out[i].tokens = append(out[i].tokens, strings.TrimSpace(token))
+	}
+	return out, nil
+}
+
 // startRemoteDoors serves the remote MCP door of every tenant that names a listen address in
-// its tenant.yaml. It is off by default; the address must be loopback and the token comes from
-// the secrets directory.
+// its tenant.yaml. It is off by default; the address must be loopback and each tenant has its
+// own token (planRemoteDoors).
 func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, ob *outbox.Outbox) error {
 	d := &doors.Doors{Pool: pool, Outbox: ob, Mover: &flow.Mover{Pool: pool}}
-	for _, t := range inst.Tenants {
-		addr := t.MCP.Remote.Listen
-		if addr == "" {
-			continue
+	listeners, err := planRemoteDoors(inst.Tenants, sec)
+	if err != nil {
+		return err
+	}
+	for _, l := range listeners {
+		names := make([]string, 0, len(l.tenants))
+		ds := make([]mcpdoor.Door, 0, len(l.tenants))
+		for i, t := range l.tenants {
+			names = append(names, t.Name)
+			ds = append(ds, mcpdoor.Door{Backend: mcpdoor.Doors{Doors: d, Tenant: t, Source: mcpdoor.SourceRemote}, Token: l.tokens[i]})
 		}
-		if err := mcpdoor.ValidateListen(addr); err != nil {
-			return fmt.Errorf("tenant %s: %w", t.Name, err)
-		}
-		token, err := sec.Read(secretMCPToken)
+		h, err := mcpdoor.RemoteMux(ds, mcpdoor.Options{Version: version})
 		if err != nil {
-			return fmt.Errorf("tenant %s: the remote MCP door needs %s: %w", t.Name, secretMCPToken, err)
+			return fmt.Errorf("tenants %s: %w", strings.Join(names, ", "), err)
 		}
-		h, err := mcpdoor.RemoteHandler(mcpdoor.Doors{Doors: d, Tenant: t, Source: mcpdoor.SourceRemote}, strings.TrimSpace(token), mcpdoor.Options{Version: version})
-		if err != nil {
-			return fmt.Errorf("tenant %s: %w", t.Name, err)
-		}
-		srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
+		srv := &http.Server{Addr: l.addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
 		wg.Go(func() {
 			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-				log.ErrorContext(ctx, "remote mcp door stopped", "tenant", t.Name, "error", err)
+				log.ErrorContext(ctx, "remote mcp door stopped", "tenants", names, "error", err)
 			}
 		})
 		wg.Go(func() {
 			<-ctx.Done()
 			_ = srv.Shutdown(context.WithoutCancel(ctx))
 		})
-		log.InfoContext(ctx, "remote mcp door listening", "tenant", t.Name, "addr", addr)
+		log.InfoContext(ctx, "remote mcp door listening", "tenants", names, "addr", l.addr)
 	}
 	return nil
 }

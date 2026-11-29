@@ -3,6 +3,7 @@ package mcpdoor
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,19 +18,55 @@ const (
 	SourceRemote = "mcp-remote"
 )
 
-// RemoteHandler serves the tools over streamable HTTP for a claude.ai project, which cannot
-// reach a local process. Every request needs `Authorization: Bearer <token>`. The caller picks
-// the tools (Options.Allowed) and binds the listener to loopback; see ValidateListen.
+// Door is one tenant's tools behind its own bearer token.
+type Door struct {
+	Backend Backend
+	Token   string
+}
+
+// RemoteHandler serves one tenant's tools over streamable HTTP; see RemoteMux.
 func RemoteHandler(b Backend, token string, o Options) (http.Handler, error) {
-	if len(token) < minTokenLen {
-		return nil, fmt.Errorf("mcp remote: the token must be at least %d characters", minTokenLen)
+	return RemoteMux([]Door{{Backend: b, Token: token}}, o)
+}
+
+// RemoteMux serves the tools over streamable HTTP for a claude.ai project, which cannot reach a
+// local process. Several tenants may share one listener, and so one tunnel address: the bearer
+// token of a request picks the tenant, so a connector reaches only the tenant whose token it
+// holds. Every request needs `Authorization: Bearer <token>`; two doors with the same token are
+// refused. The caller picks the tools (Options.Allowed) and binds the listener to loopback; see
+// ValidateListen.
+func RemoteMux(doors []Door, o Options) (http.Handler, error) {
+	if len(doors) == 0 {
+		return nil, errors.New("mcp remote: no door to serve")
 	}
-	want := sha256.Sum256([]byte(token))
-	srv := New(b, o)
-	inner := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)
+	type route struct {
+		hash  [sha256.Size]byte
+		inner http.Handler
+	}
+	routes := make([]route, 0, len(doors))
+	for i, d := range doors {
+		if len(d.Token) < minTokenLen {
+			return nil, fmt.Errorf("mcp remote: the token must be at least %d characters", minTokenLen)
+		}
+		h := sha256.Sum256([]byte(d.Token))
+		for _, r := range routes {
+			if r.hash == h {
+				return nil, fmt.Errorf("mcp remote: door %d shares a token with another door; give each tenant its own", i+1)
+			}
+		}
+		srv := New(d.Backend, o)
+		routes = append(routes, route{hash: h, inner: mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)})
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := sha256.Sum256([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
-		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		auth := r.Header.Get("Authorization")
+		got := sha256.Sum256([]byte(strings.TrimPrefix(auth, "Bearer ")))
+		var inner http.Handler
+		for _, rt := range routes { // every route is compared, so the time does not tell which one matched
+			if subtle.ConstantTimeCompare(got[:], rt.hash[:]) == 1 {
+				inner = rt.inner
+			}
+		}
+		if !strings.HasPrefix(auth, "Bearer ") || inner == nil {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="nightshift"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return

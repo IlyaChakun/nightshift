@@ -1,6 +1,8 @@
 package mcpdoor_test
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/experience/mcpdoor"
 )
 
@@ -94,5 +97,69 @@ func TestValidateListen(t *testing.T) {
 		if err := mcpdoor.ValidateListen(tt.addr); (err == nil) != tt.ok {
 			t.Errorf("%s: err = %v, want ok=%v", tt.addr, err, tt.ok)
 		}
+	}
+}
+
+// tenantBackend answers status with its own tenant's task, so a test sees which tenant it reached.
+type tenantBackend struct {
+	backend
+	title string
+}
+
+func (b *tenantBackend) Status(context.Context) ([]doors.TaskLine, error) {
+	return []doors.TaskLine{{ID: 1, Title: b.title, State: "grilling"}}, nil
+}
+
+// T6: on one shared listener a token reaches its own tenant and never another one.
+func TestRemoteMuxRoutesByToken(t *testing.T) {
+	t.Parallel()
+	tokenA, tokenB := strings.Repeat("tenant-a-", 5), strings.Repeat("tenant-b-", 5)
+	h, err := mcpdoor.RemoteMux([]mcpdoor.Door{
+		{Backend: &tenantBackend{title: "task of a"}, Token: tokenA},
+		{Backend: &tenantBackend{title: "task of b"}, Token: tokenB},
+	}, mcpdoor.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	for token, want := range map[string]string{tokenA: "task of a", tokenB: "task of b"} {
+		client := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
+		cs, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: srv.URL, HTTPClient: &http.Client{Transport: bearer(token)}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: mcpdoor.ToolStatus})
+		_ = cs.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(res.StructuredContent)
+		if !strings.Contains(string(raw), want) || strings.Count(string(raw), "task of") != 1 {
+			t.Errorf("token for %q got %s", want, raw)
+		}
+	}
+
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL, strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+tokenA+"x")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("an unknown token: status %d, want 401", resp.StatusCode)
+	}
+}
+
+func TestRemoteMuxRefusesASharedToken(t *testing.T) {
+	t.Parallel()
+	_, err := mcpdoor.RemoteMux([]mcpdoor.Door{{Backend: &backend{}, Token: testToken}, {Backend: &backend{}, Token: testToken}}, mcpdoor.Options{})
+	if err == nil {
+		t.Fatal("two tenants with one token were accepted")
+	}
+	if _, err := mcpdoor.RemoteMux(nil, mcpdoor.Options{}); err == nil {
+		t.Fatal("no door was accepted")
 	}
 }

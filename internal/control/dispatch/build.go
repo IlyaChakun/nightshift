@@ -103,12 +103,7 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
 	}
-	var blockingRules []string
-	for _, f := range found {
-		if f.Severity == "block" && f.Status == "open" && !slices.Contains(blockingRules, f.RuleID) {
-			blockingRules = append(blockingRules, f.RuleID)
-		}
-	}
+	blockingRules := openBlockRules(found)
 	blocking := len(blockingRules) > 0
 	if environment := environmentOnly(found); len(environment) > 0 {
 		// The checks could not run (network, registry, disk): a new Builder round cannot fix
@@ -154,6 +149,17 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return err
 	}
 	return c.consumeDone(ctx, task)
+}
+
+// openBlockRules lists the rule ids of the open findings that block, each once, in order.
+func openBlockRules(found []bookdb.BookFindingState) []string {
+	var rules []string
+	for _, f := range found {
+		if f.Severity == "block" && f.Status == "open" && !slices.Contains(rules, f.RuleID) {
+			rules = append(rules, f.RuleID)
+		}
+	}
+	return rules
 }
 
 // consumeDone marks every finished Builder job of the task as acted on.

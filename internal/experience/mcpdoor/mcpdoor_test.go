@@ -139,17 +139,24 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 	if res, err := call(t, cs, mcpdoor.ToolStatus, map[string]any{}); err != nil || res.IsError {
 		t.Fatalf("status: %v %+v", err, res)
 	}
+	if len(b.replies) != 1 || b.replies[0] != "All columns" || len(b.approved) != 1 || b.approved[0] != 3 || b.cards[0] != 5 {
+		t.Fatalf("backend saw replies %v approved %v on cards %v", b.replies, b.approved, b.cards)
+	}
+}
+
+// TestDecisionToolsPassTheTaskAndCard: continue and cancel reach the backend as called.
+func TestDecisionToolsPassTheTaskAndCard(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
 	if res, err := call(t, cs, mcpdoor.ToolContinue, map[string]any{"task": 4, "card": 6}); err != nil || res.IsError {
 		t.Fatalf("continue: %v %+v", err, res)
 	}
 	if res, err := call(t, cs, mcpdoor.ToolCancel, map[string]any{"task": 5}); err != nil || res.IsError {
 		t.Fatalf("cancel: %v %+v", err, res)
 	}
-	if len(b.replies) != 1 || b.replies[0] != "All columns" || len(b.approved) != 1 || b.approved[0] != 3 || !slices.Equal(b.cards, []int{5, 6}) {
-		t.Fatalf("backend saw replies %v approved %v on cards %v", b.replies, b.approved, b.cards)
-	}
-	if !slices.Equal(b.resumed, []int64{4}) || !slices.Equal(b.canceled, []int64{5}) {
-		t.Fatalf("backend saw continue %v cancel %v", b.resumed, b.canceled)
+	if !slices.Equal(b.resumed, []int64{4}) || !slices.Equal(b.cards, []int{6}) || !slices.Equal(b.canceled, []int64{5}) {
+		t.Fatalf("backend saw continue %v on cards %v, cancel %v", b.resumed, b.cards, b.canceled)
 	}
 }
 

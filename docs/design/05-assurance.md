@@ -103,7 +103,7 @@ A discipline is not a new concept or role. It is a folder of cards in `standards
 
 The **review policy** in the tenant config decides when people are called. Review gets only what passed layers L0–L5, and every review is a record in the book.
 
-**Who approves.** In `solo` the `owner`. In `team` the `approvers` (people, a GitHub team or CODEOWNERS) under the repository rules in GitHub; since the code author is the factory bot, a required second person is one who did not create the task. `off` mode and SLA auto-merge cannot be switched on in `team`.
+**Who approves.** In `solo` the `owner`. In `team` the `approvers` (people, a GitHub team or CODEOWNERS) under the repository rules in GitHub; since the code author is the factory bot, a required second person is one who did not create the task. `off` mode and SLA auto-merge cannot be switched on in `team`. Per task, the spec's `merge` field records who merges, as the owner chose in the thread: `owner` holds the pull request for the owner's Approve in every mode and the SLA never approves it; `factory` leaves the tenant's policy as it is. Lead recommends `owner` for plans, designs and docs-only results; the spec card shows the choice.
 
 ### Design documents
 

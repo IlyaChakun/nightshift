@@ -17,7 +17,7 @@ The rules, budgets, kinds and the mandatory shrink pass are the factory's own sk
 | `docs/adr/*.md` | ADR | 1,000 |
 | `docs/retro/*.md` | postmortem or retro | 1,000 |
 | `docs/research/*.md` | research note | 1,500 |
-| `docs/runbook.md`, `docs/setup.md` | runbook | 4,000 |
+| `docs/runbook.md`, `docs/runbook/*.md`, `docs/setup.md` | runbook | 4,000 |
 | `docs/secrets.md`, `docs/decisions.md`, `docs/prior-art.md` | reference page | 3,000 |
 | `docs/live-checks/*.md` | plan item | 800 |
 | `.agents/skills/*/SKILL.md`, `skills/own/*/SKILL.md` | skill | 1,000 |

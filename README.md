@@ -97,4 +97,4 @@ test Postgres, the database tests can skip. The test helper also skips them in G
 
 For the separate backup, restore and isolation exercise, run `mise exec -- make drill`
 after initializing the local files in setup section 1. The drill recreates the disposable
-`nightshift-drill` Compose project and its volumes. [Drill procedure](docs/runbook.md#drill-do-the-backups-and-the-isolation-really-work)
+`nightshift-drill` Compose project and its volumes. [Drill procedure](docs/runbook/backup-and-secrets.md#drill-do-the-backups-and-the-isolation-really-work)

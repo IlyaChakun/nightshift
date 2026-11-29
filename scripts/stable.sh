@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs a tagged release of the factory as its own compose project, beside the development stack
-# in this checkout (docs/runbook.md, "Stable instance").
+# in this checkout (docs/runbook/stable.md, "Stable instance").
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)

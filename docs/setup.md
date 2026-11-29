@@ -19,7 +19,7 @@ or explicitly allows the agent to copy one named variable from a local ignored f
   the owner of the repositories.
 - At least one model credential: a Claude subscription or an Anthropic API key, or an OpenAI
   API key. Which one a role runs on is your choice per instance (step 2); a subscription shares its
-  limit with your own Claude use (`docs/runbook.md`, "Who uses the model limit").
+  limit with your own Claude use (`docs/runbook/models.md`, "Who uses the model limit").
 
 ## 1. Secrets (agent; on Linux a person runs it with `sudo`)
 
@@ -71,7 +71,7 @@ One file per credential in `deploy/secrets/harness/`, named by the variable:
 | `claude-sub` (personal instance only) | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token` on a machine where you are signed in |
 | `claude-api` | `ANTHROPIC_API_KEY` | the Anthropic console |
 | `codex-api` | `OPENAI_API_KEY` | the OpenAI platform |
-| `codex-sub` (personal instance only) | `CODEX_ACCESS_TOKEN` | a Codex personal access token of your ChatGPT account (it starts with `at-`; where ChatGPT creates it is not verified yet, see `docs/runbook.md`, "Harness credentials") |
+| `codex-sub` (personal instance only) | `CODEX_ACCESS_TOKEN` | a Codex personal access token of your ChatGPT account (it starts with `at-`; where ChatGPT creates it is not verified yet, see `docs/runbook/models.md`, "Harness credentials") |
 
 ## 3. Choose a door: Slack or no Slack (person)
 
@@ -84,7 +84,7 @@ Compose mounts the empty files from section 1 even when the tenant uses the inbo
 | --- | --- |
 | Terminal | From `deploy/`, run `docker compose exec nightshift nightshift inbox`. Use the same `docker compose exec nightshift nightshift` prefix for `reply <task> "text"`, `approve <task> [card]` and `status`. |
 | Claude Code or Desktop | From the repository root, run `claude mcp add nightshift -- docker compose -f "$PWD/deploy/docker-compose.yml" exec -T nightshift nightshift mcp` (the tools `task_add`, `status`, `inbox`, `reply`, `approve`; nothing opens a port) |
-| claude.ai project | off by default; set `mcp: { remote: { listen: 127.0.0.1:8765 } }` in the tenant, on a local machine expose the address with ngrok (free plan, runbook "Remote door through ngrok"; a deployed instance uses its own URL) and give the connector the bearer token from `deploy/secrets/mcp_token`; it cannot merge, roll back or change settings. A static-token connector is a beta limited to some organizations (design section 25) |
+| claude.ai project | off by default; set `mcp: { remote: { listen: 127.0.0.1:8765 } }` in the tenant, on a local machine expose the address with ngrok (free plan, `docs/runbook/run.md`, "Remote door through ngrok"; a deployed instance uses its own URL) and give the connector the bearer token from `deploy/secrets/mcp_token`; it cannot merge, roll back or change settings. A static-token connector is a beta limited to some organizations (design section 25) |
 
 To use Slack instead, follow the steps below.
 

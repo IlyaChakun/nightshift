@@ -13,6 +13,6 @@ Models are reached only through the `Harness` interface (AGENTS.md rule 3). Read
 4. **Credentials only through `RunRequest.Env`**, only what this provider needs. An API-key run never sees the subscription token, and the reverse. Keys live in `deploy/secrets/harness/` (gated; see `docs/secrets.md`).
 5. **Map errors.** Limit hit (`Usage.LimitHit`), timeout and invalid output each become a distinct result for the router.
 6. **Test without a model (T1).** A stub binary in `t.TempDir()` asserts the argument list, and `harnesstest.Run` (package `internal/execution/harness/harnesstest`) checks the contract: result, usage, limit, failure, unreadable output, cancel and deadline. Stub tests that write and run a script can fail with `text file busy`: run them serially (see PR #77). Real-CLI contract tests are T8 and opt-in.
-7. **Docs.** Add a line to the provider table in design section 12, and mention setup in `docs/runbook.md` ("Harness credentials") when a person must configure something.
+7. **Docs.** Add a line to the provider table in design section 12, and mention setup in `docs/runbook/models.md` ("Harness credentials") when a person must configure something.
 
 A new Go module or npm package is a gated change: label the PR `needs-owner-review`; it merges under the merge rule (AGENTS.md).

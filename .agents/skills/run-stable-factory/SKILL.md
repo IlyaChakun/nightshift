@@ -5,7 +5,7 @@ description: Let the factory develop its own repository on a pinned stable insta
 
 # Run the factory on itself
 
-`docs/runbook.md`, "Stable instance", is the only source of the setup, upgrade and rollback steps. Everything goes through `scripts/stable.sh`; never run plain `docker compose` on a release.
+`docs/runbook/stable.md`, "Stable instance", is the only source of the setup, upgrade and rollback steps. Everything goes through `scripts/stable.sh`; never run plain `docker compose` on a release.
 
 ## Pick a task
 

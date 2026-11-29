@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Finds open pull requests that sit unfinished and says so on the PR (docs/runbook.md, "Idle
+# Finds open pull requests that sit unfinished and says so on the PR (docs/runbook/repository.md, "Idle
 # pull requests"). No model, no secrets: `gh` with the workflow's own token.
 #
 # A PR is flagged when it

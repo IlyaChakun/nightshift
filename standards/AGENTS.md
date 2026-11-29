@@ -11,5 +11,5 @@ Rule cards the core turns into each role's L0 checklist (design section 9; packa
 ## Rules
 
 - A card has `id`, `title`, `status`; only `active` cards reach the checklist, as one line, so keep the title one sentence.
-- A project overrides a card in its own repository (the `.nightshift` folder, design section 17) with a `reason`; cards at the `factory` level cannot be overridden.
-- Test: `go test ./internal/assurance/standards ./cmd/nightshift -run 'TestChecklist|TestAgents'`.
+- The checklist matches a card by its parent folder name only, so do not name a folder `all` anywhere else under `standards/`.
+- Test: `go test ./internal/assurance/standards ./cmd/nightshift -run 'TestChecklist|TestEveryProject|TestAgents'`.

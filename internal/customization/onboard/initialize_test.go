@@ -245,3 +245,18 @@ func TestHowWeWorkAloneDoesNotHideTheProjectsInstructions(t *testing.T) {
 		t.Fatalf("problems: %v", problems)
 	}
 }
+
+// The AGENTS.md draft has the sections the all.agents-md card asks for (standards/industry/all/).
+func TestAgentsDraftHasTheIndexSections(t *testing.T) {
+	t.Parallel()
+	got, problems := onboard.Initialize(fstest.MapFS{}, drafts(t), config.NewValidator(), []string{"go"}, "demo")
+	if onboard.HasErrors(problems) {
+		t.Fatal(problems)
+	}
+	draft := string(got.Files["AGENTS.md"])
+	for _, h := range []string{"## What this is", "## Commands", "## Layout", "## Documents", "## Rules", "docs/how-we-work.md", "make verify"} {
+		if !strings.Contains(draft, h) {
+			t.Errorf("the AGENTS.md draft lacks %q:\n%s", h, draft)
+		}
+	}
+}

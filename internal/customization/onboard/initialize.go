@@ -104,7 +104,7 @@ A short draft from `+"`nightshift tenant init`"+`. Keep it an index of about 100
 
 ## What this is
 
-(The project in two or three sentences.) How we work here (scope, quality, tests, documents, language, merging): `+"`docs/how-we-work.md`"+`.
+To write by the first task: the project in two or three sentences. How we work here (scope, quality, tests, documents, language, merging): `+"`docs/how-we-work.md`"+`.
 
 ## Commands
 
@@ -112,7 +112,7 @@ A short draft from `+"`nightshift tenant init`"+`. Keep it an index of about 100
 
 ## Layout
 
-(One line per top-level directory, added by the task that creates it.)
+To write by each task that adds a top-level directory: one line for it.
 
 ## Documents
 

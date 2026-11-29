@@ -322,6 +322,24 @@ func TestAStaleAttemptCannotReplaceTheCompletedPatch(t *testing.T) {
 	}
 }
 
+// Review of #528: a repository without .nightshift/project.yaml (its onboarding PR not merged
+// yet) still gets the rules of every project in its checklist.
+func TestJobWithoutProjectFileGetsTheBaseRules(t *testing.T) {
+	r := newRig(t)
+	r.c.Standards = fstest.MapFS{
+		"industry/all/agents-md.yaml": {Data: []byte("id: all.agents-md\ntitle: AGENTS.md\nstatus: active\n")},
+		"industry/go/style.yaml":      {Data: []byte("id: go.style\ntitle: Go style\nstatus: active\n")},
+	}
+	r.advance()
+	var job jobsapi.Job
+	if err := json.Unmarshal(r.lastJob().Payload, &job); err != nil {
+		t.Fatal(err)
+	}
+	if len(job.Instructions) != 0 || len(job.Checklist) != 1 || job.Checklist[0] != "AGENTS.md (all.agents-md)" {
+		t.Fatalf("instructions %q, checklist %q", job.Instructions, job.Checklist)
+	}
+}
+
 func TestBuilderJobCarriesProjectInstructionsAndTheChecklist(t *testing.T) {
 	r := newRig(t)
 	if err := os.MkdirAll(filepath.Join(r.up, ".nightshift"), 0o750); err != nil {

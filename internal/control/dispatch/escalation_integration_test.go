@@ -335,10 +335,17 @@ func TestAReplyToAFinishedTaskIsRefused(t *testing.T) {
 
 // Regression (MCP door review 2026-11-29): Revisit was a chat button only. The door sends an
 // escalated task's spec back to Lead with the owner's note, which wakes Lead.
+//
+// Regression (live check I10, 2026-11-29): a task added from the terminal has no chat thread;
+// after a Revisit Lead's spec had nowhere to go, and the task stayed in grilling with an error on
+// every tick. The door now gives it a thread first.
 func TestTheDoorsRevisitAnEscalatedTask(t *testing.T) {
 	r := escalationRig(t, "en")
 	ctx := t.Context()
 	card := r.escalateByFailedJob()
+	if _, err := r.c.Pool.Exec(ctx, `UPDATE book.tasks SET thread_ref = NULL WHERE id = $1`, r.task.ID); err != nil {
+		t.Fatal(err)
+	}
 	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
 	if err := d.Revisit(ctx, r.tenant, r.task.ID, card.Version, "", "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
 		t.Fatalf("a Revisit without a note: %v", err)
@@ -358,10 +365,45 @@ func TestTheDoorsRevisitAnEscalatedTask(t *testing.T) {
 	if last.Kind != "owner_message" || last.Actor != "mcp-remote:U1" || !strings.Contains(string(last.Payload), "Split the export in two") {
 		t.Fatalf("the note is not the task's last event: %s %s %s", last.Kind, last.Actor, last.Payload)
 	}
+	if r.task.ThreadRef.String != "U1/" {
+		t.Fatalf("the revisited task got thread %q, want the owner's chat for its first card", r.task.ThreadRef.String)
+	}
 	r.c.Roles["lead"] = config.Role{Name: "lead", OutputSchema: "schemas/lead-reply.json"}
 	r.c.Router.Chains["lead"] = []string{"fake"}
+	r.c.Validator = config.NewValidator()
 	r.advance() // the note wakes Lead
 	if jobs, err := r.q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: r.task.ID, Role: "lead"}); err != nil || len(jobs) == 0 || jobs[len(jobs)-1].State != "queued" {
 		t.Fatalf("no Lead job after the revisit note: %+v %v", jobs, err)
+	}
+	r.leadSays(`{"type":"blocker_or_summary","text":"Spec is ready.","spec_ready":true,"understood":"The owner wants a smaller export.","basis":{"checked":["docs/design.md section 7"],"confidence":"high"},"spec":` + leadSpec + `}`)
+	r.advance() // failed before: "the task has no chat thread"
+	if r.task.State != string(flow.Spec) {
+		t.Fatalf("after Lead's spec the task is in %s, want spec", r.task.State)
+	}
+}
+
+// A Continue on a task with no chat thread gives it one, so the owner hears the answer (live
+// check I10 step 3: no "Continuing with a fresh budget." for a task added from the terminal).
+func TestADoorContinueGivesAThreadlessTaskAThread(t *testing.T) {
+	r := escalationRig(t, "en")
+	ctx := t.Context()
+	card := r.escalateByFailedJob()
+	if _, err := r.c.Pool.Exec(ctx, `UPDATE book.tasks SET thread_ref = NULL WHERE id = $1`, r.task.ID); err != nil {
+		t.Fatal(err)
+	}
+	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	if err := d.Continue(ctx, r.tenant, r.task.ID, card.Version, "mcp"); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	if r.task.ThreadRef.String != "U1/" {
+		t.Fatalf("thread %q", r.task.ThreadRef.String)
+	}
+	var said bool
+	for _, c := range r.cardsKeyed("button:%") {
+		said = said || strings.Contains(c.Text, "fresh budget")
+	}
+	if !said {
+		t.Fatal("no answer to the Continue")
 	}
 }

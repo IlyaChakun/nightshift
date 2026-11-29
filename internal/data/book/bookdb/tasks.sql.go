@@ -307,6 +307,28 @@ func (q *Queries) GetTaskByThread(ctx context.Context, arg GetTaskByThreadParams
 	return i, err
 }
 
+const giveTaskThread = `-- name: GiveTaskThread :execrows
+UPDATE book.tasks SET thread_ref = $1
+WHERE tenant = $2 AND id = $3 AND thread_ref IS NULL
+`
+
+type GiveTaskThreadParams struct {
+	ThreadRef pgtype.Text
+	Tenant    string
+	ID        int64
+}
+
+// GiveTaskThread gives a task without a chat thread (one added from the terminal or made from a
+// health finding) the reference a door idea gets (doors.IdeaThread), when the owner decides on it
+// through a door: the reply and Lead's next cards need a thread, and the first card adopts it.
+func (q *Queries) GiveTaskThread(ctx context.Context, arg GiveTaskThreadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, giveTaskThread, arg.ThreadRef, arg.Tenant, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listActiveTasks = `-- name: ListActiveTasks :many
 SELECT id, tenant, repo, title, state, version, head_sha, thread_ref, created_at, updated_at, returns, pr_number, not_before, priority, allow_fallback FROM book.tasks WHERE tenant = $1 AND state = ANY($2::text[]) ORDER BY priority DESC, id
 `

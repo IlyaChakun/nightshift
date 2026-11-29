@@ -416,7 +416,7 @@ API provider ahead of `claude-sub` for the busier tenant's roles. An API provide
 
 - reloading tenants without a restart;
 - a share of a provider per tenant;
-- a HOME per tenant on the worker (plan M3, which also lists the other shared worker state).
+- separate worker state per tenant beyond HOME (plan M3).
 
 ## Who uses the model limit
 

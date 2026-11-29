@@ -236,6 +236,13 @@ func (c *Conductor) needsHuman(ctx context.Context, t config.Tenant, task bookdb
 	if t.Review.Mode == "" {
 		return true, nil
 	}
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return false, fmt.Errorf("conductor: %w", err)
+	}
+	if ownerMerges(events) {
+		return true, nil // the owner chose to look at the pull request before it merges
+	}
 	// A Verifier that raised the blast radius holds the change for a person, whatever the policy says.
 	raised, err := bookdb.New(c.Pool).CountTaskEvents(ctx, bookdb.CountTaskEventsParams{TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: eventRaised})
 	if err != nil {

@@ -14,6 +14,8 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
 // decisionCards are the "Decision needed" cards queued for the rig's task.
@@ -355,5 +357,11 @@ func TestTheDoorsRevisitAnEscalatedTask(t *testing.T) {
 	last := events[len(events)-1]
 	if last.Kind != "owner_message" || last.Actor != "mcp-remote:U1" || !strings.Contains(string(last.Payload), "Split the export in two") {
 		t.Fatalf("the note is not the task's last event: %s %s %s", last.Kind, last.Actor, last.Payload)
+	}
+	r.c.Roles["lead"] = config.Role{Name: "lead", OutputSchema: "schemas/lead-reply.json"}
+	r.c.Router.Chains["lead"] = []string{"fake"}
+	r.advance() // the note wakes Lead
+	if jobs, err := r.q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: r.task.ID, Role: "lead"}); err != nil || len(jobs) == 0 || jobs[len(jobs)-1].State != "queued" {
+		t.Fatalf("no Lead job after the revisit note: %+v %v", jobs, err)
 	}
 }

@@ -308,7 +308,11 @@ func (d *Doors) decideWithNote(ctx context.Context, t config.Tenant, taskID int6
 	if note == "" {
 		return nil
 	}
-	return d.ownerMessage(ctx, bookdb.New(d.Pool), t.Name, taskID, note, source, owner)
+	if err := d.ownerMessage(ctx, bookdb.New(d.Pool), t.Name, taskID, note, source, owner); err != nil {
+		// The click stays: Lead waits for the note, which reply can still bring.
+		return fmt.Errorf("the %s landed but the note was not stored, send it with reply: %w", action, err)
+	}
+	return nil
 }
 
 func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, action string, card int, source string) error {
@@ -341,6 +345,9 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 	if errors.Is(err, errStaleCard) {
 		// Chat ignores a click on a replaced card in silence; a door tells its caller.
 		return fmt.Errorf("%w: task %d changed before the %s landed; read the inbox again", ErrDoor, taskID, action)
+	}
+	if errors.Is(err, flow.ErrNotAllowed) {
+		return fmt.Errorf("%w: task %d is in %s, where %s does not apply", ErrDoor, taskID, task.State, action)
 	}
 	return err
 }

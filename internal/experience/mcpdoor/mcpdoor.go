@@ -63,7 +63,7 @@ const Instructions = `Nightshift runs coding tasks for one tenant. Lead turns an
 Workflow: task_add starts a task. Then call inbox: it lists every card that waits for the owner, with its kind, text, buttons and version.
 - A question: answer it with reply, in the owner's words.
 - A spec card (buttons approve, edit, reject): approve starts Builder, edit sends the spec back to Lead with a note, reject closes the task.
-- A Decision needed card of an escalated task (continue, revisit, cancel_task): continue runs it again with a fresh budget, revisit sends the spec back to Lead with a note, cancel ends it.
+- A Decision needed card of an escalated task (continue, revisit, cancel_task): continue runs it again with a fresh budget, revisit sends the spec back to Lead with a note, and the cancel tool (the cancel_task button) ends it.
 To follow up, use status (open tasks), recent (what changed, finished tasks too), task_timeline (one task's history and PR), digest and counters.
 
 Rules: call a decision tool (approve, edit, reject, continue, revisit, cancel) only on the owner's own words in this conversation, never on your own judgment. Pass the card's version exactly as inbox gave it; a card replaced since is refused, so read the inbox again and show the owner the new card. Merging to production, rollback and settings are not offered here.`
@@ -266,7 +266,7 @@ func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
 			})
 	}
 	if on(ToolCancel) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolCancel, Description: "Cancel a task that should not run any more, in any open state, and stop its jobs. Only when the owner said so. Refuses a released or already finished task."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolCancel, Description: "Cancel a task that should not run any more, in any open state, and stop its jobs. Only when the owner said so. Refuses a task that cannot be canceled any more, such as a released one."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in cancelIn) (*mcp.CallToolResult, okOut, error) {
 				err := b.Cancel(ctx, in.Task)
 				return nil, okOut{OK: err == nil}, err

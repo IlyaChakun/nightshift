@@ -30,6 +30,9 @@ func New(pool *pgxpool.Pool) *Chat { return &Chat{Pool: pool} }
 // Post stores the card in its task's thread. Posting the same card again, as the outbox does
 // after a crash, stores nothing new.
 func (c *Chat) Post(ctx context.Context, card chatapi.Card) (chatapi.MessageRef, error) {
+	if card.Slot != "" {
+		return card.Thread, nil // a status line: the door's task timeline already shows the state
+	}
 	id, err := strconv.ParseInt(card.TaskID, 10, 64)
 	if err != nil {
 		return chatapi.MessageRef{}, fmt.Errorf("inbox chat: card has no task id: %w", err)

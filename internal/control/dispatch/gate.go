@@ -694,7 +694,10 @@ func (c *Conductor) handedOff(ctx context.Context, t config.Tenant, task bookdb.
 		if err := c.tellMerged(ctx, task); err != nil {
 			return err
 		}
-		_, err = c.move(ctx, t, task, flow.TeamMerged, "")
+		var moved bookdb.BookTask
+		if moved, err = c.move(ctx, t, task, flow.TeamMerged, ""); err == nil {
+			c.showStatus(ctx, t, moved) // the status message ends at "Merged"
+		}
 	case st.State == "closed":
 		_, err = c.move(ctx, t, task, flow.PRClosed, "")
 	}
@@ -737,6 +740,11 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 	})
 	if errors.Is(err, train.ErrClosed) {
 		_, err = c.move(ctx, t, task, flow.Cancel, "")
+	}
+	if err == nil && res.Outcome == train.Merged {
+		if done, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID); gerr == nil {
+			c.showStatus(ctx, t, done) // the status message ends at "Merged"
+		}
 	}
 	if err == nil && res.Outcome == train.Escalated {
 		moved, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID)

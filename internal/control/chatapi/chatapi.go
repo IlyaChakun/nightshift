@@ -71,6 +71,10 @@ type Card struct {
 	Thread  MessageRef `json:"thread"`
 	// Settles, when set, marks the clicked card as decided before this card is posted.
 	Settles *Settle `json:"settles,omitempty"`
+	// Slot, when set, names one message that later cards with the same slot edit in place (the
+	// task's status line); an adapter that cannot edit posts each card. A card older than the one
+	// the slot shows, by Version, changes nothing.
+	Slot string `json:"slot,omitempty"`
 	// Delivery identifies the outbox message that carries the card; the sender sets it, so an
 	// adapter can tell a redelivery from a new card with the same text.
 	Delivery int64 `json:"delivery,omitempty"`

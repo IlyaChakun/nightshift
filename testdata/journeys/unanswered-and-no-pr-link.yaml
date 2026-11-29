@@ -1,0 +1,45 @@
+# Replays the shape of a real task of 2026-11-29: the owner asked for the PR link while the spec
+# waited for Approve and got no answer; the task was released and the thread never named the
+# pull request. A question sent during Lead's turn was answered by that turn's reply. The door's
+# instant acknowledgement is no answer, and its "task #14" does not name pull request #14. Times are
+# minutes after the task was created; texts are synthetic.
+now: 60
+state: released
+pr: 14
+events:
+  - { at: 0, kind: task_created, text: "First task: plan the MVP by phases" }
+  - { at: 0.1, kind: task.moved, from: idea, to: grilling, move: lead_started }
+  - { at: 4, kind: lead.reply, text: "Where is the MVP boundary?" }
+  - { at: 6, kind: owner_message, text: "Nothing real at first, everything on mocks" }
+  - { at: 7.1, kind: owner_message, text: "Will my questions get answers?" }
+  - { at: 7.6, kind: lead.reply, text: "Yes: the plan is split into versions; the first is the skeleton." }
+  - { at: 16.6, kind: lead.reply, text: "Spec: an MVP plan section in four phases." }
+  - { at: 16.6, kind: task.moved, from: grilling, to: doc_checks, move: docs_drafted }
+  - { at: 16.6, kind: task.moved, from: doc_checks, to: spec, move: doc_loop_passed }
+  - { at: 20, kind: owner_message, text: "Can you open a PR with the plan and send me the link?" }
+  - { at: 27, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 27.2, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 28, kind: task.moved, from: building, to: checks, move: pr_opened }
+  - { at: 28.3, kind: task.moved, from: checks, to: review, move: all_green }
+  - { at: 30, kind: task.moved, from: review, to: building, move: returned }
+  - { at: 30.6, kind: task.moved, from: building, to: checks, move: pr_opened }
+  - { at: 31, kind: task.moved, from: checks, to: review, move: all_green }
+  - { at: 32, kind: task.moved, from: review, to: preview, move: verifier_ok }
+  - { at: 32.3, kind: task.moved, from: preview, to: acceptance, move: env_up }
+  - { at: 32.3, kind: task.moved, from: acceptance, to: ready, move: accepted }
+  - { at: 32.6, kind: task.moved, from: ready, to: merging, move: merge }
+  - { at: 32.7, kind: task.moved, from: merging, to: released, move: release_done }
+jobs:
+  - { id: 1, role: lead, state: done, created: 0.2, finished: 4 }
+  - { id: 2, role: lead, state: done, created: 6.8, finished: 7.5 }
+  - { id: 3, role: lead, state: done, created: 15.5, finished: 16.5 }
+  - { id: 4, role: builder, state: done, created: 27.3, finished: 27.9 }
+  - { id: 5, role: verifier, state: done, created: 28.4, finished: 29.9 }
+  - { id: 6, role: builder, state: done, created: 30.1, finished: 30.5 }
+  - { id: 7, role: verifier, state: done, created: 31.1, finished: 31.9 }
+cards:
+  - { at: 4, text: "Where is the MVP boundary?" }
+  - { at: 7.6, text: "Yes: the plan is split into versions; the first is the skeleton." }
+  - { at: 16.6, text: "Spec: an MVP plan section in four phases." }
+  - { at: 20, text: "Saved on task #14; Lead reads it before the next step." }
+want: [unanswered, pr_in_thread]

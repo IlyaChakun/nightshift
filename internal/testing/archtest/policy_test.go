@@ -31,6 +31,7 @@ var planes = map[string]plane{
 	"internal/adapters/chat/slackapp":                   exp,
 	"internal/adapters/chat/inbox":                      exp,
 	"internal/observability/summary":                    observability,
+	"internal/observability/journey":                    observability,
 	"internal/control/flow":                             control,
 	"internal/control/dispatch":                         control,
 	"internal/control/train":                            control,

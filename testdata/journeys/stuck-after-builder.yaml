@@ -1,0 +1,24 @@
+# Replays the shape of a real task of 2026-11-29: a large documentation change was approved,
+# Builder finished, its patch did not apply, and the task sat in building with no escalation and
+# no word in the thread. Times are minutes after the task was created; texts are synthetic.
+now: 60
+state: building
+events:
+  - { at: 0, kind: task_created, text: "Split the long plan into one folder per phase" }
+  - { at: 0.2, kind: task.moved, from: idea, to: grilling, move: lead_started }
+  - { at: 0.7, kind: lead.reply, text: "One question: number the phases on from the plan?" }
+  - { at: 2, kind: owner_message, text: "Go with your recommendation, and send me the PR link here" }
+  - { at: 3, kind: lead.reply, text: "Spec: one task moves the plan into a folder." }
+  - { at: 3.1, kind: task.moved, from: grilling, to: doc_checks, move: docs_drafted }
+  - { at: 3.1, kind: task.moved, from: doc_checks, to: spec, move: doc_loop_passed }
+  - { at: 3.5, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 3.6, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 5.5, kind: handoff, text: "split the plan into a README and ten phase files" }
+jobs:
+  - { id: 1, role: lead, state: done, created: 0.2, finished: 0.7 }
+  - { id: 2, role: lead, state: done, created: 2.1, finished: 3 }
+  - { id: 3, role: builder, state: done, created: 3.6, finished: 5.4 }
+cards:
+  - { at: 0.7, text: "One question: number the phases on from the plan?" }
+  - { at: 3, text: "Spec: one task moves the plan into a folder." }
+want: [to_pr, stalled]

@@ -277,3 +277,30 @@ func TestSettleDropsTheButtonsAndShowsTheChoice(t *testing.T) {
 		t.Fatalf("blocks after the click: %s", got)
 	}
 }
+
+// A status card of a slot posts once and then edits that message; an older card changes nothing.
+func TestASlotEditsItsMessageInPlace(t *testing.T) {
+	t.Parallel()
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+		}
+		calls = append(calls, r.URL.Path+" "+r.PostForm.Get("ts")+" "+r.PostForm.Get("thread_ts"))
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"200.1"}`))
+	}))
+	defer srv.Close()
+	a := New(Options{BotToken: "test-bot", AppToken: "test-app", APIURL: srv.URL + "/"})
+	card := chatapi.Card{TaskID: "7", Text: "building", Thread: chatapi.MessageRef{Channel: "C1", ID: "100.1"}, Slot: "status:7", Version: 3}
+	for _, v := range []int{3, 5, 4} {
+		card.Version = v
+		ref, err := a.Post(t.Context(), card)
+		if err != nil || ref != (chatapi.MessageRef{Channel: "C1", ID: "100.1"}) {
+			t.Fatalf("post v%d: %+v %v, want the task thread", v, ref, err)
+		}
+	}
+	want := []string{"/chat.postMessage  100.1", "/chat.update 200.1 "}
+	if len(calls) != 2 || calls[0] != want[0] || calls[1] != want[1] {
+		t.Fatalf("calls %q, want a post, one edit, and nothing for the older card", calls)
+	}
+}

@@ -738,6 +738,11 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if errors.Is(err, train.ErrClosed) {
 		_, err = c.move(ctx, t, task, flow.Cancel, "")
 	}
+	if err == nil && res.Outcome == train.Merged {
+		if done, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID); gerr == nil {
+			c.showStatus(ctx, t, done) // the status message ends at "Merged"
+		}
+	}
 	if err == nil && res.Outcome == train.Escalated {
 		moved, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID)
 		if gerr != nil {

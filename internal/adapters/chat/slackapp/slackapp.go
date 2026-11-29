@@ -27,6 +27,7 @@ type Adapter struct {
 	log    *slog.Logger
 	botID  string
 	clicks clickCache
+	slots  slots // status messages edited in place
 }
 
 var (
@@ -80,6 +81,9 @@ func (a *Adapter) Post(ctx context.Context, c chatapi.Card) (chatapi.MessageRef,
 		slack.MsgOptionBlocks(blocks(c)...),
 		slack.MsgOptionDisableLinkUnfurl(),
 		slack.MsgOptionDisableMediaUnfurl(),
+	}
+	if c.Slot != "" {
+		return a.postSlot(ctx, c, opts)
 	}
 	if c.Thread.ID != "" {
 		opts = append(opts, slack.MsgOptionTS(c.Thread.ID))

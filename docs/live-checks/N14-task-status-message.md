@@ -1,0 +1,12 @@
+# The task thread shows one status message
+
+Plan: `docs/plan/phase-5/README.md`, item N14; source: the owner's report of 2026-11-29 that after Approve a tenant task showed nothing in its Slack thread for 20 minutes. Runs on the owner's Mac stable instance, on a tag that holds N14.
+
+1. In the sandbox channel, bring a small task to spec Approve.
+2. Within a tick the thread gets one "Статус задачи #N" (or "Status of task #N") message: ✓ for steps done, ✱ with "since HH:MM" in the tenant's time zone for the current step, ○ for the rest.
+3. Watch the task to the merge: the same message changes in place (no new posts for each step) and ends with every step ✓, "Merged".
+4. On another task, stop the worker while Builder runs and wait 45 minutes: the thread gets one note that the task has not moved, and only one.
+
+Expect: steps 2 to 4 as written; after a restart of `nightshift` a task gets a new status message (the slot is kept in memory). Not proven on fakes: Slack's `chat.update` on the status message and how the lines render.
+
+Status: pending

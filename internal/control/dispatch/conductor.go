@@ -191,6 +191,8 @@ func (c *Conductor) Advance(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if flow.HasPR(flow.State(task.State)) {
 		c.tellPROpened(ctx, task)
 	}
+	c.showStatus(ctx, t, task)
+	c.tellStalled(ctx, task)
 	switch flow.State(task.State) { //nolint:exhaustive // the other states belong to Lead, to people or to later phases
 	// doc_checks is passed within one Lead step; a task rests there only when that step stopped
 	// between its two moves, and Lead's unconsumed job finishes them.

@@ -31,6 +31,7 @@ Cross-phase owner requests:
 | Architecture planes in code: package folders and tests (owner, 2026-11-27) | done 2026-11-28 (A7 live checks passed) | [`plan/architecture/README.md`](plan/architecture/README.md) |
 | Go code quality (owner, 2026-11-27) | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
 | MVP validation on the Mac (owner, 2026-11-28) | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
+| Journeys before upgrades (owner, 2026-11-29) | open | [`plan/journeys/README.md`](plan/journeys/README.md) |
 | Live checks owed by merged work | open | [`plan/live-checks.md`](plan/live-checks.md) |
 
 ## How the plan is kept

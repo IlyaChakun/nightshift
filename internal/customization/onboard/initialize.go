@@ -100,7 +100,7 @@ func agentsDraft(name, verify string) []byte {
 	}
 	return fmt.Appendf(nil, `# AGENTS.md — %s
 
-A short draft from `+"`nightshift tenant init`"+`. Keep it an index of about 100 lines and current: a change that adds a directory, command or document updates it in the same pull request.
+A short draft from `+"`nightshift tenant init`"+`. Keep it an index of about 100 lines and current: a change that adds a directory, command or document names the update in its pull request, and Lead or the owner makes it in a separate one.
 
 ## What this is
 

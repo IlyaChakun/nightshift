@@ -1,5 +1,5 @@
 id: all.agents-md
-title: AGENTS.md is a short, current index of the project; the first task creates it, and a change that adds a directory, command or document updates it
+title: AGENTS.md is a short, current index of the project; a change that adds a directory, command or document names the update it needs, made in a separate pull request
 applies_to: { paths: ["**"] }
 enforcement: guidance
 tool: null

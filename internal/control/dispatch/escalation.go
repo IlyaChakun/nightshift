@@ -25,6 +25,7 @@ type escalationLabels struct {
 	Stopped, Why, Cause, NoWhy, Withheld, Ask string
 	Merged, AskMerged, Scenarios, Names       string
 	Continue, Revisit, Cancel                 string
+	Draft                                     string
 	Causes                                    map[flow.Event]string
 }
 
@@ -40,6 +41,7 @@ func escalationLabelsFor(ru bool) escalationLabels {
 			Merged:    "изменение уже в main, релиз не прошёл smoke, а откатить не к чему",
 			AskMerged: "Продакшен нужно починить вручную или откатить revert-пул-реквестом; кнопки здесь не помогут.",
 			Continue:  "Продолжить", Revisit: "Доработать спеку", Cancel: "Отменить",
+			Draft: " (черновик, ещё не на ревью)",
 			Causes: map[flow.Event]string{
 				flow.Escalate: "роль попросила решения человека или её ответ не читается", flow.JobFailed: "задание роли упало",
 				flow.BudgetExhausted: "бюджет задачи исчерпан", flow.InfraFailed: "платформа превью или релиза не поднялась",
@@ -56,6 +58,7 @@ func escalationLabelsFor(ru bool) escalationLabels {
 		Merged:    "the change is merged, its release failed the smoke and there is no earlier revision to roll back to",
 		AskMerged: "Production needs a fix by hand or a revert pull request; no button here undoes a merge.",
 		Continue:  "Continue", Revisit: "Revisit the spec", Cancel: "Cancel",
+		Draft: " (draft, not yet up for review)",
 		Causes: map[flow.Event]string{
 			flow.Escalate: "a role asked for a person or its result could not be read", flow.JobFailed: "a role's job failed",
 			flow.BudgetExhausted: "the task budget is used up", flow.InfraFailed: "the preview or release platform failed",
@@ -184,9 +187,11 @@ func (c *Conductor) askDecision(ctx context.Context, q *bookdb.Queries, t config
 	case cause == "":
 		fmt.Fprintf(&b, "\n%s: "+lbl.NoWhy, lbl.Why, task.ID)
 	}
-	if n := prNumber(task); n > 0 {
-		fmt.Fprintf(&b, "\n%s: #%d", ev.PR, n)
+	line, err := c.prLine(ctx, q, task, esc.From, ev.PR, lbl.Draft)
+	if err != nil {
+		return err
 	}
+	b.WriteString(line)
 	if esc.Job != nil {
 		files, err := evidenceFiles(ctx, q, *esc.Job)
 		if err != nil {
@@ -204,4 +209,34 @@ func (c *Conductor) askDecision(ctx context.Context, q *bookdb.Queries, t config
 		}
 	}
 	return c.postCard(ctx, q, task, chatapi.CardDecisionNeeded, b.String(), buttons, ref, fmt.Sprintf("escalated:%d:%d", task.ID, task.Version))
+}
+
+// prLine is the card's pull request line, with a note when it is still a draft.
+func (c *Conductor) prLine(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask, from flow.State, label, draftNote string) (string, error) {
+	n := prNumber(task)
+	if n == 0 {
+		return "", nil
+	}
+	line := fmt.Sprintf("\n%s: #%d", label, n)
+	draft, err := c.stillDraft(ctx, q, task, from)
+	if err != nil || !draft {
+		return line, err
+	}
+	return line + draftNote, nil
+}
+
+// stillDraft says whether the task's pull request is still the draft the factory opened: it
+// stopped before human review and was never marked ready (owner, 2026-11-29: an
+// escalated task's pull request stayed a draft and the card did not say so).
+func (c *Conductor) stillDraft(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask, from flow.State) (bool, error) {
+	// After acceptance the pull request may be marked ready without a recorded event.
+	if !slices.Contains([]flow.State{flow.Building, flow.Checks, flow.Review, flow.Preview, flow.Acceptance}, from) {
+		return false, nil
+	}
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return false, fmt.Errorf("conductor: events of task %d: %w", task.ID, err)
+	}
+	// Nothing turns a pull request back into a draft, so one mark for any head is enough.
+	return !slices.ContainsFunc(events, func(e bookdb.BookEvent) bool { return e.Kind == eventReviewReady }), nil
 }

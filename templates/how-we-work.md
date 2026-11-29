@@ -24,7 +24,7 @@ The owner's answers to the factory's "how we work" interview. Every role (Lead, 
 
 ## Documents and notes
 
-- `AGENTS.md` is a short index (about 100 lines): what the project is, commands, layout, rules, where the docs are. A change that adds a directory, command or document updates it in the same pull request.
+- `AGENTS.md` is a short index (about 100 lines): what the project is, commands, layout, rules, where the docs are. A change that adds a directory, command or document names the update in its pull request; Lead or the owner makes it in a separate one, since Builder may not change `AGENTS.md`.
 - Docs live under `docs/` by kind: `docs/adr/` for decisions, `docs/architecture.md` for the shape of the system, `docs/runbook.md` for how to run it. Summary first, one fact in one place, plain words.
 - No emoji in code, commits, pull requests or docs.
 - Lessons learned go into `LEARNINGS.md`, short entries, newest first.

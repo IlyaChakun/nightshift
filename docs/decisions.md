@@ -23,8 +23,11 @@ irreversible is never taken that way.
 | 21 | Project threads: hand off near ~200k tokens of context (not ~250k; a fresh thread starts near ~93k), and routine threads (relays, status, docs-only PRs, Mac briefs) on Sonnet 5.5 | Yes | yes | 2026-11-26 |
 | 22 | A write boundary for Verifier review jobs that does not depend on the CLI's tool settings: a read-only worktree mount and a private HOME and temporary directory per job (ADR 0029 covers acceptance jobs only) | Plan it as a follow-up item | yes | 2026-11-28 |
 | 23 | Turn on GitHub auto-merge for the repository, so a PR merges itself once its required checks pass (`docs/plan/mvp-validation/S4-merge-on-green.md`); the checks and the review do not change | Yes | yes | 2026-11-28 |
+| 24 | A fourth button "Review as is" on the Decision needed card of an escalated task with an open pull request: mark it ready and move the task to `human_review`, so the owner judges the change past the Verifier's objection (market-brain #1030 stayed a draft). It touches the review gate | Not yet: the card now says "(draft)"; add the button only if the owner wants it | yes | 2026-11-29 |
 
 ## Taken
+
+- 2026-11-29 (coordinator, under the merge rule; it keeps a protection, so it needs no owner): `AGENTS.md` stays a path no Builder patch may touch. Builder names the `AGENTS.md` change a task needs in its pull request summary, and Lead follows up with a separate small pull request that waits for the owner (`standards/industry/all/agents-md.md`). Reason: `AGENTS.md` steers every later agent, so the steered agent must not edit it; the rule "update it in the same pull request" had looped market-brain task #1030 to a spent budget.
 
 - 2026-11-29 (owner, Mac thread, 19:12 UTC: "turn on review of everything in market-brain"): the tenant `market-brain` runs with `review.mode: all`, so every pull request waits for the owner's Approve. Planned follow-up in the thread "Let Lead hold a real dialog in Slack": Lead asks the merge mode per task, and plan, design and docs changes wait for the owner by default.
 

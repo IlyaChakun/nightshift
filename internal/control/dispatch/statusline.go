@@ -163,7 +163,7 @@ func (c *Conductor) showStatusFrom(ctx context.Context, q *bookdb.Queries, t con
 	if err != nil {
 		return
 	}
-	approved, reviewed := c.statusHistory(ctx, task)
+	approved, reviewed := statusHistory(ctx, q, task)
 	if closed && !approved {
 		return // a task that never left the spec has no status message to close
 	}
@@ -209,22 +209,23 @@ func localTime(t config.Tenant, at time.Time) time.Time {
 	return at.UTC()
 }
 
-// statusHistory reads whether the task's spec was ever approved, which is when its status message
-// starts, and whether it ever waited for a person's review.
-func (c *Conductor) statusHistory(ctx context.Context, task bookdb.BookTask) (approved, reviewed bool) {
-	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+// statusHistory reads whether the task ever was at a status step, which is when its status
+// message starts (a task of a multi-task spec starts queued, with no approval of its own), and
+// whether it ever waited for a person's review. It reads with q, the caller's transaction.
+func statusHistory(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask) (approved, reviewed bool) {
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
 		return false, false
 	}
 	for _, e := range events {
 		var p struct {
-			Event string `json:"event"`
-			To    string `json:"to"`
+			From string `json:"from"`
+			To   string `json:"to"`
 		}
 		if e.Kind != "task.moved" || json.Unmarshal(e.Payload, &p) != nil {
 			continue
 		}
-		approved = approved || p.Event == string(flow.Approve)
+		approved = approved || stepOf(flow.State(p.From)) >= 0 || stepOf(flow.State(p.To)) >= 0
 		reviewed = reviewed || p.To == string(flow.HumanReview)
 	}
 	return approved, reviewed

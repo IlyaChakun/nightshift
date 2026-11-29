@@ -282,3 +282,21 @@ func TestTheEscalationStatusGoesWithItsTransaction(t *testing.T) {
 		t.Fatalf("status of a merged change whose release failed: %+v", cards)
 	}
 }
+
+// Review of #536: a task of a multi-task spec starts queued with no approval of its own, and its
+// status message kept its step after a Cancel.
+func TestASiblingTaskClosesItsStatusToo(t *testing.T) {
+	r := threadRig(t, "en")
+	sib, err := bookdb.New(r.c.Pool).CreateSpecTask(t.Context(), bookdb.CreateSpecTaskParams{Tenant: r.task.Tenant, Repo: r.task.Repo, Title: "Second part", ThreadRef: r.task.ThreadRef})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sib, err = r.c.Mover.Apply(t.Context(), flow.Move{TaskID: sib.ID, Event: flow.Cancel, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	dispatch.ShowStatus(t.Context(), r.c.Pool, r.c.Outbox, r.tenant, sib)
+	var text string
+	if err := r.c.Pool.QueryRow(t.Context(), `SELECT payload->>'text' FROM book.outbox WHERE task_id = $1 AND idempotency_key LIKE 'status:%' ORDER BY id DESC LIMIT 1`, sib.ID).Scan(&text); err != nil || !strings.Contains(text, "✕ *Canceled*") {
+		t.Fatalf("status of a canceled sibling %q (%v), want canceled", text, err)
+	}
+}

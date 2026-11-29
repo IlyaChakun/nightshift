@@ -12,6 +12,8 @@ Operational procedures for a Nightshift instance, one file per topic under `docs
 - [Remote door through ngrok](runbook/run.md#remote-door-through-ngrok)
 - [Check the setup with doctor](runbook/run.md#check-the-setup-with-doctor)
 
+[`runbook/connectors.md`](runbook/connectors.md): Connect claude.ai and Codex to one tenant through the remote door.
+
 ## Projects
 
 [`runbook/projects.md`](runbook/projects.md): Connect projects, run their previews and releases, and give them skills, packs and knowledge.

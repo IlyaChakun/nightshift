@@ -47,7 +47,8 @@ func stepOf(s flow.State) int {
 
 // statusText renders the status message: done steps, the current one with the time it started,
 // and the ones still ahead.
-func statusText(taskID int64, step int, since time.Time, ru bool) string {
+// A paused status marks the step as waiting for the owner's decision: the task escalated there.
+func statusText(taskID int64, step int, since time.Time, ru, paused bool) string {
 	var b strings.Builder
 	if ru {
 		fmt.Fprintf(&b, "*Статус задачи #%d*\n", taskID)
@@ -59,7 +60,13 @@ func statusText(taskID int64, step int, since time.Time, ru bool) string {
 		if ru {
 			line = st.ru
 		}
+		at := ""
+		if !since.IsZero() {
+			at = since.Format("15:04")
+		}
 		switch {
+		case i == step && paused:
+			b.WriteString(pausedLine(line, at, ru))
 		case i < step || i == len(statusSteps)-1 && i == step:
 			b.WriteString("✓ " + line)
 		case i == step:
@@ -79,10 +86,28 @@ func statusText(taskID int64, step int, since time.Time, ru bool) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// pausedLine is the step where an escalated task waits for the owner's decision.
+func pausedLine(step, at string, ru bool) string {
+	if ru {
+		return "⏸ *Ждёт вашего решения* (шаг «" + step + "», с " + at + ")"
+	}
+	return "⏸ *Waits for your decision* (at \"" + step + "\", since " + at + ")"
+}
+
 // showStatus queues the task's status message for its current state, once per task version, into
 // its chat thread; the chat edits one message in place (Card.Slot). Best effort: a failure logs.
 func (c *Conductor) showStatus(ctx context.Context, t config.Tenant, task bookdb.BookTask) {
-	step := stepOf(flow.State(task.State))
+	c.showStatusFrom(ctx, t, task, "")
+}
+
+// showStatusFrom is showStatus for a task that may have escalated from the state from: the status
+// then shows that step as waiting for the owner (owner, 2026-11-29: an escalated task still read
+// "Builder writes the code").
+func (c *Conductor) showStatusFrom(ctx context.Context, t config.Tenant, task bookdb.BookTask, from flow.State) {
+	step, paused := stepOf(flow.State(task.State)), false
+	if flow.State(task.State) == flow.Escalated {
+		step, paused = stepOf(from), true
+	}
 	if step < 0 || c.Outbox == nil {
 		return
 	}
@@ -101,7 +126,7 @@ func (c *Conductor) showStatus(ctx context.Context, t config.Tenant, task bookdb
 	} else {
 		since = since.UTC()
 	}
-	text := statusText(task.ID, step, since, c.russian(ctx, task))
+	text := statusText(task.ID, step, since, c.russian(ctx, task), paused)
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: task.Tenant, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
 		Kind: chatapi.CardBlocker, Text: text, Thread: ref, Slot: fmt.Sprintf("status:%d", task.ID),

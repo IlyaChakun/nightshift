@@ -6,6 +6,7 @@ import (
 
 	codefake "github.com/ilyachakun/nightshift/internal/adapters/github/fake"
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
+	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 )
 
@@ -115,5 +116,32 @@ func TestAStepThatKeepsFailingStillGetsTheStallNote(t *testing.T) {
 	}
 	if notes := r.cardsKeyed("stalled:%"); len(notes) != 1 {
 		t.Fatalf("stall notes %+v, want one", notes)
+	}
+}
+
+// Owner, 2026-11-29 (#1030 on tag .5): the status kept "✱ Builder writes the code" while the task
+// waited for the owner's decision. Escalating pauses the status; Continue starts the step again.
+func TestAnEscalationPausesTheStatusAndContinueResumesIt(t *testing.T) {
+	r := threadRig(t, "en")
+	r.advance() // queued -> building
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'error', finished_at = now() WHERE id = $1`, r.lastJob().ID); err != nil {
+		t.Fatal(err)
+	}
+	r.advance()
+	if r.task.State != "escalated" {
+		t.Fatalf("task in %s, want escalated", r.task.State)
+	}
+	cards := r.cardsKeyed("status:%")
+	if last := cards[len(cards)-1].Text; !strings.Contains(last, "⏸ *Waits for your decision* (at \"Builder writes the code\"") || strings.Contains(last, "✱") {
+		t.Fatalf("status of an escalated task:\n%s", last)
+	}
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.Continue, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance()
+	cards = r.cardsKeyed("status:%")
+	if last := cards[len(cards)-1].Text; !strings.Contains(last, "✱ *Builder writes the code*") || strings.Contains(last, "⏸") {
+		t.Fatalf("status after Continue:\n%s", last)
 	}
 }

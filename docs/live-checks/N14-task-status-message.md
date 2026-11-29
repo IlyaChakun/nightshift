@@ -5,9 +5,9 @@ Plan: `docs/plan/phase-5/README.md`, item N14; source: the owner's report of 202
 1. In the sandbox channel, bring a small task to spec Approve.
 2. Within a tick the thread gets one "Статус задачи #N" (or "Status of task #N") message: ✓ for steps done, ✱ with "since HH:MM" in the tenant's time zone for the current step, ○ for the rest.
 3. Watch the task to the merge: the same message changes in place (no new posts for each step) and ends with every step ✓, "Merged".
-4. Make a task escalate (for example cancel its Builder job): the same status message shows "⏸ Ждёт вашего решения" at the step it stopped; press Continue and it shows "✱" for that step again with the new time.
+4. Make a task escalate (for example cancel its Builder job): the same status message shows "⏸ Ждёт вашего решения" at the step it stopped; press Continue and it shows "✱" for that step again with the new time. On another escalated task press Revisit: the message ends at "↩ Спека снова у Lead"; press Cancel on a third: it ends at "✕ Отменена".
 5. On another task, stop the worker while Builder runs and wait 45 minutes: the thread gets one note that the task has not moved, and only one.
 
-Expect: steps 2 to 5 as written; a task that escalates gets the "Decision needed" card and no stall note (regression of 2026-11-29 on tag .5); after a restart of `nightshift` a task gets a new status message (the slot is kept in memory). Not proven on fakes: Slack's `chat.update` on the status message and how the lines render.
+Expect: steps 2 to 5 as written; a task that escalates gets the "Decision needed" card and no stall note (regression of 2026-11-29 on tag .5); a task merged without a person's review shows no "Ждёт Approve человека" step at the end; the answer to a click on a task made through a door goes under the clicked card; after a restart of `nightshift` a task gets a new status message (the slot is kept in memory). Not proven on fakes: Slack's `chat.update` on the status message and how the lines render.
 
 Status: pending

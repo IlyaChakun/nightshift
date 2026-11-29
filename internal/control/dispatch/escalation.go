@@ -143,7 +143,7 @@ func (c *Conductor) askDecision(ctx context.Context, q *bookdb.Queries, t config
 	if flow.State(task.State) != flow.Escalated || c.Outbox == nil {
 		return nil
 	}
-	c.showStatusFrom(ctx, t, task, esc.From)
+	c.showStatusFrom(ctx, q, t, task, esc)
 	ref, ok := ownerThread(t, task)
 	if !ok {
 		return nil

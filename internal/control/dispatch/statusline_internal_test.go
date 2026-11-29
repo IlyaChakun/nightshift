@@ -11,12 +11,12 @@ import (
 func TestStatusTextMarksDoneCurrentAndAhead(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 11, 29, 19, 17, 0, 0, time.UTC)
-	got := statusText(7, stepOf(flow.Building), since, false, false)
+	got := statusText(7, stepOf(flow.Building), since, false, markWorking, true)
 	want := "*Status of task #7*\n✓ Spec approved, waiting for a free slot\n✱ *Builder writes the code* (since 19:17)\n○ CI checks"
 	if !strings.HasPrefix(got, want) {
 		t.Fatalf("status text:\n%s\nwant prefix:\n%s", got, want)
 	}
-	done := statusText(7, stepOf(flow.Released), since, true, false)
+	done := statusText(7, stepOf(flow.Released), since, true, markWorking, true)
 	if strings.Contains(done, "✱") || strings.Contains(done, "○") || !strings.HasSuffix(done, "✓ Смержено") {
 		t.Fatalf("a merged task shows every step done:\n%s", done)
 	}
@@ -30,9 +30,20 @@ func TestStatusTextMarksDoneCurrentAndAhead(t *testing.T) {
 func TestAPausedStatusShowsTheOwnersTurn(t *testing.T) {
 	t.Parallel()
 	since := time.Date(2026, 11, 29, 20, 27, 0, 0, time.UTC)
-	got := statusText(7, stepOf(flow.Building), since, true, true)
+	got := statusText(7, stepOf(flow.Building), since, true, markPaused, true)
 	want := "✓ Спека одобрена, ждёт очереди\n⏸ *Ждёт вашего решения* (шаг «Builder пишет код», с 20:27)\n○ Проверки CI"
 	if !strings.Contains(got, want) || strings.Contains(got, "✱") {
 		t.Fatalf("paused status:\n%s", got)
+	}
+}
+
+// Review of #536: a merged change whose release failed has no buttons; its status says a person
+// fixes it, not that it waits for a decision. A task no person reviewed leaves out their step.
+func TestAManualFixStatusAndNoPersonStep(t *testing.T) {
+	t.Parallel()
+	since := time.Date(2026, 11, 29, 21, 5, 0, 0, time.UTC)
+	got := statusText(7, stepOf(flow.Merging), since, false, markManual, false)
+	if !strings.Contains(got, "⚠ *Merged, but the release failed: it needs a manual fix* (at \"Merge\", since 21:05)") || strings.Contains(got, "Waits for your decision") || strings.Contains(got, "person's Approve") {
+		t.Fatalf("manual-fix status:\n%s", got)
 	}
 }

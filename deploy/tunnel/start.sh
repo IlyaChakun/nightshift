@@ -13,4 +13,4 @@ if [ -z "$NGROK_AUTHTOKEN" ]; then
 	exit 64
 fi
 export NGROK_AUTHTOKEN
-exec ngrok http "${NIGHTSHIFT_MCP_UPSTREAM:-nightshift:8765}" --url "$NIGHTSHIFT_TUNNEL_URL" --log stdout
+exec ngrok http "${NIGHTSHIFT_MCP_UPSTREAM:-nightshift-door:8765}" --url "$NIGHTSHIFT_TUNNEL_URL" --log stdout

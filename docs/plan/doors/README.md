@@ -22,8 +22,8 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
   loopback (decision 17); a token per tenant (`tenants/<name>/mcp_token`), so tenants on one address share
   the tunnel and a connector reaches only its own tenant; T6. Live check pending (I8)
 - [x] I6b. `fix(deploy): the tunnel on its own network` — the ngrok agent sits on an internal `door` network plus
-  `internet`, never on core, jobs or deploy; nightshift binds the door there (`--remote-door-subnet`) instead
-  of loopback (review of #507); T6
+  `internet`, never on core, jobs or deploy; nightshift binds the door on its `door` alias
+  (`--remote-door-host nightshift-door`) instead of loopback (review of #507); T6. Live check pending (I8)
 - [x] I7. `feat(mcp): read tools for results` — `task_timeline` (as `nightshift status --task`), `digest` (the
   last queued morning digest, no code host call), `counters` (24-hour tasks, jobs, tokens, cost, limit hits); T1, T3
 - [ ] I8. Live check on the Mac (decision 7): a claude.ai connector with a static bearer reaches the door through

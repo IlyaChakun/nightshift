@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -142,23 +144,28 @@ func TestPlanRemoteDoorsKeepsTenantsApart(t *testing.T) {
 	})
 }
 
-// TestDoorBindIP: the door binds only an address inside the tunnel's subnet, never another
-// network's (review of #507, plan I6b).
-func TestDoorBindIP(t *testing.T) {
+// TestOnDoorHost: the door moves to the door host's address and keeps each port; tenants on two
+// loopback spellings of one port share one listener there (reviews of #507 and #510).
+func TestOnDoorHost(t *testing.T) {
 	t.Parallel()
-	addrs := []net.Addr{
-		&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
-		&net.IPNet{IP: net.ParseIP("172.18.0.3"), Mask: net.CIDRMask(16, 32)},
-		&net.IPNet{IP: net.ParseIP("10.231.253.2"), Mask: net.CIDRMask(29, 32)},
+	one := func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP("172.20.0.3")}, nil }
+	in := []remoteListener{
+		{addr: "127.0.0.1:8765", tenants: []config.Tenant{{Name: "a"}}, tokens: []string{"ta"}},
+		{addr: "127.0.0.2:8765", tenants: []config.Tenant{{Name: "b"}}, tokens: []string{"tb"}},
+		{addr: "127.0.0.1:8766", tenants: []config.Tenant{{Name: "c"}}, tokens: []string{"tc"}},
 	}
-	ip, err := doorBindIP(addrs, "10.231.253.0/29")
-	if err != nil || ip.String() != "10.231.253.2" {
-		t.Fatalf("ip %v, err %v", ip, err)
+	got, err := onDoorHost(t.Context(), in, "nightshift-door", one)
+	if err != nil || len(got) != 2 || got[0].addr != "172.20.0.3:8765" || len(got[0].tenants) != 2 || got[0].tokens[1] != "tb" || got[1].addr != "172.20.0.3:8766" {
+		t.Fatalf("got %+v, %v", got, err)
 	}
-	if _, err := doorBindIP(addrs[:2], "10.231.253.0/29"); err == nil {
-		t.Fatal("an address outside the subnet was taken")
-	}
-	if _, err := doorBindIP(addrs, "not-a-subnet"); err == nil {
-		t.Fatal("a bad subnet was accepted")
+	for name, lookup := range map[string]func(context.Context, string) ([]net.IP, error){
+		"not found": func(context.Context, string) ([]net.IP, error) { return nil, errors.New("no such host") },
+		"two": func(context.Context, string) ([]net.IP, error) {
+			return []net.IP{net.IPv4(10, 0, 0, 1), net.IPv4(10, 0, 0, 2)}, nil
+		},
+	} {
+		if _, err := onDoorHost(t.Context(), in, "nightshift-door", lookup); err == nil {
+			t.Errorf("%s: the door bound anyway", name)
+		}
 	}
 }

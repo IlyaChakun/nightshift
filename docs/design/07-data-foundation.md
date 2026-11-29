@@ -126,7 +126,7 @@ services:
   tunnel:                                   # tunnel profile: ngrok to the remote door (decision 17)
     image: ngrok/ngrok:<version>
     profiles: [tunnel]
-    networks: [door, internet]              # reaches nightshift only on door, where it serves the remote door
+    networks: [door, internet]              # reaches the remote door on door (alias nightshift-door); internet: ngrok
     secrets: [ngrok_authtoken]
   grafana-login:                            # obs profile: one shot, gives grafana_ro its login
     <<: *hardened

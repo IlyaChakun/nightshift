@@ -48,8 +48,11 @@ func TestTunnelOnlyInItsProfile(t *testing.T) {
 	if !c.Networks["door"].Internal {
 		t.Error("the door network must be internal")
 	}
-	if ns := c.Services["nightshift"]; !slices.Contains(ns.Command, "--remote-door-subnet") {
+	if ns := c.Services["nightshift"]; !slices.Contains(ns.Command, "--remote-door-host") {
 		t.Error("nightshift must bind the remote door on the door network")
+	}
+	if !strings.Contains(tun.Environment["NIGHTSHIFT_MCP_UPSTREAM"], "nightshift-door:") {
+		t.Error("the tunnel must reach nightshift by its door alias, which resolves only on the door network")
 	}
 	if !tun.ReadOnly || !slices.Equal(tun.CapDrop, []string{"ALL"}) || tun.User == "" || tun.User == "0" {
 		t.Error("tunnel must run read-only, without capabilities and not as root")

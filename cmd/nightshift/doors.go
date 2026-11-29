@@ -395,44 +395,54 @@ func canonicalListen(addr string) (string, error) {
 	return net.JoinHostPort(net.ParseIP(host).String(), strconv.FormatUint(n, 10)), nil
 }
 
-// doorBindIP is this host's address inside subnet: in compose, the `door` network that only the
-// tunnel shares, so the tunnel reaches the door without sharing nightshift's other networks.
-func doorBindIP(addrs []net.Addr, subnet string) (net.IP, error) {
-	_, want, err := net.ParseCIDR(subnet)
+// onDoorHost moves every listener to the address of host (in compose the name `nightshift-door`,
+// an alias on the internal door network that only the tunnel shares), keeping its port. Tenants
+// that end up on one port share one listener, as on one loopback address; lookup resolves host.
+func onDoorHost(ctx context.Context, listeners []remoteListener, host string, lookup func(context.Context, string) ([]net.IP, error)) ([]remoteListener, error) {
+	ips, err := lookup(ctx, host)
 	if err != nil {
-		return nil, fmt.Errorf("remote door subnet %q: %w", subnet, err)
+		return nil, fmt.Errorf("remote door host %s: %w", host, err)
 	}
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && want.Contains(n.IP) {
-			return n.IP, nil
+	if len(ips) != 1 {
+		return nil, fmt.Errorf("remote door host %s: want one address, got %v", host, ips)
+	}
+	var out []remoteListener
+	byAddr := map[string]int{}
+	for _, l := range listeners {
+		_, port, _ := net.SplitHostPort(l.addr)
+		addr := net.JoinHostPort(ips[0].String(), port)
+		i, ok := byAddr[addr]
+		if !ok {
+			i = len(out)
+			byAddr[addr] = i
+			out = append(out, remoteListener{addr: addr})
 		}
+		out[i].tenants = append(out[i].tenants, l.tenants...)
+		out[i].tokens = append(out[i].tokens, l.tokens...)
 	}
-	return nil, fmt.Errorf("remote door subnet %s: no address of this host is in it", subnet)
+	return out, nil
+}
+
+// lookupIPv4 resolves a host name to its IPv4 addresses.
+func lookupIPv4(ctx context.Context, host string) ([]net.IP, error) {
+	return net.DefaultResolver.LookupIP(ctx, "ip4", host)
 }
 
 // startRemoteDoors serves the remote MCP door of every tenant that names a listen address in
 // its tenant.yaml. It is off by default; the address must be loopback and each tenant has its
-// own token (planRemoteDoors). With doorSubnet (compose sets it) the door binds the tenant's port
-// on this host's address in that subnet instead of loopback.
-func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, ob *outbox.Outbox, doorSubnet string) error {
+// own token (planRemoteDoors). With doorHost (compose sets it) the door binds the tenant's port
+// on that name's address instead of loopback (onDoorHost). A door that cannot open is logged and
+// stays shut; the factory runs on.
+func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, ob *outbox.Outbox, doorHost string) error {
 	d := &doors.Doors{Pool: pool, Outbox: ob, Mover: &flow.Mover{Pool: pool}}
 	listeners, skipped, err := planRemoteDoors(inst.Tenants, sec)
 	if err != nil {
 		return err
 	}
-	if doorSubnet != "" && len(listeners) > 0 {
-		addrs, err := net.InterfaceAddrs()
-		if err != nil {
-			return fmt.Errorf("remote door: %w", err)
-		}
-		ip, err := doorBindIP(addrs, doorSubnet)
-		if err != nil { // the doors stay shut; the factory runs
+	if doorHost != "" && len(listeners) > 0 {
+		if listeners, err = onDoorHost(ctx, listeners, doorHost, lookupIPv4); err != nil {
 			log.ErrorContext(ctx, "remote mcp door stays shut", "error", err)
 			listeners = nil
-		}
-		for i := range listeners {
-			_, port, _ := net.SplitHostPort(listeners[i].addr)
-			listeners[i].addr = net.JoinHostPort(ip.String(), port)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(skipped)) {

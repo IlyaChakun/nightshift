@@ -11,7 +11,7 @@ Merged work that still needs a real-stack check is reported as "merged, live che
 
 ## Pending
 
-Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md), [`V1-upgrade-preview-slot.md`](../live-checks/V1-upgrade-preview-slot.md).
+Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md), [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md), [`V1-upgrade-preview-slot.md`](../live-checks/V1-upgrade-preview-slot.md).
 
 ### Deployer on a real Docker engine
 

@@ -123,6 +123,11 @@ services:
     secrets: [deployer_token]
     networks: [deploy]                      # it attaches each preview's entry service to preview, under <project>.preview.internal
 
+  tunnel:                                   # tunnel profile: ngrok to the remote door on nightshift's loopback (decision 17)
+    image: ngrok/ngrok:<version>
+    profiles: [tunnel]
+    network_mode: "service:nightshift"
+    secrets: [ngrok_authtoken]
   grafana-login:                            # obs profile: one shot, gives grafana_ro its login
     <<: *hardened
     profiles: [obs]
@@ -164,7 +169,8 @@ secrets:                                    # files in deploy/secrets/, mode 040
   github_token: { file: ./secrets/github_token }                 # empty until pasted; nightshift only
   github_app_id: { file: ./secrets/github_app_id }               # the GitHub App, preferred over the token
   github_app_key: { file: ./secrets/github_app_key }
-  mcp_token: { file: ./secrets/mcp_token }                       # the remote door's bearer token
+  mcp_token: { file: ./secrets/mcp_token }                       # the remote door's bearer token for a single tenant
+  ngrok_authtoken: { file: ./secrets/ngrok_authtoken }           # tunnel profile only
 
 volumes: { pgdata: {}, dumps: {}, work: {}, artifacts: {}, agent-home: {}, repos: {}, lgtm: {}, modcache: {} }
 ```

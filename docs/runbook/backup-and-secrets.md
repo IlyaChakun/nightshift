@@ -67,7 +67,7 @@ Every 3 months and at once on suspicion. The general order: create the new secre
 update `deploy/secrets/`, restart the service that reads it, revoke the old one.
 Keep each file 0400 and owned by the uid of its reader (see `deploy/init-secrets.sh`).
 
-- **Remote MCP token.** Overwrite `mcp_token` with a new random value (`openssl rand -hex 32`),
+- **Remote MCP token.** Overwrite the tenant's `tenants/<name>/mcp_token` (or `mcp_token`) with a new random value (`openssl rand -hex 32`),
   restart `nightshift`, and give the new token to the connector.
 - **Chat tokens.** Regenerate them in the chat app settings, overwrite
   `chat_bot_token` and `chat_app_token`, then `docker compose restart nightshift`.

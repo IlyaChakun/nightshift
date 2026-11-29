@@ -694,7 +694,10 @@ func (c *Conductor) handedOff(ctx context.Context, t config.Tenant, task bookdb.
 		if err := c.tellMerged(ctx, task); err != nil {
 			return err
 		}
-		_, err = c.move(ctx, t, task, flow.TeamMerged, "")
+		var moved bookdb.BookTask
+		if moved, err = c.move(ctx, t, task, flow.TeamMerged, ""); err == nil {
+			c.showStatus(ctx, t, moved) // the status message ends at "Merged"
+		}
 	case st.State == "closed":
 		_, err = c.move(ctx, t, task, flow.PRClosed, "")
 	}

@@ -118,11 +118,12 @@ func (c *Conductor) showStatus(ctx context.Context, t config.Tenant, task bookdb
 const stallAfter = 45 * time.Minute
 
 // tellStalled queues one note in the task's thread when the task has not moved for stallAfter in
-// a step the factory works on (owner, 2026-11-29: a task sat in building for 20 minutes after
-// Builder finished, and nobody knew). A step that waits for a person is not a stall.
+// a step an agent or a preview works on (owner, 2026-11-29: a task sat in building for 20 minutes
+// after Builder finished, and nobody knew). A step that waits for a person, a free slot, the team
+// or the end of quiet hours is not a stall.
 func (c *Conductor) tellStalled(ctx context.Context, task bookdb.BookTask) {
 	step := stepOf(flow.State(task.State))
-	if step < 1 || flow.State(task.State) == flow.HumanReview || step == len(statusSteps)-1 || c.Outbox == nil {
+	if step < 0 || !flow.State(task.State).TakesSlot() || c.Outbox == nil {
 		return
 	}
 	if !task.UpdatedAt.Valid || c.now().Sub(task.UpdatedAt.Time) < stallAfter {

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	codefake "github.com/ilyachakun/nightshift/internal/adapters/github/fake"
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 )
@@ -47,5 +48,34 @@ func TestAStalledTaskTellsItsThreadOnce(t *testing.T) {
 	notes := r.cardsKeyed("stalled:%")
 	if len(notes) != 1 || !strings.Contains(notes[0].Text, "has not moved for 45 minutes") {
 		t.Fatalf("stall notes %+v, want one", notes)
+	}
+}
+
+// Review of the status line: a team merge ends the status message at "Merged" too, and a task
+// that waits for the team is not reported as stalled.
+func TestATeamTaskEndsItsStatusAndWaitsWithoutAStallNote(t *testing.T) {
+	r := threadRig(t, "en")
+	r.withGate(config.Review{Mode: "all"}, "team")
+	r.toReview("feature.txt")
+	r.advance()
+	r.twin.AddReview("example/app", 1, codefake.Review{User: "lead", State: "approved", CommitSHA: r.task.HeadSha.String})
+	r.advance()
+	r.advance() // ready -> handed_off
+	if r.task.State != "handed_off" {
+		t.Fatalf("task in %s, want handed_off", r.task.State)
+	}
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.tasks SET updated_at = now() - interval '2 hours' WHERE id = $1`, r.task.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance()
+	if n := len(r.cardsKeyed("stalled:%")); n != 0 {
+		t.Fatalf("%d stall notes for a task that waits for the team", n)
+	}
+	r.twin.Merge("example/app", 1)
+	r.advance()
+	cards := r.cardsKeyed("status:%")
+	if last := cards[len(cards)-1].Text; !strings.HasSuffix(last, "✓ Merged") || strings.Contains(last, "✱") {
+		t.Fatalf("last status after a team merge:\n%s", last)
 	}
 }

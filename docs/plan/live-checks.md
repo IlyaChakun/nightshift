@@ -164,7 +164,7 @@ Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-chec
 
 - What: provider `codex-sub` (`auth: chatgpt`) runs Builder with a personal access token and no API key (phase 5 S4); also the codex part of S1.
 - Run: put the token in `deploy/secrets/harness/CODEX_ACCESS_TOKEN`, add `codex-sub` to `providers.yaml` and as the tenant's first Builder provider, rebuild the worker with `CODEX_VERSION` set, then one sandbox task of `example-solo`; `nightshift status --task <id>`.
-- Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Record where ChatGPT creates the token and fix `docs/runbook/models.md` with it.
+- Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Needs a Business or Enterprise workspace token; on a Plus or Pro plan it waits for [S4b](phase-5/S4b-codex-plan-login.md).
 - Status: pending
 
 ### Review reminder without a chat thread

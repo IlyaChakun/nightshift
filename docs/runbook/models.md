@@ -33,9 +33,11 @@ and the provider's `key_env` names it.
   where you are signed in, then `printf '%s' "$TOKEN" > deploy/secrets/harness/CLAUDE_CODE_OAUTH_TOKEN`.
   The adapter drops every variable that would override it; one session at a time (design section 12).
   Never use it for company code or for other people.
-- Codex on a ChatGPT plan (`codex-sub`, personal instance only): a Codex personal access token of your
-  own ChatGPT account, which starts with `at-`. Where ChatGPT creates it is not verified yet (the first
-  live run records it in `docs/plan/live-checks.md`). Check the token on the Mac first:
+- Codex on a ChatGPT plan (`codex-sub`, personal instance only): a Codex access token, which starts
+  with `at-`. Only ChatGPT Business and Enterprise workspaces can create one, and only when an admin
+  allows it ([Access tokens](https://learn.chatgpt.com/docs/enterprise/access-tokens), seen 2026-11-29
+  in a search excerpt, page not opened). Plus and Pro have none: on those plans `codex-sub` cannot run
+  yet (proposed item [S4b](../plan/phase-5/S4b-codex-plan-login.md)). Check the token on the Mac first:
   `printf '%s' "$TOKEN" | CODEX_HOME=$(mktemp -d) codex login --with-access-token`, then
   `printf '%s' "$TOKEN" > deploy/secrets/harness/CODEX_ACCESS_TOKEN`. The adapter passes no API key and
   forces the ChatGPT login, so a run never bills the API; one session at a time (design section 12).

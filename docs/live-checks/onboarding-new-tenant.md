@@ -7,6 +7,7 @@ On the owner's Mac, with a new repository that has only a README and the factory
 1. `nightshift tenant init <name> --discover --repo-dir <checkout>`, then the `onboard-tenant` skill on `tenants/<name>/onboarding/`.
 2. `nightshift tenant init <name> --repo-dir <checkout> --open-pr <owner>/<repo>`: exit 0, one draft PR with `.nightshift/project.yaml`, `.nightshift/blast-radius.yaml`, `AGENTS.md`, `LEARNINGS.md`; its text carries the CI workflow.
 3. Commit the workflow, merge the PR, restart `nightshift`; `nightshift tenant doctor <name> --repo-dir <checkout of main>`: no FAIL line.
-4. Queue one small task: it reaches a pull request whose CI reports, and no health task is opened before the owner asks for work.
+4. Within a minute of the restart, one welcome note in the tenant's planning channel; no "Unstick pull request" task for a pull request that was open before.
+5. Queue one small task: it reaches a pull request whose CI reports. A pull request labelled `on-hold` never gets a health task.
 
 Status: pending

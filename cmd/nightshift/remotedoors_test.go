@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"strings"
 	"testing"
 
@@ -139,4 +140,25 @@ func TestPlanRemoteDoorsKeepsTenantsApart(t *testing.T) {
 			t.Fatalf("got %+v, %v", got, err)
 		}
 	})
+}
+
+// TestDoorBindIP: the door binds only an address inside the tunnel's subnet, never another
+// network's (review of #507, plan I6b).
+func TestDoorBindIP(t *testing.T) {
+	t.Parallel()
+	addrs := []net.Addr{
+		&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
+		&net.IPNet{IP: net.ParseIP("172.18.0.3"), Mask: net.CIDRMask(16, 32)},
+		&net.IPNet{IP: net.ParseIP("10.231.253.2"), Mask: net.CIDRMask(29, 32)},
+	}
+	ip, err := doorBindIP(addrs, "10.231.253.0/29")
+	if err != nil || ip.String() != "10.231.253.2" {
+		t.Fatalf("ip %v, err %v", ip, err)
+	}
+	if _, err := doorBindIP(addrs[:2], "10.231.253.0/29"); err == nil {
+		t.Fatal("an address outside the subnet was taken")
+	}
+	if _, err := doorBindIP(addrs, "not-a-subnet"); err == nil {
+		t.Fatal("a bad subnet was accepted")
+	}
 }

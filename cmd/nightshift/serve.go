@@ -70,6 +70,7 @@ func serve(args []string, stderr io.Writer) int {
 	rolesDir := fs.String("roles", "/roles", "role definitions (roles/<name>.yaml)")
 	standardsDir := fs.String("standards", "/standards", "standards packs for the L0 checklist; the same pages as the worker image's /standards")
 	deployerURL := fs.String("deployer-url", "", "address of the deploy service; empty disables previews and holds configured releases")
+	doorSubnet := fs.String("remote-door-subnet", "", "bind the remote MCP door on this host's address in this subnet (the tunnel's network) instead of loopback")
 	migrateOnly := fs.Bool("migrate-only", false, "apply migrations as the schema owner and exit")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -82,7 +83,7 @@ func serve(args []string, stderr io.Writer) int {
 	if *migrateOnly {
 		err = migrate(ctx, sec)
 	} else {
-		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, DeployerURL: *deployerURL})
+		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, DeployerURL: *deployerURL, DoorSubnet: *doorSubnet})
 	}
 	if err != nil {
 		log.Error("serve failed", "error", err)
@@ -157,7 +158,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 	}
 	dirs.Outbox = ob
 	dirs.Trackers = trackers
-	if err := startRemoteDoors(ctx, &wg, log, pool, inst, sec, ob); err != nil {
+	if err := startRemoteDoors(ctx, &wg, log, pool, inst, sec, ob, dirs.DoorSubnet); err != nil {
 		return err
 	}
 	if err := startConductor(ctx, &wg, log, pool, inst, sec, dirs); err != nil {

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Starts the ngrok agent of the tunnel profile (decision 17): it forwards the tunnel URL to the
-# remote MCP door on nightshift's loopback. The authtoken is read from the secret file here, so it
+# remote MCP door, which nightshift serves on the door network only. The authtoken is read from the secret file here, so it
 # is in no compose file, no `docker inspect` output and no command line.
 set -eu
 if [ -z "${NIGHTSHIFT_TUNNEL_URL:-}" ]; then
@@ -13,4 +13,4 @@ if [ -z "$NGROK_AUTHTOKEN" ]; then
 	exit 64
 fi
 export NGROK_AUTHTOKEN
-exec ngrok http "${NIGHTSHIFT_MCP_UPSTREAM:-127.0.0.1:8765}" --url "$NIGHTSHIFT_TUNNEL_URL" --log stdout
+exec ngrok http "${NIGHTSHIFT_MCP_UPSTREAM:-nightshift:8765}" --url "$NIGHTSHIFT_TUNNEL_URL" --log stdout

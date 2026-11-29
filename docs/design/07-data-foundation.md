@@ -83,7 +83,7 @@ services:
     <<: *hardened
     user: "10001"
     secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token]   # the only service with chat, GitHub and door secrets
-    networks: [core, jobs, internet, deploy]
+    networks: [core, jobs, internet, deploy, door]
 
   backup:                                   # pg_dump hourly, restore test weekly
     secrets: [pg_backup_password]           # the read-only book_backup role, not the superuser
@@ -123,10 +123,10 @@ services:
     secrets: [deployer_token]
     networks: [deploy]                      # it attaches each preview's entry service to preview, under <project>.preview.internal
 
-  tunnel:                                   # tunnel profile: ngrok to the remote door on nightshift's loopback (decision 17)
+  tunnel:                                   # tunnel profile: ngrok to the remote door (decision 17)
     image: ngrok/ngrok:<version>
     profiles: [tunnel]
-    network_mode: "service:nightshift"
+    networks: [door, internet]              # reaches nightshift only on door, where it serves the remote door
     secrets: [ngrok_authtoken]
   grafana-login:                            # obs profile: one shot, gives grafana_ro its login
     <<: *hardened
@@ -146,6 +146,7 @@ networks:
   install: { internal: true }               # toolchain ↔ egress-install; the worker is not on it
   deploy: { internal: true }                # nightshift ↔ deployer
   preview: { internal: true }               # egress-preview ↔ the entry service of each live preview, on a fixed subnet
+  door: { internal: true }                  # nightshift's remote door and the tunnel only
   ui: {}                                    # only to publish Grafana on 127.0.0.1
   internet: {}
 

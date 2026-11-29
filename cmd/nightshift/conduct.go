@@ -36,6 +36,7 @@ const secretGitHubToken = "github_token"
 type conductorDirs struct {
 	Repos, Artifacts, Roles, Standards string
 	DeployerURL                        string         // the deploy service; a release target requires it
+	DoorSubnet                         string         // the remote door binds this host's address in it, not loopback
 	Outbox                             *outbox.Outbox // the Lead stage speaks through it
 	Trackers                           map[string]trackerapi.Tracker
 }

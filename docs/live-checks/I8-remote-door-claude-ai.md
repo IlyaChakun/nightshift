@@ -8,6 +8,6 @@ Plan: `docs/plan/doors/README.md`, items I6 and I8; decisions 7 and 17. Runs on 
 4. Without a token, and with a wrong one, `curl -X POST` to the URL answers 401.
 5. Point Codex at the same URL with `bearer_token_env_var` and call `status`.
 
-Expect: each connector lists only its own tenant's tasks; the `Authorization` header passes ngrok unchanged; a decision made there records the actor `mcp-remote`. Not proven on fakes: the ngrok image's `ngrok http --url` flag and `NGROK_AUTHTOKEN` variable (ngrok's docs could not be read from the cloud session, 2026-11-29), whether a static-token connector is a beta for this account (design section 25), and whether the tunnel comes back after `docker compose restart nightshift`.
+Expect: each connector lists only its own tenant's tasks; the `Authorization` header passes ngrok unchanged; a decision made there records the actor `mcp-remote`. Not proven on fakes: the ngrok image's `ngrok http --url` flag and `NGROK_AUTHTOKEN` variable (ngrok's docs could not be read from the cloud session, 2026-11-29), whether a static-token connector is a beta for this account (design section 25), whether the tunnel reaches `nightshift:8765` on the door network, and whether it comes back after `docker compose restart nightshift`.
 
 Status: pending

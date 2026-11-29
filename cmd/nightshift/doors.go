@@ -395,14 +395,45 @@ func canonicalListen(addr string) (string, error) {
 	return net.JoinHostPort(net.ParseIP(host).String(), strconv.FormatUint(n, 10)), nil
 }
 
+// doorBindIP is this host's address inside subnet: in compose, the `door` network that only the
+// tunnel shares, so the tunnel reaches the door without sharing nightshift's other networks.
+func doorBindIP(addrs []net.Addr, subnet string) (net.IP, error) {
+	_, want, err := net.ParseCIDR(subnet)
+	if err != nil {
+		return nil, fmt.Errorf("remote door subnet %q: %w", subnet, err)
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && want.Contains(n.IP) {
+			return n.IP, nil
+		}
+	}
+	return nil, fmt.Errorf("remote door subnet %s: no address of this host is in it", subnet)
+}
+
 // startRemoteDoors serves the remote MCP door of every tenant that names a listen address in
 // its tenant.yaml. It is off by default; the address must be loopback and each tenant has its
-// own token (planRemoteDoors).
-func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, ob *outbox.Outbox) error {
+// own token (planRemoteDoors). With doorSubnet (compose sets it) the door binds the tenant's port
+// on this host's address in that subnet instead of loopback.
+func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, ob *outbox.Outbox, doorSubnet string) error {
 	d := &doors.Doors{Pool: pool, Outbox: ob, Mover: &flow.Mover{Pool: pool}}
 	listeners, skipped, err := planRemoteDoors(inst.Tenants, sec)
 	if err != nil {
 		return err
+	}
+	if doorSubnet != "" && len(listeners) > 0 {
+		addrs, err := net.InterfaceAddrs()
+		if err != nil {
+			return fmt.Errorf("remote door: %w", err)
+		}
+		ip, err := doorBindIP(addrs, doorSubnet)
+		if err != nil { // the doors stay shut; the factory runs
+			log.ErrorContext(ctx, "remote mcp door stays shut", "error", err)
+			listeners = nil
+		}
+		for i := range listeners {
+			_, port, _ := net.SplitHostPort(listeners[i].addr)
+			listeners[i].addr = net.JoinHostPort(ip.String(), port)
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(skipped)) {
 		log.ErrorContext(ctx, "remote mcp door stays shut for this tenant", "tenant", name, "error", skipped[name])

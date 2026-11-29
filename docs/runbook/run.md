@@ -114,8 +114,8 @@ deployed instance has its own URL and skips steps 1 and 3.
    may it use `deploy/secrets/mcp_token` instead. Restart `nightshift`. A tenant whose token is missing,
    unreadable or shared keeps its door shut; the log says why ("remote mcp door stays shut").
 3. In `deploy/`, `NIGHTSHIFT_TUNNEL_URL=https://<name>.ngrok-free.app docker compose --profile tunnel up -d tunnel`.
-   The agent shares nightshift's network, so after a restart of `nightshift` run it again. Do not
-   enable ngrok OAuth; the bearer token is the login.
+   The agent reaches nightshift only on the internal `door` network (`NIGHTSHIFT_DOOR_SUBNET`, default
+   `10.231.253.0/29`). Do not enable ngrok OAuth; the bearer token is the login.
 4. In claude.ai, add a custom connector per tenant: URL `https://<name>.ngrok-free.app/mcp`, request
    header `Authorization: Bearer <that tenant's mcp_token>`. Enable it only in that tenant's project.
    For Codex set `url` and `bearer_token_env_var` in its MCP config.

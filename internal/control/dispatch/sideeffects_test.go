@@ -26,7 +26,7 @@ var repeatSafe = map[string]string{
 	"build.go Git.ApplyPatch":        "the commit is rebuilt on the recorded base SHA and the branch is reset to it",
 	"gate.go Git.Rebase":             "a rebase onto the same base is a no-op, and the train journal keeps its result",
 	"auth.go Git.EnsureMirror":       "a fetch into the mirror, under its own lock",
-	"chat.go Outbox.Enqueue":         "the outbox key makes a second message a no-op",
+	"chat.go Outbox.Enqueue":         "where a reply is sent, the outbox key makes a second message a no-op",
 	"chatcmd.go Outbox.Enqueue":      "an answer to a chat command: the key holds the time of the command, so a redelivery repeats it; without a time a repeat gives a second answer card, nothing else (commands change the book only)",
 	"lead.go Outbox.Enqueue":         "the outbox key makes a second message a no-op",
 	"morning.go Outbox.Enqueue":      "the outbox key carries the day, so one digest per tenant and day",

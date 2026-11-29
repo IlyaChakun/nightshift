@@ -51,7 +51,7 @@ func TestCardLabelsFollowTheChatLanguage(t *testing.T) {
 			if card.Kind != chatapi.CardSpec {
 				t.Errorf("the spec card has kind %q, want %q", card.Kind, chatapi.CardSpec)
 			}
-			wantAll(t, "spec card", card.Text, map[bool][]string{true: {"Вне задачи: Excel", "Задачи:", "[дополнение Lead]"}, false: {"Not in scope: Excel", "Tasks:", "[Lead's addition]"}}[c.russian])
+			wantAll(t, "spec card", card.Text, map[bool][]string{true: {"*Вне задачи*\n• Excel", "*Задачи*", "*Критерии приёмки*", "[дополнение Lead]"}, false: {"*Not in scope*\n• Excel", "*Tasks*", "*Acceptance criteria*", "[Lead's addition]"}}[c.russian])
 		})
 	}
 }

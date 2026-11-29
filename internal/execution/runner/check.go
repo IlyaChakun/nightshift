@@ -76,7 +76,8 @@ func (r *Runner) projectChecks(home, workspace string) (verify string, tools []s
 		found, missing := packs.ToolsWith([]string{s}, func(name string) bool { return r.hasExecutable(home, name) })
 		skipped = append(skipped, missing...)
 		for _, t := range found {
-			tools = append(tools, stackTool{Name: t.Name, Command: t.Command, Category: t.Category, stack: s, detect: packs[s].Detect})
+			atBase := slices.ContainsFunc(packs[s].Detect, func(f string) bool { _, err := root.Stat(f); return err == nil })
+			tools = append(tools, stackTool{Name: t.Name, Command: t.Command, Category: t.Category, stack: s, detect: packs[s].Detect, atBase: atBase})
 		}
 	}
 	return p.Verify, tools, skipped
@@ -87,9 +88,12 @@ type stackTool struct {
 	check.Tool
 	stack  string
 	detect []string
+	// atBase is true when a detect file was in the checkout before the agent ran: a patch that
+	// deletes it does not switch the stack's checks off.
+	atBase bool
 }
 
-// present keeps the tools whose stack has a detect file in the changed checkout, so a stack the
+// present keeps the tools whose stack has a detect file at the base or in the changed checkout, so a stack the
 // project lists before it has any code (a new repository, a docs-only change) runs no tool
 // that can only fail; the rest are named in absent. A pack with no detect files always runs.
 func present(workspace string, tools []stackTool) (keep []check.Tool, absent []string) {
@@ -103,7 +107,7 @@ func present(workspace string, tools []stackTool) (keep []check.Tool, absent []s
 	defer func() { _ = root.Close() }()
 	has := func(f string) bool { _, err := root.Stat(f); return err == nil }
 	for _, t := range tools {
-		if len(t.detect) == 0 || slices.ContainsFunc(t.detect, has) {
+		if len(t.detect) == 0 || t.atBase || slices.ContainsFunc(t.detect, has) {
 			keep = append(keep, t.Tool)
 		} else if !slices.Contains(absent, t.stack) {
 			absent = append(absent, t.stack)

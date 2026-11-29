@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -184,24 +185,35 @@ func runTool(ctx context.Context, o Options, t Tool) (toolResult, error) {
 // cannot fix it.
 const EnvironmentSuffix = ".environment"
 
-// environmentMarkers are output lines that mean the tool could not run, whatever the code.
+// environmentMarkers are lines that mean a command could not run, whatever the code: the
+// package registry, name resolution, the proxy, the disk.
 var environmentMarkers = []string{
 	"npm ERR! canceled", "npm error canceled", "npm ERR! network", "npm error network",
-	"ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "ECONNREFUSED",
 	"Could not resolve host", "Temporary failure in name resolution", "TLS handshake timeout",
 	"proxyconnect tcp", "No space left on device",
 }
 
-// environmentFailure reports whether a failed command's output or error names a cause outside
-// the patch.
-func environmentFailure(what string, output []byte) bool {
-	text := what + "\n" + string(output)
-	for _, m := range environmentMarkers {
-		if strings.Contains(text, m) {
-			return true
-		}
+// networkErrnos mean the same in a tool's own output, but a test suite prints them when the
+// patch broke a server or tests offline handling, so they do not count for `verify`.
+var networkErrnos = []string{"ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND"}
+
+// environmentLines is how many last lines of the output are read for a marker: the cause of a
+// command that could not run is at its end, a test's own log is above it.
+const environmentLines = 20
+
+// environmentFailure reports whether a failed command's error or the end of its output names a
+// cause outside the patch.
+func environmentFailure(tool, what string, output []byte) bool {
+	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	if len(lines) > environmentLines {
+		lines = lines[len(lines)-environmentLines:]
 	}
-	return false
+	text := what + "\n" + strings.Join(lines, "\n")
+	markers := environmentMarkers
+	if tool != "verify" {
+		markers = append(slices.Clone(markers), networkErrnos...)
+	}
+	return slices.ContainsFunc(markers, func(m string) bool { return strings.Contains(text, m) })
 }
 
 func failure(t Tool, what string, output []byte) Finding {
@@ -213,7 +225,7 @@ func failure(t Tool, what string, output []byte) Finding {
 		RuleID: t.Name + ".failed", Category: t.Category, Severity: Block, LayerCaught: "L1",
 		Message: t.Name + " " + what,
 	}
-	if environmentFailure(what, output) {
+	if environmentFailure(t.Name, what, output) {
 		f.RuleID, f.Category = t.Name+EnvironmentSuffix, "process"
 		f.Message = t.Name + " could not run (the environment, not the patch): " + what
 	}

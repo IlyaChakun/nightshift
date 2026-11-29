@@ -86,3 +86,15 @@ func TestRunMarksAnEnvironmentFailure(t *testing.T) {
 		t.Fatalf("report: %+v", r.New)
 	}
 }
+
+// Review regression: a failing test suite that prints a network error is the patch's failure.
+func TestATestSuitesOwnNetworkErrorIsTheCodes(t *testing.T) {
+	r := run(t, check.Options{Verify: "echo 'connect ECONNREFUSED 127.0.0.1:3000'; echo 'getaddrinfo ENOTFOUND api'; echo '1 failing'; exit 1"})
+	if len(r.New) != 1 || r.New[0].RuleID != "verify.failed" {
+		t.Fatalf("report: %+v", r.New)
+	}
+	r = run(t, check.Options{Verify: "echo 'npm ERR! canceled' >&2; exit 1"})
+	if len(r.New) != 1 || r.New[0].RuleID != "verify"+check.EnvironmentSuffix {
+		t.Fatalf("report: %+v", r.New)
+	}
+}

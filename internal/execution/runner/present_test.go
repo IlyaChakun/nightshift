@@ -19,10 +19,11 @@ func TestStackToolsRunOnlyWhenTheStackIsInTheCheckout(t *testing.T) {
 		{Name: "tsc", stack: "ts", detect: []string{"tsconfig.json"}},
 		{Name: "eslint", stack: "ts", detect: []string{"tsconfig.json"}},
 		{Name: "own", stack: "lang"},
+		{Name: "pyright", stack: "python", detect: []string{"pyproject.toml"}, atBase: true}, // the patch deleted it
 	}
 	keep, absent := present(dir, tools)
-	if len(keep) != 2 || keep[0].Name != "vet" || keep[1].Name != "own" {
-		t.Fatalf("keep = %+v, want vet and the pack without detect files", keep)
+	if len(keep) != 3 || keep[0].Name != "vet" || keep[1].Name != "own" || keep[2].Name != "pyright" {
+		t.Fatalf("keep = %+v, want vet, the pack without detect files, and a stack whose file the patch deleted", keep)
 	}
 	if len(absent) != 1 || absent[0] != "ts" {
 		t.Fatalf("absent = %v, want [ts]", absent)

@@ -5,7 +5,7 @@
 ## Where things are
 
 - `main.go` wires the subcommands. Each group has its own file: `serve.go`, `work.go`, `check.go`, `skills.go`, `tenant.go`, `task.go`, `eval*.go`, `setup*.go`, `doctor.go`, `memory.go`, `digest.go`, and so on. List them with `ls cmd/nightshift`.
-- A new subcommand is a new file plus a test. Update `README.md` or `docs/runbook.md` when a person runs it.
+- A new subcommand is a new file plus a test. Update `README.md` or `docs/runbook/` when a person runs it.
 
 ## Checks that read the repo
 

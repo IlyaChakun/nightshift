@@ -6,8 +6,8 @@ Done when: every file in `scripts/doc-budget-baseline.txt` fits its kind's max a
 
 ## Status
 
-- Last done: D2 and D2b: the design is split into the overview `docs/design.md` (6,092 words) and ten plane files under `docs/design/`, each under 10,000 words; planes in ADR 0026.
-- Next: D3 runbook split by topic; D2d (A3 of `docs/plan/architecture/` is done).
+- Last done: D3: `docs/runbook.md` is an index of seven topic files under `docs/runbook/`, each under the runbook max of 4,000 words; its baseline line is gone.
+- Next: D2d: move design §21–§23 and §25 into `docs/design/00-roadmap.md`, then cut repeats in the overview.
 - Open: none.
 
 ## Items
@@ -17,5 +17,5 @@ Done when: every file in `scripts/doc-budget-baseline.txt` fits its kind's max a
 - [x] D2b. `feat(docs): split the design into layer files` — owner, 2026-11-27: the design is layered like the factory, `docs/design.md` a high-level overview within its budget, one `docs/design/<layer>.md` per layer. First the tooling (`design-sync.sh`, the design-term check, `doc-budget.sh`, `design_test.go` read every file); the split itself after the layer list is settled in the owner's layers thread; planes and rules in ADR 0026
 - [x] D2c. Moved to the stream `docs/plan/architecture/` (items A1–A7), owner, 2026-11-27
 - [ ] D2d. `docs(design): cut the overview toward ~2,000 words (estimate)` — owner's review of #417; the concept part (observability, knowledge, capabilities, vision) is item A3 of `docs/plan/architecture/`
-- [ ] D3. `docs(runbook): shrink docs/runbook.md to 4,000 words` — split by topic if cutting is not enough
+- [x] D3. `docs(runbook): shrink docs/runbook.md to 4,000 words` — split by topic if cutting is not enough
 - [ ] D4. `docs: shrink the ADRs, retro, research note and skill in the baseline` — one PR

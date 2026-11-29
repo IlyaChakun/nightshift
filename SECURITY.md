@@ -20,4 +20,4 @@ Anything that breaks a promise in design section 16 ([`docs/design/08-security.m
 
 ## Not a secret
 
-Never put a real token, key or customer data in a report, an issue or a PR. Rotation steps for the project's own secrets are in [`docs/runbook.md`](docs/runbook.md) and [`docs/secrets.md`](docs/secrets.md).
+Never put a real token, key or customer data in a report, an issue or a PR. Rotation steps for the project's own secrets are in [`docs/runbook/backup-and-secrets.md`](docs/runbook/backup-and-secrets.md) and [`docs/secrets.md`](docs/secrets.md).

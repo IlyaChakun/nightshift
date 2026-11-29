@@ -14,7 +14,7 @@ kind_of() {
     docs/adr/*.md) echo "adr 1000" ;;
     docs/retro/*.md) echo "retro 1000" ;;
     docs/research/*.md) echo "research-note 1500" ;;
-    docs/runbook.md | docs/setup.md) echo "runbook 4000" ;;
+    docs/runbook.md | docs/runbook/*.md | docs/setup.md) echo "runbook 4000" ;;
     docs/secrets.md | docs/decisions.md | docs/prior-art.md) echo "reference 3000" ;;
     docs/live-checks/*.md) echo "plan-item 800" ;;
     .agents/skills/*/SKILL.md | skills/own/*/SKILL.md) echo "skill 1000" ;;
@@ -36,7 +36,7 @@ if [[ -f $baseline ]]; then
 fi
 
 shopt -s nullglob
-for f in docs/*.md docs/design/*.md docs/adr/*.md docs/retro/*.md docs/research/*.md docs/live-checks/*.md \
+for f in docs/*.md docs/design/*.md docs/runbook/*.md docs/adr/*.md docs/retro/*.md docs/research/*.md docs/live-checks/*.md \
   .agents/skills/*/SKILL.md skills/own/*/SKILL.md; do
   read -r kind max <<<"$(kind_of "$f")" || true
   [[ -n ${max:-} ]] || continue

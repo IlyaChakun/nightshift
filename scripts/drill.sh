@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the live "Done" checks of phases 1 and 2 against a throwaway compose project and prints
-# one line per check (docs/runbook.md, "Drill"). Needs Docker; it never touches the development
+# one line per check (docs/runbook/backup-and-secrets.md, "Drill"). Needs Docker; it never touches the development
 # stack: its own project name, its own volumes, and no `nightshift` service, so it never
 # connects to chat or GitHub.
 #
@@ -84,7 +84,7 @@ if [[ ! -f $repo/deploy/secrets/restic_repository ]]; then
     exit 2
   fi
   "$repo/deploy/init-secrets.sh" || {
-    echo "drill: could not create deploy/secrets (see docs/runbook.md)" >&2
+    echo "drill: could not create deploy/secrets (see docs/runbook/run.md)" >&2
     exit 2
   }
 fi
@@ -120,7 +120,7 @@ restart_survives() {
   compose rm -sf postgres >/dev/null && compose up -d --wait postgres >/dev/null && roles_ready && marker_present
 }
 check "state survives a restart of postgres" restart_survives
-# The runbook restore: drop the book, restore it from the dump as the superuser (docs/runbook.md).
+# The runbook restore: drop the book, restore it from the dump as the superuser (docs/runbook/backup-and-secrets.md).
 restore() {
   local dump
   dump=$(compose exec -T backup sh -c 'ls -1t /dumps/book-*.dump | head -n 1' | tr -d '\r') || return 1

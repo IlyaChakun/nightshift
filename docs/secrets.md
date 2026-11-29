@@ -19,7 +19,7 @@ environment variables. Agents get none of these files. Design: sections 3 and 16
 4. On Linux, `sudo ls -ln deploy/secrets/` shows owner IDs and modes without reading values.
    On macOS use `ls -ln deploy/secrets/`. Secret files are mode 0400.
 
-Then continue with "Start and stop" in [`docs/runbook.md`](runbook.md).
+Then continue with "Start and stop" in [`docs/runbook/run.md`](runbook/run.md).
 
 ## The files
 
@@ -39,8 +39,8 @@ On Linux the uid is the owner of the file: 999 is `postgres` (the pgvector image
 | `chat_app_token` | Chat app-level token (`xapp-`, `connections:write`): Socket Mode events | You, from the chat app settings | nightshift | 10001 |
 | `worker_token` | Jobs API token of the worker | `init-secrets.sh` | worker | 0 |
 | `worker_token.sha256` (mounted as `worker_token_sha256`) | Hash that `nightshift` checks the worker token against | `init-secrets.sh` | nightshift | 10001 |
-| `github_token` | Token for GitHub (fine-grained, one repository set: contents and pull requests read and write, commit statuses write, checks, actions and code scanning alerts read). Empty keeps the conductor off | `init-secrets.sh` makes it empty; you paste the token ([runbook](runbook.md#the-conductor)) | nightshift | 10001 |
-| `github_app_id` | Id of the factory's GitHub App (not secret by itself) | `init-secrets.sh` makes it empty; you write the number ([runbook](runbook.md#the-conductor)) | nightshift | 10001 |
+| `github_token` | Token for GitHub (fine-grained, one repository set: contents and pull requests read and write, commit statuses write, checks, actions and code scanning alerts read). Empty keeps the conductor off | `init-secrets.sh` makes it empty; you paste the token ([runbook](runbook/run.md#the-conductor)) | nightshift | 10001 |
+| `github_app_id` | Id of the factory's GitHub App (not secret by itself) | `init-secrets.sh` makes it empty; you write the number ([runbook](runbook/run.md#the-conductor)) | nightshift | 10001 |
 | `github_app_key` | Private key of the App: it mints tokens for the repositories the App is installed on. Preferred over `github_token` | `init-secrets.sh` makes it empty; you put the downloaded `.pem` there | nightshift | 10001 |
 | `mcp_token` | Bearer token of the remote MCP door; read only when a tenant sets `mcp.remote.listen` (off by default, loopback only). Anyone with it can add tasks, answer Lead and approve a spec, never merge, roll back or change settings | `init-secrets.sh` | nightshift | 10001 |
 | `deployer_token` | Bearer token of the deploy service: `nightshift` sends it with every call; the worker never holds it | `init-secrets.sh` | nightshift, deployer | 10001 |
@@ -108,4 +108,4 @@ Regenerate the bot token (Install App → Reinstall) and the app-level token (Ba
 App-Level Tokens), overwrite the two files, then `docker compose restart nightshift`. Rotate at
 once if a token appeared in a log, a screenshot or a commit.
 
-Rotation of the other secrets and what to do on a leak: "Rotate secrets" in `docs/runbook.md`.
+Rotation of the other secrets and what to do on a leak: "Rotate secrets" in `docs/runbook/backup-and-secrets.md`.

@@ -233,3 +233,15 @@ func TestAnAnswerMayMentionAsking(t *testing.T) {
 		t.Fatalf("problems: %v", problems)
 	}
 }
+
+// Review of #525: a project whose own CLAUDE.md the CLI discovered must keep it in the list
+// when docs/how-we-work.md joins it, or the roles stop reading it.
+func TestHowWeWorkAloneDoesNotHideTheProjectsInstructions(t *testing.T) {
+	t.Parallel()
+	d := drafts(t)
+	d["project.yaml"] = file(validProject + "instructions: [docs/how-we-work.md]\n")
+	_, problems := onboard.Initialize(fstest.MapFS{"CLAUDE.md": file("# ours\n")}, d, config.NewValidator(), []string{"go"}, "demo")
+	if !onboard.HasErrors(problems) || !slices.ContainsFunc(problems, func(p onboard.Problem) bool { return strings.Contains(p.Message, "names only") }) {
+		t.Fatalf("problems: %v", problems)
+	}
+}

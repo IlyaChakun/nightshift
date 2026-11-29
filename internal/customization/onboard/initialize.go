@@ -78,7 +78,7 @@ func Initialize(repo, drafts fs.FS, v *config.Validator, packs []string, name st
 	if (noInstructions || slices.Contains(p.Instructions, "AGENTS.md")) && !exists(repo, "AGENTS.md") {
 		res.Files["AGENTS.md"] = agentsDraft(name, p.Verify)
 	}
-	out = append(out, addHowWeWork(repo, drafts, res.Files, slices.Contains(p.Instructions, HowWeWork))...)
+	out = append(out, addHowWeWork(repo, drafts, res.Files, p.Instructions)...)
 	if !exists(repo, "LEARNINGS.md") {
 		res.Files["LEARNINGS.md"] = []byte("# Learnings\n\nLessons the factory learned on this project. Short entries, newest first.\n")
 	}

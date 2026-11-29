@@ -3,6 +3,7 @@ package onboard
 import (
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 )
 
@@ -55,9 +56,10 @@ func checkHowWeWork(text []byte) []Problem {
 }
 
 // addHowWeWork puts the interview's answers into the pull request's files when the repository
-// has none yet, or returns why it cannot. listed reports whether project.yaml names the file in
-// `instructions`: the runner reads only listed files, so an unlisted one would reach no role.
-func addHowWeWork(repo, drafts fs.FS, files map[string][]byte, listed bool) []Problem {
+// has none yet, or returns why it cannot. instructions is project.yaml's list: the runner reads
+// only listed files, so an unlisted one would reach no role, and a list of this file alone turns
+// off the CLI's own discovery of the project's AGENTS.md or CLAUDE.md.
+func addHowWeWork(repo, drafts fs.FS, files map[string][]byte, instructions []string) []Problem {
 	var out []Problem
 	text, err := fs.ReadFile(drafts, draftHowWeWork)
 	switch {
@@ -76,8 +78,11 @@ func addHowWeWork(repo, drafts fs.FS, files map[string][]byte, listed bool) []Pr
 		}
 		files[HowWeWork] = text
 	}
-	if !listed {
+	switch {
+	case !slices.Contains(instructions, HowWeWork):
 		out = append(out, Problem{File: draftProject, Message: "list " + HowWeWork + " in `instructions`, with AGENTS.md or the project's own instruction files, or no role reads it"})
+	case len(instructions) == 1 && slices.ContainsFunc(instructionFiles, func(f string) bool { return exists(repo, f) }):
+		out = append(out, Problem{File: draftProject, Message: "`instructions` names only " + HowWeWork + ": add the project's own instruction files, or the roles stop reading them"})
 	}
 	return out
 }

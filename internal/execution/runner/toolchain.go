@@ -140,7 +140,7 @@ func (r *Runner) projectCmd(ctx context.Context, home, dir, name string, args ..
 		"HOME": home, "MISE_YES": "1", "MISE_TRUSTED_CONFIG_PATHS": dir,
 	}
 	r.withShims(env, home)
-	for _, kv := range r.toolEnv(home, TmpFor(dir)) {
+	for _, kv := range r.toolEnv(home, r.TmpFor(dir)) {
 		if k, v, ok := strings.Cut(kv, "="); ok {
 			env[k] = v
 		}

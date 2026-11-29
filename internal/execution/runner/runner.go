@@ -4,6 +4,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -64,9 +65,10 @@ type Runner struct {
 	// Schema returns the JSON Schema for a job's OutputSchema path; nil means no check.
 	Schema  func(path string) ([]byte, error)
 	Git     *gitops.Git
-	WorkDir string // checkouts, one per attempt: <WorkDir>/<tenant>/<task>-<attempt>, and its TMPDIR beside it
-	// SharedTmp is the worker's own temporary directory (/tmp); after each job the runner removes
-	// the agent user's entries there. Empty leaves it alone.
+	WorkDir string // checkouts, one per attempt: <WorkDir>/<tenant>/<task>-<attempt>
+	// SharedTmp is the worker's own temporary directory (/tmp), which holds each attempt's TMPDIR;
+	// after each job the runner removes the agent user's entries there. Empty uses os.TempDir and
+	// removes only the attempt's TMPDIR.
 	SharedTmp   string
 	ArtifactDir string // job artifacts, one directory per attempt: <ArtifactDir>/<job id>/<attempt>
 	RolesDir    string // roles/<name>.md, the instructions of each role; empty skips them
@@ -133,7 +135,7 @@ func (r *Runner) sweep(ctx context.Context) {
 		}
 		for _, e := range left {
 			if !attemptDir.MatchString(e.Name()) {
-				continue // not a checkout or its TMPDIR: another service's files on the same volume stay
+				continue // not a checkout: another service's files on the same volume stay
 			}
 			if err := r.removeAsAgent(ctx, filepath.Join(dir, e.Name())); err != nil {
 				r.log().WarnContext(ctx, "leftover checkout not removed", "dir", dir, "error", err)
@@ -258,7 +260,7 @@ func (r *Runner) run(ctx context.Context, claim jobsapi.ClaimResponse) (jobsapi.
 		}
 	}
 	turnCtx, turn := tracer().Start(runCtx, "agent.turn")
-	req.Env = r.jobEnv(traceparent(turnCtx, job.Traceparent), home, TmpFor(workspace))
+	req.Env = r.jobEnv(traceparent(turnCtx, job.Traceparent), home, r.TmpFor(workspace))
 	if req.Browser, err = r.browserFor(h, job, jc.Dir, req.Env); err != nil {
 		turn.End()
 		return jobsapi.CompleteRequest{}, err
@@ -450,27 +452,33 @@ func (r *Runner) dropCheckout(ctx context.Context, jobID, workspace string) {
 	if err := r.removeAsAgent(ctx, workspace); err != nil {
 		r.log().WarnContext(ctx, "checkout not removed", "job", jobID, "error", err)
 	}
-	if err := r.removeAsAgent(ctx, TmpFor(workspace)); err != nil {
+	if err := r.removeAsAgent(ctx, r.TmpFor(workspace)); err != nil {
 		r.log().WarnContext(ctx, "job TMPDIR not removed", "job", jobID, "error", err)
 	}
 	r.clearSharedTmp(ctx)
 }
 
-// TmpFor is the TMPDIR of the attempt whose checkout is workspace: a directory beside it, so the
-// patch never sees it, named so that the sweep at start removes it like a leftover checkout.
-func TmpFor(workspace string) string {
-	return filepath.Join(filepath.Dir(workspace), "tmp-"+filepath.Base(workspace))
+// TmpFor is the TMPDIR of the attempt whose checkout is workspace: a directory of the agent in the
+// shared temporary directory, named by the attempt. It stays short, so a project's Unix sockets
+// under it keep within the 108-byte limit as under /tmp, and outside the checkout, so the patch
+// never sees it; the agent owns it, so clearSharedTmp removes a leftover one too.
+func (r *Runner) TmpFor(workspace string) string {
+	base := filepath.Base(workspace) // <task>-<attempt>
+	return filepath.Join(cmp.Or(r.SharedTmp, os.TempDir()), "ns-"+base[strings.LastIndexByte(base, '-')+1:])
 }
 
 // prepareTmp creates the attempt's TMPDIR as the agent user, readable by nobody else. The job
 // gets it because the shared /tmp outlives the job (plan M3).
 func (r *Runner) prepareTmp(ctx context.Context, workspace string) error {
-	tmp := TmpFor(workspace)
+	tmp := r.TmpFor(workspace)
 	if err := r.removeAsAgent(ctx, tmp); err != nil {
 		return err
 	}
 	return r.asAgent(ctx, "mkdir", "-m", "0700", "--", tmp)
 }
+
+// clearTmpTimeout bounds the cleanup of the shared temporary directory after a job.
+const clearTmpTimeout = 20 * time.Second
 
 // clearSharedTmp removes what the agent user left in the shared temporary directory: a tool that
 // ignores TMPDIR (the JVM does) still writes there, and the next job may be another tenant's. It
@@ -480,6 +488,9 @@ func (r *Runner) clearSharedTmp(ctx context.Context) {
 	if r.AgentUID == 0 || r.SharedTmp == "" {
 		return
 	}
+	// The result waits for this cleanup: bound it, a leftover goes at the next job or start.
+	ctx, cancel := context.WithTimeout(ctx, clearTmpTimeout)
+	defer cancel()
 	entries, err := os.ReadDir(r.SharedTmp)
 	if err != nil {
 		r.log().WarnContext(ctx, "shared tmp not cleared", "dir", r.SharedTmp, "error", err)

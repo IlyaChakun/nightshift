@@ -159,7 +159,8 @@ func fixtureFiles(t *testing.T, h harness.Harness, files map[string]string) (*ru
 	}}
 	r := &runner.Runner{
 		Jobs: q, WorkerID: "w1", Git: &g.Git, WorkDir: t.TempDir(), ArtifactDir: t.TempDir(),
-		Harness: func(jobsapi.Job) (harness.Harness, error) { return h, nil },
+		SharedTmp: t.TempDir(), // the tests reuse job ids and tokens, so attempts would share a TMPDIR in /tmp
+		Harness:   func(jobsapi.Job) (harness.Harness, error) { return h, nil },
 	}
 	return r, q
 }
@@ -220,23 +221,10 @@ func TestNoCheckoutOutlivesItsJob(t *testing.T) {
 	if ran, err := r.RunOne(t.Context()); err != nil || !ran {
 		t.Fatalf("second job: %v %v", ran, err)
 	}
-	// Each agent sees its own checkout and the TMPDIR beside it, nothing of the other job.
 	want := []string{filepath.Join(root, "example-solo", "3-"), filepath.Join(root, "example-team", "9-")}
-	for i, s := range seen {
-		entries := strings.Split(s, ",")
-		if len(entries) != 2 {
-			t.Fatalf("job %d saw %q, want its checkout and its TMPDIR", i, entries)
-		}
-		for _, e := range entries {
-			own := strings.HasPrefix(e, want[i]) ||
-				strings.HasPrefix(e, filepath.Join(filepath.Dir(want[i]), "tmp-"+filepath.Base(want[i])))
-			if !own {
-				t.Fatalf("job %d saw %s, want only its own %s", i, e, want[i])
-			}
-		}
-	}
-	if len(seen) != 2 {
-		t.Fatalf("checkouts the agents saw: %q", seen)
+	if len(seen) != 2 || strings.Contains(seen[0], ",") || strings.Contains(seen[1], ",") ||
+		!strings.HasPrefix(seen[0], want[0]) || !strings.HasPrefix(seen[1], want[1]) {
+		t.Fatalf("checkouts the agents saw: %q, want only their own %q", seen, want)
 	}
 	if entries, _ := filepath.Glob(filepath.Join(root, "*", "*")); len(entries) != 0 {
 		t.Fatalf("checkouts left after the jobs: %v", entries)
@@ -856,9 +844,10 @@ func TestTheWorkerRemovesLeftoverCheckoutsWhenItStarts(t *testing.T) {
 	}
 }
 
-// Each attempt gets a TMPDIR of its own beside its checkout: the setup and the agent see it (the
-// checks get it through toolEnv, TestToolEnvCarriesTheEgressProxyOnly), nobody else can read it, and it goes with the job, so the next job, maybe another
-// tenant's, finds nothing there (T6, plan M3).
+// Each attempt gets a short TMPDIR of its own in the shared temporary directory: the setup and the
+// agent see it (the checks get it through toolEnv, TestToolEnvCarriesTheEgressProxyOnly), nobody
+// else can read it, and it goes with the job, so the next job, maybe another tenant's, finds
+// nothing there (T6, plan M3).
 func TestEachJobHasItsOwnTmpdirThatGoesWithIt(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{".nightshift/project.yaml": "setup: \"echo $TMPDIR > tmp.txt; touch $TMPDIR/setup-left\"\nverify: \"true\"\n"}
@@ -891,8 +880,10 @@ func TestEachJobHasItsOwnTmpdirThatGoesWithIt(t *testing.T) {
 		t.Fatalf("TMPDIRs: %+v, want one per job", got)
 	}
 	for _, g := range got {
-		if g.env != runner.TmpFor(g.workspace) || g.setup != g.env {
-			t.Fatalf("TMPDIR %+v: want the setup and the agent to share runner.TmpFor of the checkout", g)
+		if g.env != r.TmpFor(g.workspace) || g.setup != g.env || filepath.Dir(g.env) != r.SharedTmp ||
+			len(filepath.Base(g.env)) > 20 { // a Unix socket path under it must fit as under /tmp
+
+			t.Fatalf("TMPDIR %+v: want the setup and the agent to share the attempt's TmpFor", g)
 		}
 		if _, err := os.Stat(g.env); !os.IsNotExist(err) {
 			t.Fatalf("%s outlived its job (%v)", g.env, err)

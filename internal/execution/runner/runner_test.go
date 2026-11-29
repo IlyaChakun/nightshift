@@ -159,7 +159,8 @@ func fixtureFiles(t *testing.T, h harness.Harness, files map[string]string) (*ru
 	}}
 	r := &runner.Runner{
 		Jobs: q, WorkerID: "w1", Git: &g.Git, WorkDir: t.TempDir(), ArtifactDir: t.TempDir(),
-		Harness: func(jobsapi.Job) (harness.Harness, error) { return h, nil },
+		SharedTmp: t.TempDir(), // the tests reuse job ids and tokens, so attempts would share a TMPDIR in /tmp
+		Harness:   func(jobsapi.Job) (harness.Harness, error) { return h, nil },
 	}
 	return r, q
 }
@@ -840,5 +841,52 @@ func TestTheWorkerRemovesLeftoverCheckoutsWhenItStarts(t *testing.T) {
 	}
 	if entries, _ := filepath.Glob(filepath.Join(r.WorkDir, "*", "*")); len(entries) != 1 || entries[0] != other {
 		t.Fatalf("left after the start: %v, want only %s", entries, other)
+	}
+}
+
+// Each attempt gets a short TMPDIR of its own in the shared temporary directory: the setup and the
+// agent see it (the checks get it through toolEnv, TestToolEnvCarriesTheEgressProxyOnly), nobody
+// else can read it, and it goes with the job, so the next job, maybe another tenant's, finds
+// nothing there (T6, plan M3).
+func TestEachJobHasItsOwnTmpdirThatGoesWithIt(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{".nightshift/project.yaml": "setup: \"echo $TMPDIR > tmp.txt; touch $TMPDIR/setup-left\"\nverify: \"true\"\n"}
+	r, q := fixtureFiles(t, agent{out: `{"summary":"ok"}`}, files)
+	r.AgentHome = t.TempDir()
+	type seen struct{ env, setup, workspace string }
+	var got []seen
+	r.Harness = func(jobsapi.Job) (harness.Harness, error) {
+		return agent{out: `{"summary":"ok"}`, peek: func(req harness.RunRequest) {
+			raw, _ := os.ReadFile(filepath.Join(req.Workspace, "tmp.txt"))
+			got = append(got, seen{req.Env["TMPDIR"], strings.TrimSpace(string(raw)), req.Workspace})
+			if info, err := os.Stat(req.Env["TMPDIR"]); err != nil || info.Mode().Perm() != 0o700 {
+				t.Errorf("the agent's TMPDIR: %v %v, want a directory only its user reads", info, err)
+			}
+		}}, nil
+	}
+	first := *q.next
+	for i, tenant := range []string{"example-solo", "example-team"} {
+		j := first
+		j.JobID, j.Job.Tenant, j.Job.TaskID = fmt.Sprint(40+i), tenant, fmt.Sprint(50+i)
+		q.next = &j
+		if ran, err := r.RunOne(t.Context()); err != nil || !ran {
+			t.Fatalf("%s: %v %v", tenant, ran, err)
+		}
+		if c := q.completed[len(q.completed)-1]; c.ExitReason != string(harness.ExitDone) || len(c.Findings) != 0 || c.CheckSuite == "" {
+			t.Fatalf("%s: %+v", tenant, c)
+		}
+	}
+	if len(got) != 2 || got[0].env == got[1].env {
+		t.Fatalf("TMPDIRs: %+v, want one per job", got)
+	}
+	for _, g := range got {
+		if g.env != r.TmpFor(g.workspace) || g.setup != g.env || filepath.Dir(g.env) != r.SharedTmp ||
+			len(filepath.Base(g.env)) > 20 { // a Unix socket path under it must fit as under /tmp
+
+			t.Fatalf("TMPDIR %+v: want the setup and the agent to share the attempt's TmpFor", g)
+		}
+		if _, err := os.Stat(g.env); !os.IsNotExist(err) {
+			t.Fatalf("%s outlived its job (%v)", g.env, err)
+		}
 	}
 }

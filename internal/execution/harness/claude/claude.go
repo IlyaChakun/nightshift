@@ -190,7 +190,7 @@ const noClaudeMd = "CLAUDE_CODE_DISABLE_CLAUDE_MDS"
 // the CLI ignore the subscription, never pass.
 func passThrough(k string) bool {
 	switch k {
-	case "HTTPS_PROXY", "NO_PROXY", "HTTP_PROXY", "http_proxy", "no_proxy", "TRACEPARENT":
+	case "HTTPS_PROXY", "NO_PROXY", "HTTP_PROXY", "http_proxy", "no_proxy", "TRACEPARENT", "TMPDIR":
 		return true
 	}
 	if slices.Contains(overrides, k) || k == "CLAUDE_CODE_OAUTH_TOKEN" {

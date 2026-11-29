@@ -6,9 +6,9 @@ Done when: one instance builds several projects at once; an agent configures a t
 
 ## Status
 
-- Last done: C1, C2, M1, M2, M4, M5; M3 is half done (no checkout outlives its job, a HOME per tenant).
-- Next: M3 (mise data the agent cannot write, `/tmp` and the rest of the work root, replicas sharing `/work`, own mirror only).
-- Not verified live: two tenants at once, the tenants bind mount, the one-click GitHub App creation.
+- Last done: C1, C2, M1, M2, M4, M5; M3 is built (each attempt has its own checkout, `TMPDIR` and agent HOME per tenant; the agent's files in `/tmp` go after each job). Merged, live check pending.
+- Next: M3b and M3c, before the first tenant of another person; the owner's own second project does not wait for them.
+- Not verified live: two tenants at once (with the M3 checks), the tenants bind mount, the one-click GitHub App creation.
 
 ## Items
 
@@ -18,6 +18,10 @@ One instance builds several projects at once; an agent configures a tenant throu
 - [x] C2. `docs(skills): own skill configure-tenant` — stack, skills, Lead instructions, gates, review mode via files and a PR, with C1 and `tenant doctor`; never secrets, `deploy/` or egress; runbook updated
 - [x] M1. `feat(dispatch): capacity.tasks per tenant` — a queued task over the cap stays `queued`; a freed slot goes to the first queued task; T1, T3
 - [x] M2. `feat(book): claim fairly across tenants` — oldest job of the tenant with the fewest running jobs per `budget.weight`, a provider's `concurrency` enforced at the claim under a lock, expired leases swept there (#250); one conductor loop per tenant, one tenant per repository; T2, T3.
-- [ ] M3. `feat(runner): isolate worker state between tenants` — done: no checkout outlives its job, planted links not followed; T6. a HOME per tenant (`/home/agent/tenants/<tenant>`). Open: mise data the agent cannot write, `/tmp` and the rest of the work root, replicas sharing `/work`, own mirror only
+- [ ] M3. `feat(runner): isolate worker state between tenants` — no checkout outlives its job, planted links not followed; a HOME per tenant (`/home/agent/tenants/<tenant>`); a short `TMPDIR` per attempt in `/tmp` (`/tmp/ns-<attempt>`, mode 0700), removed with the checkout; the agent's entries in the shared `/tmp` removed after each job and at start; T6. Mirrors: the agent cannot enter `/repos/<owner>` (A7 live check). built; [live check pending](../../live-checks/M3-two-tenants.md)
+- [ ] M3b. `feat(runner): one agent uid per tenant` — before the first tenant of another person: all tenants run as uid 20001, so one tenant's job can read another's HOME; give each tenant its own uid, keep the harness credentials readable by it; T6 with two tenants
+- [ ] M3c. `feat(deploy): toolchain data the agent cannot write` — before the first tenant of another person: mise data under the agent HOME is writable by the agent, so one tenant's job could change a tool another tenant's job runs; install as another user and give the agent read-only access; T6
+- [ ] M3d. Several worker replicas on one `/work` (ADR 0025): only when a second replica is configured
+- [ ] M3e. `fix(runner): nothing of the agent outlives its job` — before the first tenant of another person: stop the agent user's processes left after a job (a Gradle daemon, `nohup`), which keep writing to `/tmp`; clear the agent's files in the toolchain service's `/tmp` too (review of M3)
 - [x] M4. `feat(config): code-host credential per tenant` — `deploy/secrets/tenants/<name>/github_token`, instance fallback; `docs/secrets.md`; T1
 - [x] M5. `docs(runbook): several projects on one laptop` — add a tenant (restart); raise `claude-sub` `concurrency` in `providers.yaml` within `weekly_share`, and a check that the sum of tenants' demand fits it. Later: reload without restart, a per-tenant provider share, MCP write tools through PRs only

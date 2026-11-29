@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -179,6 +180,42 @@ func runTool(ctx context.Context, o Options, t Tool) (toolResult, error) {
 	return toolResult{sarif: reportPresent, complete: !reportPresent}, nil
 }
 
+// EnvironmentSuffix ends the rule id of a failure the environment caused (the network, the
+// package registry, a killed process), not the patch: it still blocks, but a new Builder round
+// cannot fix it.
+const EnvironmentSuffix = ".environment"
+
+// environmentMarkers are lines that mean a command could not run, whatever the code: the
+// package registry, name resolution, the proxy, the disk.
+var environmentMarkers = []string{
+	"npm ERR! canceled", "npm error canceled", "npm ERR! network", "npm error network",
+	"Could not resolve host", "Temporary failure in name resolution", "TLS handshake timeout",
+	"proxyconnect tcp", "No space left on device",
+}
+
+// networkErrnos mean the same in a tool's own output, but a test suite prints them when the
+// patch broke a server or tests offline handling, so they do not count for `verify`.
+var networkErrnos = []string{"ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND"}
+
+// environmentLines is how many last lines of the output are read for a marker: the cause of a
+// command that could not run is at its end, a test's own log is above it.
+const environmentLines = 20
+
+// environmentFailure reports whether a failed command's error or the end of its output names a
+// cause outside the patch.
+func environmentFailure(tool, what string, output []byte) bool {
+	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	if len(lines) > environmentLines {
+		lines = lines[len(lines)-environmentLines:]
+	}
+	text := what + "\n" + strings.Join(lines, "\n")
+	markers := environmentMarkers
+	if tool != "verify" {
+		markers = append(slices.Clone(markers), networkErrnos...)
+	}
+	return slices.ContainsFunc(markers, func(m string) bool { return strings.Contains(text, m) })
+}
+
 func failure(t Tool, what string, output []byte) Finding {
 	tail := strings.TrimSpace(string(output))
 	if len(tail) > maxTail {
@@ -187,6 +224,10 @@ func failure(t Tool, what string, output []byte) Finding {
 	f := Finding{
 		RuleID: t.Name + ".failed", Category: t.Category, Severity: Block, LayerCaught: "L1",
 		Message: t.Name + " " + what,
+	}
+	if environmentFailure(t.Name, what, output) {
+		f.RuleID, f.Category = t.Name+EnvironmentSuffix, "process"
+		f.Message = t.Name + " could not run (the environment, not the patch): " + what
 	}
 	if tail != "" {
 		f.Message += "\n" + tail

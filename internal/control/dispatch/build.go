@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ilyachakun/nightshift/internal/assurance/check"
 	"github.com/ilyachakun/nightshift/internal/assurance/policy"
 	"github.com/ilyachakun/nightshift/internal/assurance/standards"
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
@@ -105,6 +106,12 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	blocking := false
 	for _, f := range found {
 		blocking = blocking || (f.Severity == "block" && f.Status == "open")
+	}
+	if environment := environmentOnly(found); len(environment) > 0 {
+		// The checks could not run (network, registry, disk): a new Builder round cannot fix
+		// that and would only spend the budget. The owner sees why; Continue runs it again.
+		c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
+		return c.escalate(ctx, t, task, job, flow.JobFailed, "the checks could not run in the worker's environment ("+strings.Join(environment, ", ")+"), not because of the patch")
 	}
 	if blocking {
 		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems")
@@ -476,4 +483,21 @@ func (c *Conductor) startFrom(ctx context.Context, mirror string, task bookdb.Bo
 		return base
 	}
 	return strings.TrimSpace(tip)
+}
+
+// environmentOnly names the tools whose environment failed when every open blocking finding is
+// such a failure, else nil: one real finding sends the patch back as usual.
+func environmentOnly(found []bookdb.BookFindingState) []string {
+	var tools []string
+	for _, f := range found {
+		if f.Severity != "block" || f.Status != "open" {
+			continue
+		}
+		name, ok := strings.CutSuffix(f.RuleID, check.EnvironmentSuffix)
+		if !ok {
+			return nil
+		}
+		tools = append(tools, name)
+	}
+	return tools
 }

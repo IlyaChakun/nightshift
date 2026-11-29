@@ -406,6 +406,9 @@ func onDoorHost(ctx context.Context, listeners []remoteListener, host string, lo
 	if len(ips) != 1 {
 		return nil, fmt.Errorf("remote door host %s: want one address, got %v", host, ips)
 	}
+	if !ips[0].IsPrivate() && !ips[0].IsLoopback() { // a container network, never a public address
+		return nil, fmt.Errorf("remote door host %s: %s is not a private address", host, ips[0])
+	}
 	var out []remoteListener
 	byAddr := map[string]int{}
 	for _, l := range listeners {

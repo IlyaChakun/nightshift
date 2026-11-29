@@ -163,6 +163,7 @@ func TestOnDoorHost(t *testing.T) {
 		"two": func(context.Context, string) ([]net.IP, error) {
 			return []net.IP{net.IPv4(10, 0, 0, 1), net.IPv4(10, 0, 0, 2)}, nil
 		},
+		"public": func(context.Context, string) ([]net.IP, error) { return []net.IP{net.IPv4(203, 0, 113, 7)}, nil },
 	} {
 		if _, err := onDoorHost(t.Context(), in, "nightshift-door", lookup); err == nil {
 			t.Errorf("%s: the door bound anyway", name)

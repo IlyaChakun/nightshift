@@ -48,12 +48,12 @@ func TestOnboardANewTenantEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(onboarding, "tenant.yaml"), string(tenant))
-	writeTestFile(t, filepath.Join(onboarding, "project.yaml"), "name: "+name+"\nstack: [go]\nverify: go test ./...\ncapabilities: { merge_train: true }\nblast_radius: .nightshift/blast-radius.yaml\n")
+	writeTestFile(t, filepath.Join(onboarding, "project.yaml"), "name: "+name+"\nstack: [go]\ninstructions: [AGENTS.md, docs/how-we-work.md]\nverify: go test ./...\ncapabilities: { merge_train: true }\nblast_radius: .nightshift/blast-radius.yaml\n")
 	hww, err := os.ReadFile(filepath.Join("..", "..", "templates", "how-we-work.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, filepath.Join(onboarding, "how-we-work.md"), strings.ReplaceAll(string(hww), "(ask", "(answered"))
+	writeTestFile(t, filepath.Join(onboarding, "how-we-work.md"), strings.ReplaceAll(string(hww), "(ask)", "(answered)"))
 	writeTestFile(t, filepath.Join(onboarding, "blast-radius.yaml"), "levels:\n  critical:\n    paths: [\".github/**\", \".nightshift/**\"]\n  low:\n    paths: [\"**/*.md\"]\n")
 
 	// Step 6: initialization validates, puts tenant.yaml in place and writes the files.

@@ -13,8 +13,8 @@ Connect projects, run their previews and releases, and give them skills, packs a
 3. **Interview.** The `onboard-tenant` skill fills `project.yaml`, `tenant.yaml` and
    `blast-radius.yaml` there, then asks how you want the work done (scope, code quality, tests,
    docs, language, how far Lead clarifies, merging) and writes `how-we-work.md`. Answer each
-   question or keep its default; the file goes into the project as `docs/how-we-work.md`, and
-   you change it later by a pull request there.
+   question or keep its default; the file goes into the project as `docs/how-we-work.md`, listed in
+   `project.yaml: instructions`, and you change it later by a pull request there.
 4. **Initialize.** `nightshift tenant init <name> --repo-dir <checkout> --open-pr owner/repo`
    validates the drafts, writes `tenants/<name>/tenant.yaml` (`tenant.yaml.proposed` beside a
    different one) and the PR's files into `tenants/<name>/pr/`, and opens a draft PR (the tenant's own

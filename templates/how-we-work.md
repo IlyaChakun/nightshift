@@ -2,7 +2,7 @@
 
 The owner's answers to the factory's "how we work" interview. Every role (Lead, Builder, Verifier) reads this file on every task. Change it by pull request; the owner's latest message in a task still wins.
 
-<!-- The onboard-tenant skill fills this template: one question per section, the text below is the recommended default. Keep each section to a few lines and delete this comment. -->
+<!-- The onboard-tenant skill fills this template: one question per section, the text below is the recommended default; replace each ask marker with the answer. Keep each section to a few lines and delete this comment. -->
 
 ## What we build
 
@@ -41,5 +41,5 @@ The owner's answers to the factory's "how we work" interview. Every role (Lead, 
 
 ## Merging
 
-- What may merge without the owner is set by `review` in the tenant's `tenant.yaml` and the blast radius file; this section says it in words: (ask, for example "everything with green checks", "only docs and tests", "nothing").
+- What may merge without the owner is set by `review` in the tenant's `tenant.yaml` and the blast radius file; this section says it in words: (ask). For example "everything with green checks", "only docs and tests" or "nothing".
 - The owner always decides on a release to production.

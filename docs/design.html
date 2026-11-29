@@ -19,7 +19,7 @@
 §5 skipped Stack and tools
 §6 covered 2317115ad1dc Roles
 §7 covered 44e3072465b0 Task flow
-§8 covered 588cd7014f06 Quality loop before a human
+§8 covered 2c27f7c72cef Quality loop before a human
 §9 covered bbfda54c7414 Standards: where they live and how they change
 §10 covered 4d874bb0aac7 Self-improvement: how the factory fixes itself
 §11 covered 02d44db85eef Engineer in the loop: design and code review
@@ -343,7 +343,7 @@ const ROLES = [
   { n: "learn", term: "learn", x: "Nightly job. Clusters findings, finds the root cause, proposes the cheapest fix and opens a PR.", r: "PRs to standards, skills, templates and LEARNINGS.md; weakening a rule needs the owner." },
 ];
 const LAYERS = [
-  ["L0", "Input", "Standards, templates and LEARNINGS.md selected into the prompt", "~0"],
+  ["L0", "Input", "Standards, templates and LEARNINGS.md selected into the prompt; the rules in standards/industry/all reach every project", "~0"],
   ["L1", "Local tools", "nightshift check: linters, types, tests, opengrep, gitleaks, osv-scanner, doc-lint; each finding carries a remediation", "Seconds, $0"],
   ["L2", "Change metrics", "Ratchet against main: coverage, complexity, duplicates, PR size, new dependencies", "Seconds, $0"],
   ["L3", "CI", "The same checks in a clean environment plus e2e; a layer red three times escalates the task instead of a third Builder run", "CI minutes"],

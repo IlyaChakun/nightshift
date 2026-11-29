@@ -202,8 +202,10 @@ func lockTaskSnapshot(ctx context.Context, q *bookdb.Queries, task bookdb.BookTa
 	return cur, nil
 }
 
-// consumeVerdict commits the result and its state transition together.
+// consumeVerdict commits the result and its state transition together. A return whose blocking
+// findings ask for a change on a protected path escalates instead: Builder may not touch it.
 func (c *Conductor) consumeVerdict(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, maxReturns int) error {
+	protected := c.protectedFindings(ctx, task, job.ID)
 	var why string
 	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
@@ -227,6 +229,7 @@ func (c *Conductor) consumeVerdict(ctx context.Context, t config.Tenant, task bo
 		if err != nil {
 			out = Outcome{Event: flow.Escalate, Raised: policy.Low, Why: err.Error()}
 		}
+		out = protectedReturn(out, protected)
 		if err := recordVerdictEffects(ctx, q, task, job, out, review.ReviewFindingIDs); err != nil {
 			return err
 		}
@@ -327,4 +330,53 @@ func ownerWords(events []bookdb.BookEvent) string {
 		return "…" + string(r[len(r)-2*maxRequestRunes:])
 	}
 	return all
+}
+
+// protectedReturn escalates a return that asks for changes on protected paths.
+func protectedReturn(out Outcome, protected string) Outcome {
+	if out.Event == flow.Returned && protected != "" {
+		out.Event, out.Why = flow.Escalate, "the Verifier asks for changes to protected paths ("+protected+
+			"), which Builder may not make; only the owner or Lead changes them, in their own pull request"
+	}
+	return out
+}
+
+// protectedFindings names the protected paths among the blocking findings of a Verifier job, or
+// is empty (live check 2026-11-29: a review asked Builder to fix AGENTS.md, every Builder patch
+// was rejected for touching it, and the task spent its budget). The guard reads the project's
+// own protected list at the base branch. A guard that cannot run leaves the return as it is.
+func (c *Conductor) protectedFindings(ctx context.Context, task bookdb.BookTask, jobID int64) string {
+	if c.Git == nil || c.Git.Guard == nil {
+		return ""
+	}
+	found, err := bookdb.New(c.Pool).ListJobFindings(ctx, pgtype.Int8{Int64: jobID, Valid: true})
+	if err != nil {
+		return ""
+	}
+	var paths []string
+	for _, f := range found {
+		if f.Severity == "block" && f.Path.String != "" {
+			paths = append(paths, f.Path.String)
+		}
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+	mirror, err := c.mirror(ctx, task.Repo)
+	if err != nil {
+		return ""
+	}
+	base, err := c.Git.Rev(ctx, mirror, c.base())
+	if err != nil {
+		return ""
+	}
+	var hits []string
+	for _, p := range paths {
+		if errors.Is(c.Git.Guard(ctx, mirror, base, []string{p}), policy.ErrProtected) {
+			hits = append(hits, p)
+		}
+	}
+	return strings.Join(hits, ", ")
 }

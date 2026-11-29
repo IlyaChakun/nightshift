@@ -220,10 +220,23 @@ func TestNoCheckoutOutlivesItsJob(t *testing.T) {
 	if ran, err := r.RunOne(t.Context()); err != nil || !ran {
 		t.Fatalf("second job: %v %v", ran, err)
 	}
+	// Each agent sees its own checkout and the TMPDIR beside it, nothing of the other job.
 	want := []string{filepath.Join(root, "example-solo", "3-"), filepath.Join(root, "example-team", "9-")}
-	if len(seen) != 2 || strings.Contains(seen[0], ",") || strings.Contains(seen[1], ",") ||
-		!strings.HasPrefix(seen[0], want[0]) || !strings.HasPrefix(seen[1], want[1]) {
-		t.Fatalf("checkouts the agents saw: %q, want only their own %q", seen, want)
+	for i, s := range seen {
+		entries := strings.Split(s, ",")
+		if len(entries) != 2 {
+			t.Fatalf("job %d saw %q, want its checkout and its TMPDIR", i, entries)
+		}
+		for _, e := range entries {
+			own := strings.HasPrefix(e, want[i]) ||
+				strings.HasPrefix(e, filepath.Join(filepath.Dir(want[i]), "tmp-"+filepath.Base(want[i])))
+			if !own {
+				t.Fatalf("job %d saw %s, want only its own %s", i, e, want[i])
+			}
+		}
+	}
+	if len(seen) != 2 {
+		t.Fatalf("checkouts the agents saw: %q", seen)
 	}
 	if entries, _ := filepath.Glob(filepath.Join(root, "*", "*")); len(entries) != 0 {
 		t.Fatalf("checkouts left after the jobs: %v", entries)
@@ -840,5 +853,49 @@ func TestTheWorkerRemovesLeftoverCheckoutsWhenItStarts(t *testing.T) {
 	}
 	if entries, _ := filepath.Glob(filepath.Join(r.WorkDir, "*", "*")); len(entries) != 1 || entries[0] != other {
 		t.Fatalf("left after the start: %v, want only %s", entries, other)
+	}
+}
+
+// Each attempt gets a TMPDIR of its own beside its checkout: the setup and the agent see it (the
+// checks get it through toolEnv, TestToolEnvCarriesTheEgressProxyOnly), nobody else can read it, and it goes with the job, so the next job, maybe another
+// tenant's, finds nothing there (T6, plan M3).
+func TestEachJobHasItsOwnTmpdirThatGoesWithIt(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{".nightshift/project.yaml": "setup: \"echo $TMPDIR > tmp.txt; touch $TMPDIR/setup-left\"\nverify: \"true\"\n"}
+	r, q := fixtureFiles(t, agent{out: `{"summary":"ok"}`}, files)
+	r.AgentHome = t.TempDir()
+	type seen struct{ env, setup, workspace string }
+	var got []seen
+	r.Harness = func(jobsapi.Job) (harness.Harness, error) {
+		return agent{out: `{"summary":"ok"}`, peek: func(req harness.RunRequest) {
+			raw, _ := os.ReadFile(filepath.Join(req.Workspace, "tmp.txt"))
+			got = append(got, seen{req.Env["TMPDIR"], strings.TrimSpace(string(raw)), req.Workspace})
+			if info, err := os.Stat(req.Env["TMPDIR"]); err != nil || info.Mode().Perm() != 0o700 {
+				t.Errorf("the agent's TMPDIR: %v %v, want a directory only its user reads", info, err)
+			}
+		}}, nil
+	}
+	first := *q.next
+	for i, tenant := range []string{"example-solo", "example-team"} {
+		j := first
+		j.JobID, j.Job.Tenant, j.Job.TaskID = fmt.Sprint(40+i), tenant, fmt.Sprint(50+i)
+		q.next = &j
+		if ran, err := r.RunOne(t.Context()); err != nil || !ran {
+			t.Fatalf("%s: %v %v", tenant, ran, err)
+		}
+		if c := q.completed[len(q.completed)-1]; c.ExitReason != string(harness.ExitDone) || len(c.Findings) != 0 || c.CheckSuite == "" {
+			t.Fatalf("%s: %+v", tenant, c)
+		}
+	}
+	if len(got) != 2 || got[0].env == got[1].env {
+		t.Fatalf("TMPDIRs: %+v, want one per job", got)
+	}
+	for _, g := range got {
+		if g.env != runner.TmpFor(g.workspace) || g.setup != g.env {
+			t.Fatalf("TMPDIR %+v: want the setup and the agent to share runner.TmpFor of the checkout", g)
+		}
+		if _, err := os.Stat(g.env); !os.IsNotExist(err) {
+			t.Fatalf("%s outlived its job (%v)", g.env, err)
+		}
 	}
 }

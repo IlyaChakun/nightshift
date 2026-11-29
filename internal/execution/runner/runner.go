@@ -62,9 +62,12 @@ type Runner struct {
 	// Without it the runner runs `mise install` itself, which needs the tool hosts in the worker's egress.
 	Installer Installer
 	// Schema returns the JSON Schema for a job's OutputSchema path; nil means no check.
-	Schema      func(path string) ([]byte, error)
-	Git         *gitops.Git
-	WorkDir     string // checkouts, one per attempt: <WorkDir>/<tenant>/<task>-<attempt>
+	Schema  func(path string) ([]byte, error)
+	Git     *gitops.Git
+	WorkDir string // checkouts, one per attempt: <WorkDir>/<tenant>/<task>-<attempt>, and its TMPDIR beside it
+	// SharedTmp is the worker's own temporary directory (/tmp); after each job the runner removes
+	// the agent user's entries there. Empty leaves it alone.
+	SharedTmp   string
 	ArtifactDir string // job artifacts, one directory per attempt: <ArtifactDir>/<job id>/<attempt>
 	RolesDir    string // roles/<name>.md, the instructions of each role; empty skips them
 	SkillsDir   string // skills/own and skills/vendor; needed when a job selects skills
@@ -130,13 +133,14 @@ func (r *Runner) sweep(ctx context.Context) {
 		}
 		for _, e := range left {
 			if !attemptDir.MatchString(e.Name()) {
-				continue // not a checkout: another service's files on the same volume stay
+				continue // not a checkout or its TMPDIR: another service's files on the same volume stay
 			}
 			if err := r.removeAsAgent(ctx, filepath.Join(dir, e.Name())); err != nil {
 				r.log().WarnContext(ctx, "leftover checkout not removed", "dir", dir, "error", err)
 			}
 		}
 	}
+	r.clearSharedTmp(ctx)
 }
 
 func pause(err error) time.Duration {
@@ -254,7 +258,7 @@ func (r *Runner) run(ctx context.Context, claim jobsapi.ClaimResponse) (jobsapi.
 		}
 	}
 	turnCtx, turn := tracer().Start(runCtx, "agent.turn")
-	req.Env = r.jobEnv(traceparent(turnCtx, job.Traceparent), home)
+	req.Env = r.jobEnv(traceparent(turnCtx, job.Traceparent), home, TmpFor(workspace))
 	if req.Browser, err = r.browserFor(h, job, jc.Dir, req.Env); err != nil {
 		turn.End()
 		return jobsapi.CompleteRequest{}, err
@@ -360,12 +364,15 @@ func (r *Runner) policy(job jobsapi.Job) supervise.Policy {
 	return p
 }
 
-// jobEnv is the harness environment of one job: the credentials, and TRACEPARENT so spans
-// the agent emits join the task's trace.
-func (r *Runner) jobEnv(tp, home string) map[string]string {
-	env := make(map[string]string, len(r.Env)+1)
+// jobEnv is the harness environment of one job: the credentials, the job's own TMPDIR, and
+// TRACEPARENT so spans the agent emits join the task's trace.
+func (r *Runner) jobEnv(tp, home, tmp string) map[string]string {
+	env := make(map[string]string, len(r.Env)+2)
 	maps.Copy(env, r.Env)
 	r.withShims(env, home)
+	if tmp != "" {
+		env["TMPDIR"] = tmp
+	}
 	if tp != "" {
 		env["TRACEPARENT"] = tp
 	}
@@ -413,9 +420,14 @@ func (r *Runner) prepare(ctx context.Context, job jobsapi.Job, attempt string) (
 	}
 	if job.NoRepo {
 		// An independent reader sees the prompt and nothing else: no checkout, so no AGENTS.md either.
-		return dest, r.asAgent(ctx, "mkdir", "--", dest)
+		if err := r.asAgent(ctx, "mkdir", "--", dest); err != nil {
+			return "", err
+		}
+	} else if err := r.Git.Checkout(ctx, mirror, dest, job.BaseSHA); err != nil {
+		return "", err
 	}
-	if err := r.Git.Checkout(ctx, mirror, dest, job.BaseSHA); err != nil {
+	if err := r.prepareTmp(ctx, dest); err != nil {
+		r.dropCheckout(ctx, "", dest) // the job id is not known here; the log names the directory
 		return "", err
 	}
 	return dest, nil
@@ -430,10 +442,61 @@ func (r *Runner) freshDir(ctx context.Context, dest string) error {
 	return r.asAgent(ctx, "mkdir", "-p", "--", filepath.Dir(dest))
 }
 
-// dropCheckout removes a job's checkout once the job ends, also when it was canceled.
+// dropCheckout removes a job's checkout and its TMPDIR once the job ends, also when it was
+// canceled, and what the agent left in the shared /tmp: that lives as long as the container, and
+// the next job may be another tenant's (plan M3).
 func (r *Runner) dropCheckout(ctx context.Context, jobID, workspace string) {
-	if err := r.removeAsAgent(context.WithoutCancel(ctx), workspace); err != nil {
+	ctx = context.WithoutCancel(ctx)
+	if err := r.removeAsAgent(ctx, workspace); err != nil {
 		r.log().WarnContext(ctx, "checkout not removed", "job", jobID, "error", err)
+	}
+	if err := r.removeAsAgent(ctx, TmpFor(workspace)); err != nil {
+		r.log().WarnContext(ctx, "job TMPDIR not removed", "job", jobID, "error", err)
+	}
+	r.clearSharedTmp(ctx)
+}
+
+// TmpFor is the TMPDIR of the attempt whose checkout is workspace: a directory beside it, so the
+// patch never sees it, named so that the sweep at start removes it like a leftover checkout.
+func TmpFor(workspace string) string {
+	return filepath.Join(filepath.Dir(workspace), "tmp-"+filepath.Base(workspace))
+}
+
+// prepareTmp creates the attempt's TMPDIR as the agent user, readable by nobody else. The job
+// gets it because the shared /tmp outlives the job (plan M3).
+func (r *Runner) prepareTmp(ctx context.Context, workspace string) error {
+	tmp := TmpFor(workspace)
+	if err := r.removeAsAgent(ctx, tmp); err != nil {
+		return err
+	}
+	return r.asAgent(ctx, "mkdir", "-m", "0700", "--", tmp)
+}
+
+// clearSharedTmp removes what the agent user left in the shared temporary directory: a tool that
+// ignores TMPDIR (the JVM does) still writes there, and the next job may be another tenant's. It
+// removes only entries the agent owns, as the agent, so the runner's own files stay. It does
+// nothing without an agent user, when the runner and the agent are one user.
+func (r *Runner) clearSharedTmp(ctx context.Context) {
+	if r.AgentUID == 0 || r.SharedTmp == "" {
+		return
+	}
+	entries, err := os.ReadDir(r.SharedTmp)
+	if err != nil {
+		r.log().WarnContext(ctx, "shared tmp not cleared", "dir", r.SharedTmp, "error", err)
+		return
+	}
+	for _, e := range entries {
+		path := filepath.Join(r.SharedTmp, e.Name())
+		info, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != r.AgentUID {
+			continue
+		}
+		if err := r.removeAsAgent(ctx, path); err != nil {
+			r.log().WarnContext(ctx, "agent file in shared tmp not removed", "path", path, "error", err)
+		}
 	}
 }
 

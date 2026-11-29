@@ -52,8 +52,8 @@ func doctor(repo fstest.MapFS, missingTool string, missingSecret string, chat st
 func TestDoctorPassesAConnectedProject(t *testing.T) {
 	t.Parallel()
 	repo := fstest.MapFS{
-		".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), "AGENTS.md": file("x"), ".golangci.yml": file("x"),
-		"mise.toml": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"),
+		".nightshift/project.yaml": file(validProject + "instructions: [AGENTS.md, docs/how-we-work.md]\n"), ".nightshift/blast-radius.yaml": file(blastRules), "AGENTS.md": file("x"), ".golangci.yml": file("x"),
+		"mise.toml": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"), onboard.HowWeWork: file("x"),
 	}
 	rs := doctor(repo, "", "", "chat-app").Run()
 	if onboard.Failed(rs) {
@@ -75,8 +75,10 @@ func TestDoctorFailsOnWhatBlocksAndWarnsOnWhatIsMissing(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, r, ok)
 		}
 	}
-	if r, _ := byName(rs, "ready: project instructions"); r.Status != onboard.Warn || r.Fix == "" {
-		t.Errorf("instructions: %+v", r)
+	for _, name := range []string{"ready: project instructions", "ready: how we work"} {
+		if r, _ := byName(rs, name); r.Status != onboard.Warn || r.Fix == "" {
+			t.Errorf("%s: %+v", name, r)
+		}
 	}
 	if !strings.Contains(onboard.Format(rs), "fix: ") {
 		t.Error("the report names no fixes")
@@ -209,5 +211,15 @@ func TestDoctorWarnsAboutAStackWithoutItsFiles(t *testing.T) {
 	repo["go.mod"] = file("module x\n")
 	if _, ok := byName(d.Run(), "stack go"); ok {
 		t.Fatal("a present stack needs no warning")
+	}
+}
+
+// Review of #525: the runner reads only listed instruction files, so an unlisted
+// docs/how-we-work.md reaches no role and the doctor says so.
+func TestDoctorWarnsOnAnUnlistedHowWeWork(t *testing.T) {
+	t.Parallel()
+	repo := fstest.MapFS{".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), onboard.HowWeWork: file("x")}
+	if r, _ := byName(doctor(repo, "", "", "chat-app").Run(), "ready: how we work"); r.Status != onboard.Warn || !strings.Contains(r.Fix, "instructions") {
+		t.Fatalf("%+v", r)
 	}
 }

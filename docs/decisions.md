@@ -26,6 +26,8 @@ irreversible is never taken that way.
 
 ## Taken
 
+- 2026-11-29 (owner, Mac thread, 19:12 UTC: "turn on review of everything in market-brain"): the tenant `market-brain` runs with `review.mode: all`, so every pull request waits for the owner's Approve. Planned follow-up in the thread "Let Lead hold a real dialog in Slack": Lead asks the merge mode per task, and plan, design and docs changes wait for the owner by default.
+
 - 2026-11-28 (owner, Mac thread, 19:46 and 20:12 UTC: "turn review off in the test project", then "I already wrote that"): the sandbox tenant `example-solo` runs test rounds without required human review, so the factory merges after its own Verifier. The instruction stands until the owner revokes it. The human gates were proven live in V4 the same day (tasks #1010 and #1011). The tenant `nightshift` keeps the owner's Approve. Rules for the session that runs the rounds: `.agents/skills/live-validation`.
 
 - 2026-11-28 (owner, in the project chat): the Verifier's acceptance job browses through a pinned Playwright MCP server in the worker image, writing only screenshots to its evidence directory, with no shell or file tools (ADR 0029). The OK covers the new image dependency and the MCP server for this role.

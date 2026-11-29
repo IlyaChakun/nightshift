@@ -21,51 +21,49 @@ func TestDiffKeepsTheLastContextLineOfThePatch(t *testing.T) {
 		"change at the very end":    {"a\nb\nc\n", "a\nb\nc\n\n"},
 	}
 	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			gitIn := func(d string, args ...string) string {
-				t.Helper()
-				cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: fixed git commands of the test
-				cmd.Dir = d
-				cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, //nolint:forbidigo // git must be found
-					"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-					"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid"}
-				out, err := cmd.CombinedOutput()
-				if err != nil {
-					t.Fatalf("git %v: %v: %s", args, err, out)
-				}
-				return string(out)
-			}
-			work := filepath.Join(dir, "work")
-			if err := os.MkdirAll(work, 0o750); err != nil {
-				t.Fatal(err)
-			}
-			gitIn(work, "init", "-q", "-b", "main")
-			file := filepath.Join(work, "doc.md")
-			if err := os.WriteFile(file, []byte(tc.before), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			gitIn(work, "add", "doc.md")
-			gitIn(work, "commit", "-q", "-m", "init")
-			base := strings.TrimSpace(gitIn(work, "rev-parse", "HEAD"))
-			if err := os.WriteFile(file, []byte(tc.after), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			patch, err := (&gitops.Git{Dir: dir}).Diff(t.Context(), work, base)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := gitIn(work, "diff", "--cached", "--binary", "--no-ext-diff", base)
-			if string(patch) != want {
-				t.Fatalf("Diff changed git's bytes:\n%q\nwant\n%q", patch, want)
-			}
-			gitIn(work, "reset", "-q", "--hard", base)
-			apply := exec.CommandContext(t.Context(), "git", "apply", "--check", "-") //nolint:gosec // G204: fixed git command of the test
-			apply.Dir = work
-			apply.Stdin = strings.NewReader(string(patch))
-			if out, err := apply.CombinedOutput(); err != nil {
-				t.Fatalf("the patch does not apply on its base: %v: %s", err, out)
-			}
-		})
+		t.Run(name, func(t *testing.T) { checkDiffApplies(t, tc.before, tc.after) })
 	}
+}
+
+func checkDiffApplies(t *testing.T, before, after string) {
+	t.Helper()
+	dir := t.TempDir()
+	git := func(d, stdin string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // G204: fixed git commands of the test
+		cmd.Dir = d
+		cmd.Stdin = strings.NewReader(stdin)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, //nolint:forbidigo // git must be found
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid"}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return string(out)
+	}
+	work := filepath.Join(dir, "work")
+	file := filepath.Join(work, "doc.md")
+	if err := os.MkdirAll(work, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	git(work, "", "init", "-q", "-b", "main")
+	if err := os.WriteFile(file, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(work, "", "add", "doc.md")
+	git(work, "", "commit", "-q", "-m", "init")
+	base := strings.TrimSpace(git(work, "", "rev-parse", "HEAD"))
+	if err := os.WriteFile(file, []byte(after), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	patch, err := (&gitops.Git{Dir: dir}).Diff(t.Context(), work, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := git(work, "", "diff", "--cached", "--binary", "--no-ext-diff", base); string(patch) != want {
+		t.Fatalf("Diff changed git's bytes:\n%q\nwant\n%q", patch, want)
+	}
+	git(work, "", "reset", "-q", "--hard", base)
+	git(work, string(patch), "apply", "--check", "-") // fails the test with git's message
 }

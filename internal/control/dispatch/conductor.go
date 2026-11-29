@@ -219,10 +219,11 @@ func (c *Conductor) Advance(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if errors.Is(err, flow.ErrConflict) {
 		return nil
 	}
-	if err == nil {
-		// After the step, so a task that this tick escalated or moved on gets no stall note.
-		c.tellStalled(ctx, task)
-	}
+	// After the step, so a task that this tick escalated or moved on gets no stall note; a step
+	// that failed or ran out of time still counts, under a deadline of its own.
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stallCheckTimeout)
+	c.tellStalled(sctx, task)
+	cancel()
 	return err
 }
 

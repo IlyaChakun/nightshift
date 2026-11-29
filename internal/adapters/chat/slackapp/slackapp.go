@@ -26,11 +26,13 @@ type Adapter struct {
 	socket *socketmode.Client
 	log    *slog.Logger
 	botID  string
+	clicks clickCache
 }
 
 var (
 	_ chatapi.Chat    = (*Adapter)(nil)
 	_ chatapi.Reactor = (*Adapter)(nil)
+	_ chatapi.Settler = (*Adapter)(nil)
 )
 
 // Options configure the adapter; the tokens come from compose secrets.
@@ -229,7 +231,7 @@ func (a *Adapter) pump(ctx context.Context, out chan<- chatapi.ChatEvent) {
 		}
 		ce, ok := translate(ev, a.botID, time.Now())
 		if ev.Type == socketmode.EventTypeInteractive {
-			a.logClick(ctx, ce, ok)
+			a.onClick(ctx, ev, ce, ok)
 		}
 		if !ok {
 			continue
@@ -239,6 +241,14 @@ func (a *Adapter) pump(ctx context.Context, out chan<- chatapi.ChatEvent) {
 		case <-ctx.Done():
 			return
 		}
+	}
+}
+
+// onClick logs a click and, when it was taken, keeps the card so Settle can rewrite it.
+func (a *Adapter) onClick(ctx context.Context, ev socketmode.Event, ce chatapi.ChatEvent, ok bool) {
+	a.logClick(ctx, ce, ok)
+	if cb, isCB := ev.Data.(slack.InteractionCallback); ok && isCB {
+		a.clicks.remember(cb)
 	}
 }
 
@@ -302,7 +312,7 @@ func fromClick(data any) (chatapi.ChatEvent, bool) {
 	}
 	return chatapi.ChatEvent{
 		Kind: chatapi.ChatButton, User: cb.User.ID, Action: act.ActionID, TaskID: task,
-		CardVersion: version, Thread: chatapi.MessageRef{Channel: cb.Channel.ID, ID: thread},
+		CardVersion: version, Thread: chatapi.MessageRef{Channel: cb.Channel.ID, ID: thread}, MessageID: cb.Message.Timestamp,
 	}, true
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ilyachakun/nightshift/internal/adapters/chat/fake"
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 )
 
@@ -31,5 +32,21 @@ func TestChatSenderMarksUnfixableSlackErrorsPermanent(t *testing.T) {
 		if got := errors.Is(err, ErrPermanent); got != tc.permanent {
 			t.Errorf("%s: permanent = %v, want %v", tc.err, got, tc.permanent)
 		}
+	}
+}
+
+func TestChatSenderSettlesTheClickedCardFirst(t *testing.T) {
+	chat := fake.New()
+	s := ChatSender{"example-solo": chat}
+	payload := []byte(`{"task_id":"1","kind":"blocker_or_summary","text":"ok","thread":{"channel":"C1","id":"T1"},"settles":{"card":{"channel":"C1","id":"100.1"},"note":"Chosen"}}`)
+	if err := s.Send(t.Context(), Message{Tenant: "example-solo", Payload: payload}); err != nil {
+		t.Fatal(err)
+	}
+	got := chat.Settled()
+	if len(got) != 1 || got[0].Card.ID != "100.1" || got[0].Note != "Chosen" {
+		t.Fatalf("settled = %+v, want the clicked card 100.1", got)
+	}
+	if len(chat.Posted()) != 1 {
+		t.Fatalf("posted %d cards, want the reply", len(chat.Posted()))
 	}
 }

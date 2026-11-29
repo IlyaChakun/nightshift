@@ -27,6 +27,10 @@ func (s ChatSender) Send(ctx context.Context, m Message) error {
 	if !ok {
 		return fmt.Errorf("%w: no chat for tenant %q", ErrPermanent, m.Tenant)
 	}
+	if s, ok := chat.(chatapi.Settler); ok && card.Settles != nil {
+		// Best effort: the decision is already taken, and the reply below says so if this fails.
+		_ = s.Settle(ctx, *card.Settles)
+	}
 	if _, err := chat.Post(ctx, card); err != nil {
 		if permanentChatError(err) {
 			return fmt.Errorf("%w: chat post: %w", ErrPermanent, err)

@@ -30,6 +30,19 @@ type Reactor interface {
 	React(ctx context.Context, msg MessageRef, emoji string) error
 }
 
+// Settler is implemented by chat adapters that can change a card already posted: after a
+// person's click is taken, the card shows the choice and loses its buttons (owner, 2026-11-29).
+type Settler interface {
+	Settle(ctx context.Context, s Settle) error
+}
+
+// Settle names the card message a click was taken on and the word the note starts with, in the
+// chat language ("Chosen"); the adapter adds the pressed button and who pressed it.
+type Settle struct {
+	Card MessageRef `json:"card"`
+	Note string     `json:"note"`
+}
+
 // CardKind is one of the four message types of Lead (design section 7), or the spec card that the
 // conductor posts when a spec waits for the owner's Approve.
 type CardKind string
@@ -53,6 +66,8 @@ type Card struct {
 	Text    string     `json:"text"`
 	Buttons []Button   `json:"buttons,omitempty"`
 	Thread  MessageRef `json:"thread"`
+	// Settles, when set, marks the clicked card as decided before this card is posted.
+	Settles *Settle `json:"settles,omitempty"`
 	// Delivery identifies the outbox message that carries the card; the sender sets it, so an
 	// adapter can tell a redelivery from a new card with the same text.
 	Delivery int64 `json:"delivery,omitempty"`

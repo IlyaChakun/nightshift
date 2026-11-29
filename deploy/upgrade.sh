@@ -24,6 +24,7 @@ dev_preview_subnet=${NIGHTSHIFT_CHECK_PREVIEW_SUBNET:-10.231.253.0/24}
 drill_preview_subnet=${NIGHTSHIFT_DRILL_PREVIEW_SUBNET:-10.231.252.0/24}
 dev_deploy_dir=${NIGHTSHIFT_CHECK_DEPLOY_DIR:-${NIGHTSHIFT_DEPLOY_DIR:-/tmp/nightshift-deploy}-check}
 work=""
+check_config="" # the development stack's copy of deploy/config (copy_config)
 dev_started=0
 stable_paused=0
 unverified="" # the previous tag, while a new release is not yet seen to work
@@ -38,12 +39,13 @@ step() { echo "upgrade: $*"; }
 stable() { "$repo/scripts/stable.sh" "$@"; }
 
 # dev <args>...: docker compose on the development stack, built from the checked commit with
-# this checkout's config and secrets. Never the obs profile: the stable instance holds its port.
+# a copy of this checkout's config (copy_config) and its secrets. Never the obs profile: the
+# stable instance holds its port.
 # The deploy profile is on, as on the stable instance, so a tenant with compose-local gets its
 # preview; its preview network, checkouts and environment names are not the stable instance's,
 # which runs beside it on the same engine.
 dev() {
-  NIGHTSHIFT_CONFIG=$repo/deploy/config NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
+  NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
     NIGHTSHIFT_PREVIEW_SUBNET=$dev_preview_subnet NIGHTSHIFT_DEPLOY_DIR=$dev_deploy_dir NIGHTSHIFT_ENV_PREFIX=nscheck \
     docker compose -p "$dev_project" --env-file "$repo/deploy/.env" -f "$work/dev/deploy/docker-compose.yml" --profile deploy "$@"
 }
@@ -91,15 +93,21 @@ export_commit() {
   git -C "$repo" archive "$commit" | tar -x -C "$1"
 }
 
+# tenant_file <config dir>: the check tenant's tenant.yaml in that config directory.
+tenant_file() {
+  local dir
+  # instance.yaml names the tenants directory, relative to the config directory.
+  dir=$(sed -nE "s/^tenants:[[:space:]]*['\"]?([^'\" #]+)['\"]?.*/\1/p" "$1/instance.yaml")
+  dir=$1/${dir:-tenants}
+  echo "${dir%/}/$tenant/tenant.yaml"
+}
+
 # verifier_provider fails early when the check tenant names no verifier provider. Without one the
 # factory fails closed: the sandbox task stops in human_review with verifier_unavailable, and the
 # check would wait for a release that never comes (docs/runbook.md, "Quiet hours and review waits").
 verifier_provider() {
-  local dir file
-  # instance.yaml names the tenants directory, relative to the config directory.
-  dir=$(sed -nE "s/^tenants:[[:space:]]*['\"]?([^'\" #]+)['\"]?.*/\1/p" "$repo/deploy/config/instance.yaml")
-  file=$repo/deploy/config/${dir:-tenants}
-  file=${file%/}/$tenant/tenant.yaml
+  local file
+  file=$(tenant_file "$repo/deploy/config")
   [[ -f $file ]] || die "no $file; set NIGHTSHIFT_CHECK_TENANT to a tenant of deploy/config"
   # providers: { ..., verifier: [x] } or a block with verifier: [x] or a "- x" list under it.
   awk -v q="'" '
@@ -118,6 +126,42 @@ verifier_provider() {
     block && NF && i == ind && /^[ \t]+verifier:/ { v = $0; sub(/^[ \t]+verifier:[ \t]*/, "", v); if (v ~ /^\[[ \t]*[A-Za-z0-9_]/) found = 1; list = (v == ""); next }
     END { exit !found }
   ' "$file" || die "tenant $tenant names no verifier provider in $file (providers.verifier); without one the sandbox task stops in human_review with verifier_unavailable"
+}
+
+# copy_config gives the development stack its own copy of deploy/config in which the check tenant
+# may release in quiet hours: the factory holds a release until the window ends, so a check run at
+# night would wait for a release that comes only in the morning (2026-11-29, task #72 at 08:45 UTC
+# in a 22:00-09:00 window). The stable instance keeps the owner's file as it is.
+copy_config() {
+  local file
+  check_config=$work/config
+  # -L: a symlinked config, tenants directory or file is copied, never written through.
+  cp -RLp "$repo/deploy/config" "$check_config" || die "cannot copy deploy/config"
+  file=$(tenant_file "$check_config")
+  [[ $(cd "$(dirname "$file")" && pwd -P) == "$(cd "$work" && pwd -P)"/* && ! -L $file ]] ||
+    die "the check copy of $tenant's tenant.yaml is not inside $work; nothing was changed"
+  if grep -Eq '^[^#]*releases_in_quiet_hours:' "$file"; then # a key, not a comment
+    sed -E 's/^([^#]*)releases_in_quiet_hours:[[:space:]]*[A-Za-z~]*/\1releases_in_quiet_hours: true/' "$file" >"$file.check"
+  else
+    # schedule: { ... }, {}, ~ or null, a "schedule:" block (the key takes its children's indent), or none.
+    awk '
+      { line = $0; sub(/\r$/, "", line); sub(/(^|[ \t])#.*/, "", line) }
+      pending && line ~ /[^ \t]/ {
+        ind = substr(line, 1, match(line, /[^ \t]/) - 1)
+        print (ind == "" ? "  " : ind) "releases_in_quiet_hours: true"; pending = 0; done = 1
+      }
+      !done && line ~ /^schedule:[ \t]*(~|null|Null|NULL)[ \t]*$/ { $0 = "schedule: { releases_in_quiet_hours: true }"; done = 1 }
+      !done && line ~ /^schedule:[ \t]*\{[ \t]*\}[ \t]*$/ { sub(/\{[ \t]*\}/, "{ releases_in_quiet_hours: true }"); done = 1 }
+      !done && line ~ /^schedule:[ \t]*\{/ { sub(/\{/, "{ releases_in_quiet_hours: true,"); done = 1 }
+      !done && line ~ /^schedule:[ \t]*$/ { pending = 1 }
+      { print }
+      END {
+        if (pending) print "  releases_in_quiet_hours: true"
+        else if (!done) print "schedule: { releases_in_quiet_hours: true }"
+      }
+    ' "$file" >"$file.check"
+  fi && mv "$file.check" "$file" || die "cannot let $tenant release in quiet hours in the check copy of $file"
+  step "check tenant $tenant may release in quiet hours on the development stack only"
 }
 
 # ci_cancelled stops the wait when every verify run of the commit was cancelled: a newer push to
@@ -246,6 +290,7 @@ check() {
   pause_stable
   step "development stack at ${commit:0:7}"
   export_commit "$work/dev"
+
   ln -sfn "$repo/deploy/secrets" "$work/dev/deploy/secrets"
   fill_secrets "$work/dev/deploy" "${commit:0:7}"
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -367,6 +412,7 @@ main() {
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT
   trap 'exit 130' INT TERM HUP
+  copy_config # before anything starts: the check tenant releases in quiet hours, on the development stack only
 
   check
   if ((only)); then

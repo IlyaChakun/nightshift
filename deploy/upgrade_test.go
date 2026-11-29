@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // upgradeRepo is a repository with the upgrade script, stand-ins for the scripts it calls and
@@ -462,4 +464,92 @@ func TestLegacyHomeIgnoresAPlantedTarget(t *testing.T) {
 	if kept, _ := filepath.Glob(filepath.Join(home, ".pre-tenant-state", "*", ".codex")); len(kept) != 1 {
 		t.Fatalf("the state was not kept: %s", out)
 	}
+}
+
+// Regression (Mac upgrade, 2026-11-29 08:45 UTC): inside the check tenant's quiet hours the
+// factory held the sandbox task's release, and the check failed with "still in 'merging'". The
+// development stack gets a copy of deploy/config in which the check tenant may release in quiet
+// hours, whatever form its schedule has; the owner's file is not changed.
+func TestTheCheckTenantMayReleaseInQuietHoursOnTheDevelopmentStackOnly(t *testing.T) {
+	t.Parallel()
+	const head = "name: example-solo\nproviders: { verifier: [claude-sub] }\n"
+	for name, schedule := range map[string]string{
+		"flow":        "schedule: { timezone: UTC, quiet_hours: \"22:00-09:00\" }\n",
+		"empty flow":  "schedule: {}\n",
+		"block":       "schedule:\n    timezone: UTC   # four spaces\n    quiet_hours: \"22:00-09:00\"\nreview: { mode: off }\n",
+		"block, last": "schedule:\n",
+		"set false":   "schedule:\n  quiet_hours: \"22:00-09:00\"\n  releases_in_quiet_hours: false\n",
+		"none":        "",
+		"crlf":        "schedule:\r\n  quiet_hours: \"22:00-09:00\"\r\n",
+		"comment":     "schedule: { quiet_hours: \"22:00-09:00\" } # releases_in_quiet_hours: false is the default\n",
+		"null":        "schedule: ~\n",
+		"no value":    "schedule:\n  quiet_hours: \"22:00-09:00\"\n  releases_in_quiet_hours:\n",
+		"symlink":     "schedule: { quiet_hours: \"22:00-09:00\" }\n",
+	} {
+		owner := head + schedule
+		got, ownerFile := checkStackTenant(t, name, owner)
+		var doc struct {
+			Name      string         `yaml:"name"`
+			Providers map[string]any `yaml:"providers"`
+			Review    map[string]any `yaml:"review"`
+			Schedule  struct {
+				Timezone   string `yaml:"timezone"`
+				QuietHours string `yaml:"quiet_hours"`
+				Releases   bool   `yaml:"releases_in_quiet_hours"`
+			} `yaml:"schedule"`
+		}
+		if err := yaml.Unmarshal(got, &doc); err != nil {
+			t.Fatalf("%s: the copy is no longer YAML: %v\n%s", name, err, got)
+		}
+		if !doc.Schedule.Releases || doc.Name != "example-solo" || doc.Providers["verifier"] == nil {
+			t.Errorf("%s: copy = %+v\n%s", name, doc, got)
+		}
+		if strings.Contains(schedule, "quiet_hours") && doc.Schedule.QuietHours != "22:00-09:00" {
+			t.Errorf("%s: the copy lost the quiet hours:\n%s", name, got)
+		}
+		if strings.Contains(schedule, "review") && doc.Review["mode"] == nil {
+			t.Errorf("%s: the copy lost a key after the schedule:\n%s", name, got)
+		}
+		if mine, _ := os.ReadFile(ownerFile); string(mine) != owner { //nolint:gosec // G304: the test's own file
+			t.Errorf("%s: the owner's tenant.yaml changed:\n%s", name, mine)
+		}
+	}
+}
+
+// checkStackTenant runs the check with owner as the check tenant's tenant.yaml ("symlink": with
+// deploy/config a link to another folder) and returns the file the development stack mounted and
+// the path of the owner's file.
+func checkStackTenant(t *testing.T, name, owner string) (mounted []byte, ownerFile string) {
+	t.Helper()
+	r := newUpgradeRepo(t)
+	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", owner)
+	ownerFile = filepath.Join(r.dir, "deploy/config/tenants/example-solo/tenant.yaml")
+	if name == "symlink" { // the owner's own folder: never written through
+		target := filepath.Join(t.TempDir(), "config")
+		if err := os.Rename(filepath.Join(r.dir, "deploy/config"), target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(r.dir, "deploy/config")); err != nil {
+			t.Fatal(err)
+		}
+		ownerFile = filepath.Join(target, "tenants/example-solo/tenant.yaml")
+	}
+	// The stand-in copies the tenant file the development stack mounts when it starts.
+	seen := filepath.Join(t.TempDir(), "tenant.yaml")
+	r.write(r.bin, "docker", `#!/bin/sh
+echo "docker $*" >>"$CALLS"
+case "$*" in
+*" up -d "*) cp "$NIGHTSHIFT_CONFIG/tenants/example-solo/tenant.yaml" "`+seen+`" ;;
+*"task add"*) echo 'queued task #7 in example/app: x' ;;
+*"SELECT state"*) echo "$TASK_STATE" ;;
+esac
+`)
+	if out, _, err := r.run("--check-only"); err != nil {
+		t.Fatalf("%s: %v: %s", name, err, out)
+	}
+	mounted, err := os.ReadFile(seen) //nolint:gosec // G304: a file of the test's own temporary directory
+	if err != nil {
+		t.Fatalf("%s: the development stack did not start on a config copy: %v", name, err)
+	}
+	return mounted, ownerFile
 }

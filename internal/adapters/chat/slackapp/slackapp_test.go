@@ -99,7 +99,7 @@ func TestTranslate(t *testing.T) {
 		{"own message", msg(slackevents.MessageEvent{User: "UBOT", Text: "x", Channel: "C1"}), nil},
 		{"edit", msg(slackevents.MessageEvent{User: "U0OWNER", SubType: "message_changed", Channel: "C1"}), nil},
 		{"button", click("42@3"),
-			&chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U0OWNER", Action: "approve", TaskID: "42", CardVersion: 3, Thread: chatapi.MessageRef{Channel: "C1", ID: "100.1"}, At: now}},
+			&chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U0OWNER", Action: "approve", TaskID: "42", CardVersion: 3, Thread: chatapi.MessageRef{Channel: "C1", ID: "100.1"}, MessageID: "100.1", At: now}},
 		{"forged button value", click("42"), nil},
 		{"slash command", socketmode.Event{Type: socketmode.EventTypeSlashCommand, Data: slack.SlashCommand{UserID: "U0OWNER", ChannelID: "C1", Text: " cancel 42 "}},
 			&chatapi.ChatEvent{Kind: chatapi.ChatCommand, User: "U0OWNER", Text: "cancel 42", Thread: chatapi.MessageRef{Channel: "C1"}, At: now}},
@@ -232,5 +232,48 @@ func TestRulesInATextBecomeDividers(t *testing.T) {
 	}
 	if none := blocks(chatapi.Card{Text: "a\n---\n"}); len(none) != 1 {
 		t.Fatalf("a trailing rule adds no empty section: %d", len(none))
+	}
+}
+
+// Regression (owner, 2026-11-29): a press on a card button changed nothing on the card. After the
+// click is taken, Settle rewrites the card without its buttons and with the choice and who made it.
+func TestSettleDropsTheButtonsAndShowsTheChoice(t *testing.T) {
+	t.Parallel()
+	var form url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+		}
+		form = r.PostForm
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"101.2"}`))
+	}))
+	defer srv.Close()
+	a := New(Options{BotToken: "test-bot", AppToken: "test-app", APIURL: srv.URL + "/"})
+	card := chatapi.MessageRef{Channel: "C1", ID: "101.2"}
+	applied := chatapi.Settle{Card: card, Note: "Chosen", Action: "approve", User: "U0OWNER"}
+	if err := a.Settle(t.Context(), applied); err == nil {
+		t.Fatal("a card whose click is unknown must not be rewritten")
+	}
+	var cb slack.InteractionCallback
+	cb.Type = slack.InteractionTypeBlockActions
+	cb.Channel.ID, cb.User.ID = "C1", "U0OWNER"
+	cb.Message.Timestamp, cb.Message.Text = "101.2", "the spec"
+	cb.Message.Blocks.BlockSet = blocks(chatapi.Card{Text: "the spec", Buttons: []chatapi.Button{{Action: "approve", Label: "Approve"}, {Action: "reject", Label: "Reject"}}, TaskID: "7", Version: 2})
+	cb.ActionCallback.BlockActions = []*slack.BlockAction{{ActionID: "approve", Value: "7@2", Text: slack.TextBlockObject{Type: "plain_text", Text: "Approve"}}}
+	a.clicks.remember(cb)
+	// Review of #527: a second click on the same card, refused by the inbox, must not change what
+	// the card says was chosen.
+	cb.User.ID = "U0OTHER"
+	cb.ActionCallback.BlockActions = []*slack.BlockAction{{ActionID: "reject", Value: "7@2", Text: slack.TextBlockObject{Type: "plain_text", Text: "Reject"}}}
+	a.clicks.remember(cb)
+	if err := a.Settle(t.Context(), applied); err != nil {
+		t.Fatal(err)
+	}
+	if form.Get("ts") != "101.2" || form.Get("channel") != "C1" {
+		t.Fatalf("update went to %q/%q", form.Get("channel"), form.Get("ts"))
+	}
+	got := form.Get("blocks")
+	if strings.Contains(got, `"type":"actions"`) || !strings.Contains(got, "the spec") || !strings.Contains(got, "✅ Chosen: *Approve* — ") || !strings.Contains(got, "@U0OWNER") || strings.Contains(got, "U0OTHER") {
+		t.Fatalf("blocks after the click: %s", got)
 	}
 }

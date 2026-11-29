@@ -90,7 +90,7 @@ API provider ahead of `claude-sub` for the busier tenant's roles. An API provide
 
 - reloading tenants without a restart;
 - a share of a provider per tenant;
-- separate worker state per tenant beyond HOME (plan M3).
+- a uid per tenant, read-only toolchain data (M3b, M3c).
 
 ## Vendor an external skill
 

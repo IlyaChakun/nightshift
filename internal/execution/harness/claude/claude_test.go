@@ -85,6 +85,15 @@ func TestEnvKeepsOnlyTheCredentialOfItsAuth(t *testing.T) {
 	}
 }
 
+// The job's own TMPDIR reaches the CLI and the tools it runs (plan M3).
+func TestEnvCarriesTheJobsTmpdir(t *testing.T) {
+	req := request(t)
+	req.Env["TMPDIR"] = "/work/example-solo/tmp-3-0123456789abcdef"
+	if env := (&claude.Harness{Auth: claude.Subscription}).Env(req); !slices.Contains(env, "TMPDIR=/work/example-solo/tmp-3-0123456789abcdef") {
+		t.Errorf("env lacks the job's TMPDIR: %v", env)
+	}
+}
+
 // A subscription run is not bare, so it would load CLAUDE.md from the worktree on top of the
 // project instructions the runner appends: the same text twice in every model call. The
 // request cannot turn the loading back on.

@@ -113,9 +113,9 @@ Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-che
 
 ### Several tenants
 
-- What: two tenants at once, the tenants bind mount, the one-click GitHub App creation (`docs/plan/tenants/README.md`).
-- Run: `nightshift setup` for a second tenant on the Mac, then one task in each at the same time.
-- Expect: both reach a pull request; neither job sees the other's checkout or HOME.
+- What: two tenants at once, the tenants bind mount, the one-click GitHub App creation, the M3 worker state (`docs/plan/tenants/README.md`).
+- Run: `nightshift setup` for a second tenant on the Mac, then one task in each at the same time; then the steps of [`M3-two-tenants.md`](../live-checks/M3-two-tenants.md).
+- Expect: both reach a pull request; neither job sees the other's checkout, `TMPDIR` or files in `/tmp`.
 - Status: pending
 
 ### Worker death sweeps leases

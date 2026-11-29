@@ -98,7 +98,7 @@ func (r *Runner) runChecks(ctx context.Context, claim jobsapi.ClaimResponse, wor
 	opts := check.Options{Dir: workspace, Out: out, Verify: verify, Tools: tools, Docs: check.DefaultDocKinds(), Base: base, Timeout: checkTimeout}
 	if r.AgentUID != 0 {
 		home := r.homeFor(claim.Job.Tenant)
-		opts.Agent = &check.Agent{UID: uint32(r.AgentUID), GID: uint32(r.AgentGID), Home: home, Env: r.toolEnv(home)} //nolint:gosec // ids come from the worker's own configuration
+		opts.Agent = &check.Agent{UID: uint32(r.AgentUID), GID: uint32(r.AgentGID), Home: home, Env: r.toolEnv(home, r.TmpFor(workspace))} //nolint:gosec // ids come from the worker's own configuration
 	}
 	rep, err := check.Run(ctx, opts)
 	if err != nil {
@@ -149,10 +149,14 @@ func (r *Runner) reportDir(dir string) error {
 }
 
 // toolEnv is the part of the worker environment project commands need: the egress proxy,
-// without which a package download cannot work. Credentials never go to them, and neither does
-// the preview proxy: a project's own tests may use plain http to the worker itself.
-func (r *Runner) toolEnv(home string) []string {
+// without which a package download cannot work, and the job's own TMPDIR. Credentials never go
+// to them, and neither does the preview proxy: a project's own tests may use plain http to the
+// worker itself.
+func (r *Runner) toolEnv(home, tmp string) []string {
 	var env []string
+	if tmp != "" {
+		env = append(env, "TMPDIR="+tmp)
+	}
 	if dir := r.shimsDir(home); dir != "" {
 		env = append(env, "PATH="+dir+":"+os.Getenv("PATH")) //nolint:forbidigo // the checks need the worker's PATH, with the shims first
 	}

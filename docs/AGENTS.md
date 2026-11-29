@@ -14,7 +14,7 @@ Write every document with `.agents/skills/write-docs`: summary first, one fact i
 | `plan/live-checks.md` | which merged work still owes a check on a real stack, and its result |
 | `status.md` | what holds across phases (limit 40 lines, 600 words; rewrite, never append) |
 | `decisions.md` | what the owner still has to decide |
-| `runbook.md`, `setup.md`, `secrets.md` | how a person runs, installs and configures it |
+| `runbook.md`, `runbook/*.md`, `setup.md`, `secrets.md` | how to run, install and configure it |
 | `prior-art.md`, `research/` | what other systems do |
 
 ## Rules

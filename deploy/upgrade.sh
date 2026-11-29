@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks a commit of main on this machine and moves the stable instance to it
-# (docs/runbook.md, "Upgrade"). Nothing is tagged or upgraded unless every check passes.
+# (docs/runbook/stable.md, "Upgrade"). Nothing is tagged or upgraded unless every check passes.
 #
 #   deploy/upgrade.sh [--check-only] [commit]     default commit: origin/main
 #
@@ -104,7 +104,7 @@ tenant_file() {
 
 # verifier_provider fails early when the check tenant names no verifier provider. Without one the
 # factory fails closed: the sandbox task stops in human_review with verifier_unavailable, and the
-# check would wait for a release that never comes (docs/runbook.md, "Quiet hours and review waits").
+# check would wait for a release that never comes (docs/runbook/run.md, "Quiet hours and review waits").
 verifier_provider() {
   local file
   file=$(tenant_file "$repo/deploy/config")

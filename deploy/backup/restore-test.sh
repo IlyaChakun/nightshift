@@ -1,6 +1,6 @@
 #!/bin/sh
 # Restores the newest dump into a scratch database and counts its tasks. A failure here
-# means the backups cannot be trusted: fix it before anything else (docs/runbook.md).
+# means the backups cannot be trusted: fix it before anything else (docs/runbook/backup-and-secrets.md).
 set -eu
 . /etc/backup/env.sh
 latest=$(ls -1t /dumps/book-*.dump | head -n 1)
@@ -11,7 +11,7 @@ createdb restore_test
 list=$(mktemp)
 trap 'rm -f "$list"; dropdb --if-exists restore_test' EXIT
 if [ "$(psql -tA -d restore_test -c "SELECT count(*) FROM pg_extension WHERE extname = 'vector'")" != 1 ]; then
-	echo "restore test: template1 lacks the vector extension; run once as the superuser: psql -U postgres -d template1 -c 'CREATE EXTENSION vector' (docs/runbook.md)" >&2
+	echo "restore test: template1 lacks the vector extension; run once as the superuser: psql -U postgres -d template1 -c 'CREATE EXTENSION vector' (docs/runbook/backup-and-secrets.md)" >&2
 	exit 1
 fi
 pg_restore --list "$latest" | grep -v ' EXTENSION ' >"$list"

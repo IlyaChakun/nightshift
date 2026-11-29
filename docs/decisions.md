@@ -80,7 +80,7 @@ irreversible is never taken that way.
 - 2026-11-25 (owner, 19:15 UTC): a Mac session merges its own PRs itself, under a narrow allow rule
   `Bash(gh pr merge *)` and a `PreToolUse` hook that refuses unless checks are green, no protected path
   is touched and the review label is set; a cloud thread never merges a Mac session's PR. The Mac thread
-  implements the rule and the hook (see docs/runbook.md, "Merge from a Claude Code session").
+  implements the rule and the hook (see docs/runbook/repository.md, "Merge from a Claude Code session").
 - 2026-11-25 (owner, 19:20 UTC): the owner's own instance keeps running the factory on his
   subscription (`claude-sub`); it is his factory. The model credential stays a per-instance option
   (`claude-sub` token, `claude-api` key, `codex-api` key; docs/setup.md, step 2), so other operators choose

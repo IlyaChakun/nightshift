@@ -3,7 +3,7 @@
 # file 0400 and owned by the uid of the container that reads it. Run once, as root:
 #   sudo deploy/init-secrets.sh   (Linux)
 #   deploy/init-secrets.sh        (macOS with Docker Desktop)
-# Chat and GitHub tokens are pasted by hand afterwards (docs/runbook.md). Existing files are kept.
+# Chat and GitHub tokens are pasted by hand afterwards (docs/runbook/run.md). Existing files are kept.
 set -eu
 dir=$(dirname "$0")/secrets
 mkdir -p "$dir"

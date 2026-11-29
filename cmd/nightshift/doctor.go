@@ -212,7 +212,7 @@ func workerChecks(sec config.Secrets, proxy string, look func(string) (string, e
 		{Name: "model credentials", Fix: "docs/setup.md section 2: one file per credential in deploy/secrets/harness", Run: func(context.Context) (string, error) {
 			return credentials(sec.Dir)
 		}},
-		{Name: "egress proxy", Fix: "docs/runbook.md: the egress service must run and HTTPS_PROXY must name it", Run: func(ctx context.Context) (string, error) {
+		{Name: "egress proxy", Fix: "docs/runbook/run.md: the egress service must run and HTTPS_PROXY must name it", Run: func(ctx context.Context) (string, error) {
 			if proxy == "" {
 				return "", errors.New("HTTPS_PROXY is not set")
 			}

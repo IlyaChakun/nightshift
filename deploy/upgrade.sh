@@ -253,11 +253,12 @@ module_download() {
 # waits (for quiet hours, a review, a slot) still holds its preview, and with capacity.previews: 1
 # the new task would wait for that slot (2026-11-29 09:15 UTC: 600 s behind an older check task).
 # A canceled task's preview goes at the next sweep, which runs every minute while a task waits for
-# a slot. A task the factory will not cancel is named, and the check goes on.
+# a slot. A task in ready or merging is left alone: the merge train may be merging it. A task the
+# factory will not cancel is named, and the check goes on.
 cancel_old_checks() {
   local old id
   old=$(book dev "SELECT id FROM book.tasks WHERE tenant = '$tenant' AND title LIKE 'feat: add live-%.sh that prints exactly: live check %'
-    AND state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected') ORDER BY id") ||
+    AND state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected', 'ready', 'merging') ORDER BY id") ||
     die "cannot read the earlier sandbox tasks"
   for id in $old; do
     dev exec -T nightshift nightshift cancel --tenant "$tenant" "$id" ||

@@ -581,7 +581,7 @@ esac
 	if !strings.Contains(out, "earlier sandbox task #6 was not canceled") {
 		t.Errorf("a refused cancel is not named:\n%s", out)
 	}
-	if !strings.Contains(calls, "state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected')") {
+	if !strings.Contains(calls, "state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected', 'ready', 'merging')") {
 		t.Errorf("the query must leave ended tasks out:\n%s", calls)
 	}
 }

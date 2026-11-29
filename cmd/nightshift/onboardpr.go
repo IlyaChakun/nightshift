@@ -42,7 +42,7 @@ func openOnboardingPR(ctx context.Context, p onboardPR) (codehost.PRRef, error) 
 	}
 	base, err := git.Rev(ctx, mirror, p.Base)
 	if err != nil {
-		return codehost.PRRef{}, fmt.Errorf("onboard: %w", err)
+		return codehost.PRRef{}, fmt.Errorf("onboard: %s has no branch %q; an empty repository needs a first commit (a README) before the pull request: %w", p.Repo, p.Base, err)
 	}
 	id := trustedgit.Identity{Name: "nightshift", Email: "nightshift@users.noreply.github.com"}
 	if _, err = git.ApplyPatch(ctx, mirror, onboardBranch, base, newFilesPatch(p.Files), id, "chore: add Nightshift project instructions"); err != nil {

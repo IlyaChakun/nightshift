@@ -1,41 +1,48 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 
-	"github.com/ilyachakun/nightshift/internal/adapters/github"
+	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/customization/onboard"
+	"github.com/ilyachakun/nightshift/internal/customization/stack"
 )
 
 var tenantName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// tenantCmd handles `nightshift tenant`: discovery, the pull request that proposes the
-// project file, and the doctor.
+// tenantCmd handles `nightshift tenant`: discovery, initialization (the pull request with
+// what the project lacks, and the tenant file) and the doctor.
 func tenantCmd(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "doctor" {
 		return tenantDoctor(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "init" {
-		_, _ = fmt.Fprintln(stderr, "nightshift tenant: usage: tenant init <name> --discover --repo-dir <checkout> [--out <dir>] | tenant doctor <name> --repo-dir <checkout>")
+		_, _ = fmt.Fprintln(stderr, "nightshift tenant: usage: tenant init <name> --discover --repo-dir <checkout> | tenant init <name> --repo-dir <checkout> [--open-pr owner/repo] | tenant doctor <name> --repo-dir <checkout>")
 		return exitUsage
 	}
 	fs := flag.NewFlagSet("tenant init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	discover := fs.Bool("discover", false, "read the repository and write drafts into the onboarding directory")
 	repoDir := fs.String("repo-dir", "", "checkout of the tenant's repository (read only)")
-	out := fs.String("out", "", "where the drafts go; default tenants/<name>/onboarding")
-	openPR := fs.String("open-pr", "", "owner/repo: propose .nightshift/project.yaml to this repository as a draft pull request")
+	onboarding := fs.String("onboarding", "", "the drafts; default tenants/<name>/onboarding")
+	out := fs.String("out", "", "--discover: where the drafts go (default: --onboarding); init: where the pull request's files go (default tenants/<name>/pr)")
+	tenantFile := fs.String("tenant-file", "", "where tenant.yaml goes; default tenants/<name>/tenant.yaml (an existing different file gets tenant.yaml.proposed beside it)")
+	openPR := fs.String("open-pr", "", "init: owner/repo to open the onboarding draft pull request in")
 	base := fs.String("base", "main", "base branch of the pull request")
 	stacksDir := fs.String("stacks", "stacks", "stack packs that tell which stacks the repository uses; a missing directory means a built-in list")
-	secrets := fs.String("secrets", config.DefaultSecretsDir, "directory with compose secrets (github_token)")
+	secrets := fs.String("secrets", config.DefaultSecretsDir, "directory with compose secrets (the GitHub App or github_token)")
 	rest := args[1:]
 	if len(rest) == 0 {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init: the tenant name is missing")
@@ -49,60 +56,140 @@ func tenantCmd(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "nightshift tenant init: %q is not a tenant name (lowercase letters, digits, dashes)\n", name)
 		return exitUsage
 	}
-	if !*discover {
-		_, _ = fmt.Fprintln(stderr, "nightshift tenant init: only --discover is implemented yet")
-		return exitNotImplemented
-	}
 	if *repoDir == "" {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init: --repo-dir is required")
 		return exitUsage
 	}
-	dest := *out
-	if dest == "" {
-		dest = filepath.Join("tenants", name, "onboarding")
+	if *onboarding == "" {
+		*onboarding = filepath.Join("tenants", name, "onboarding")
 	}
 	packs, err := loadStacks(*stacksDir)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
 		return exitFailure
 	}
-	rep := onboard.Discover(os.DirFS(*repoDir), name, packs)
+	if *discover {
+		if *openPR != "" {
+			_, _ = fmt.Fprintf(stderr, "nightshift tenant init: the pull request comes after the interview: run the onboard-tenant skill, then `nightshift tenant init %s --repo-dir <checkout> --open-pr %s`\n", name, *openPR)
+			return exitUsage
+		}
+		dest := *out
+		if dest == "" {
+			dest = *onboarding
+		}
+		return tenantDiscover(name, *repoDir, dest, packs, stdout, stderr)
+	}
+	if *out == "" {
+		*out = filepath.Join("tenants", name, "pr")
+	}
+	if *tenantFile == "" {
+		*tenantFile = filepath.Join("tenants", name, "tenant.yaml")
+	}
+	return tenantInitialize(initOpts{name: name, repoDir: *repoDir, onboarding: *onboarding, out: *out, tenantFile: *tenantFile,
+		openPR: *openPR, base: *base, secrets: *secrets, packs: packs}, stdout, stderr)
+}
+
+type initOpts struct {
+	name, repoDir, onboarding, out, tenantFile, openPR, base, secrets string
+	packs                                                             stack.Packs
+}
+
+// tenantInitialize is step 6: validate the drafts, write the files, open the pull request.
+func tenantInitialize(o initOpts, stdout, stderr io.Writer) int {
+	res, problems := onboard.Initialize(os.DirFS(o.repoDir), os.DirFS(o.onboarding), config.NewValidator(), slices.Sorted(maps.Keys(o.packs)), o.name)
+	for _, p := range problems {
+		_, _ = fmt.Fprintln(stderr, p)
+	}
+	if onboard.HasErrors(problems) {
+		_, _ = fmt.Fprintf(stderr, "nightshift tenant init: fix the drafts in %s (skill onboard-tenant) and run it again\n", o.onboarding)
+		return exitFailure
+	}
+	if err := writeInit(res, o.out, o.tenantFile, stdout); err != nil {
+		_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
+		return exitFailure
+	}
+	if o.openPR != "" {
+		ref, err := proposeOnboarding(res, o)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
+			return exitFailure
+		}
+		_, _ = fmt.Fprintf(stdout, "opened draft pull request #%d in %s\n", ref.Number, o.openPR)
+	}
+	_, _ = fmt.Fprint(stdout, onboard.NextSteps(res, o.name))
+	return exitOK
+}
+
+// proposeOnboarding opens the pull request with the instance's GitHub App, else its token.
+func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
+	acc, err := githubAccess(config.Secrets{Dir: o.secrets})
+	if err != nil {
+		return codehost.PRRef{}, err
+	}
+	if acc == nil {
+		return codehost.PRRef{}, errors.New("no GitHub App and no github_token in " + o.secrets)
+	}
+	ctx := context.Background()
+	auth, err := acc.git(ctx, o.openPR)
+	if err != nil {
+		return codehost.PRRef{}, err
+	}
+	return openOnboardingPR(ctx, onboardPR{
+		Repo: o.openPR, Base: o.base, Remote: "https://github.com/" + o.openPR + ".git", Token: auth.Token,
+		Files: res.Files, Body: onboard.PRBody(res), Forge: acc.forge,
+	})
+}
+
+// tenantDiscover is step 4: drafts from the repository, without a model.
+func tenantDiscover(name, repoDir, dest string, packs stack.Packs, stdout, stderr io.Writer) int {
+	rep := onboard.Discover(os.DirFS(repoDir), name, packs)
 	project, err := rep.ProjectYAML()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
 		return exitFailure
 	}
-	if err := os.MkdirAll(dest, 0o750); err != nil { //nolint:gosec // the owner chooses the output directory on the command line
+	if err := writeFiles(dest, map[string][]byte{"project.yaml": project, "gaps.md": []byte(rep.GapsMD())}); err != nil {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
 		return exitFailure
-	}
-	for file, body := range map[string][]byte{"project.yaml": project, "gaps.md": []byte(rep.GapsMD())} {
-		if err := os.WriteFile(filepath.Join(dest, file), body, 0o600); err != nil { //nolint:gosec // the owner chooses the output directory on the command line
-			_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
-			return exitFailure
-		}
 	}
 	_, _ = fmt.Fprintf(stdout, "wrote %s and %s; next: run the onboard-tenant skill on them\n",
 		filepath.Join(dest, "project.yaml"), filepath.Join(dest, "gaps.md"))
-	if *openPR == "" {
-		return exitOK
-	}
-	token, err := config.Secrets{Dir: *secrets}.Read(secretGitHubToken)
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
-		return exitFailure
-	}
-	ref, err := openOnboardingPR(context.Background(), onboardPR{
-		Repo: *openPR, Base: *base, Remote: "https://github.com/" + *openPR + ".git", Token: token,
-		Files: map[string][]byte{".nightshift/project.yaml": project}, Body: rep.GapsMD(),
-		Forge: &github.Client{Token: token},
-	})
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "nightshift tenant init:", err)
-		return exitFailure
-	}
-	_, _ = fmt.Fprintf(stdout, "opened draft pull request #%d in %s\n", ref.Number, *openPR)
 	return exitOK
+}
+
+// writeInit writes the pull request's files and the hand-committed ones under out, and puts
+// tenant.yaml in place; an existing different tenant file is kept and the new one goes beside
+// it as tenant.yaml.proposed.
+func writeInit(res onboard.Init, out, tenantFile string, stdout io.Writer) error {
+	all := maps.Clone(res.Files)
+	maps.Copy(all, res.Manual)
+	if err := writeFiles(out, all); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "wrote the pull request's files into %s\n", out)
+	target := tenantFile
+	if old, err := os.ReadFile(tenantFile); err == nil && !bytes.Equal(old, res.Tenant) { //nolint:gosec // the owner chooses the path on the command line
+		target = tenantFile + ".proposed"
+	}
+	if err := writeFiles(filepath.Dir(target), map[string][]byte{filepath.Base(target): res.Tenant}); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "wrote %s\n", target)
+	return nil
+}
+
+// writeFiles writes each file below dir, making its directories.
+func writeFiles(dir string, files map[string][]byte) error {
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, body, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // tenantDoctor runs the connection check of design section 17, step 7.

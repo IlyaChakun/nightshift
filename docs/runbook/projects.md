@@ -4,11 +4,23 @@ Connect projects, run their previews and releases, and give them skills, packs a
 
 ## Connect a project
 
-`nightshift tenant init <name> --discover --repo-dir <checkout>` writes drafts into
-`tenants/<name>/onboarding/`. After the `onboard-tenant` skill has filled them in, add
-`--open-pr owner/repo` (reads the `github_token` secret from `--secrets`) to open a draft pull
-request that adds `.nightshift/project.yaml`; the owner reviews and merges it. Then run
-`nightshift tenant doctor <name> --repo-dir <checkout>`.
+1. **GitHub App.** Install the factory's App on the repository: GitHub > Settings > Applications >
+   Installed GitHub Apps > your app > Configure > Repository access > add it. Without it the factory
+   can neither fetch the repository nor open the onboarding PR. An empty repository needs a first
+   commit (a README).
+2. **Discover.** `nightshift tenant init <name> --discover --repo-dir <checkout>` writes drafts into
+   `tenants/<name>/onboarding/`. They are not valid yet.
+3. **Interview.** The `onboard-tenant` skill fills `project.yaml`, `tenant.yaml` and
+   `blast-radius.yaml` there.
+4. **Initialize.** `nightshift tenant init <name> --repo-dir <checkout> --open-pr owner/repo`
+   validates the drafts, writes `tenants/<name>/tenant.yaml` (`tenant.yaml.proposed` beside a
+   different one) and the PR's files into `tenants/<name>/pr/`, and opens a draft PR (the App, else
+   the `github_token` secret, from `--secrets`). Without `--open-pr` it only checks and writes.
+5. **CI.** A repository without CI gets `.github/workflows/verify.yml` in `tenants/<name>/pr/` and in
+   the PR text. Commit it yourself: the App has no Workflows right, and the conductor waits until a
+   check reports.
+6. **Connect.** Merge the PR, create the tenant's chat channels and invite the bot, restart
+   `nightshift`, then `nightshift tenant doctor <name> --repo-dir <checkout of main>`: no FAIL line.
 
 Before a restart or a PR, `nightshift config validate --config <instance dir> --repo-dir <checkout> --tenant <name>`
 checks the instance, its tenants and the project's `.nightshift/` files against `schemas/`, and the

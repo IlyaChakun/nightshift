@@ -65,6 +65,9 @@ func (d Doctor) Run() []Result {
 	}
 	project, ok := d.project(&out)
 	out = append(out, d.tools(project, ok)...)
+	if ok {
+		out = append(out, d.ci(project))
+	}
 	out = append(out, d.secrets()...)
 	return append(out, d.readiness(project)...)
 }
@@ -77,6 +80,9 @@ func Failed(rs []Result) bool {
 type projectFile struct {
 	Stack  []string `yaml:"stack"`
 	Verify string   `yaml:"verify"`
+	Tests  struct {
+		CI *string `yaml:"ci"`
+	} `yaml:"tests"`
 }
 
 func (d Doctor) project(out *[]Result) (projectFile, bool) {
@@ -92,6 +98,16 @@ func (d Doctor) project(out *[]Result) (projectFile, bool) {
 	}
 	if err := yaml.Unmarshal(doc, &p); err != nil {
 		*out = append(*out, Result{"project.yaml", Fail, err.Error(), "fix the YAML"})
+		return p, false
+	}
+	var bad []string
+	for _, pr := range ValidateProject(d.Repo, d.Validator, nil, "") {
+		if !pr.Warning {
+			bad = append(bad, pr.File+": "+pr.Message)
+		}
+	}
+	if len(bad) > 0 {
+		*out = append(*out, Result{"project.yaml", Fail, strings.Join(bad, "; "), "add the missing files (the blast radius file too) in the onboarding pull request: `nightshift tenant init <name>`"})
 		return p, false
 	}
 	*out = append(*out, Result{Name: "project.yaml", Status: OK, Detail: "valid"})
@@ -161,6 +177,18 @@ func (d Doctor) stacksWithoutPacks(p projectFile) []Result {
 	return out
 }
 
+// ci fails without a CI system: the conductor waits until a check other than its own
+// reports on the pull request, so a task in such a repository never leaves checks.
+func (d Doctor) ci(p projectFile) Result {
+	switch {
+	case isDir(d.Repo, ".github/workflows") || exists(d.Repo, ".gitlab-ci.yml"):
+		return Result{Name: "CI", Status: OK, Detail: "workflow files found"}
+	case p.Tests.CI != nil && *p.Tests.CI != "":
+		return Result{"CI", Warn, "no workflow files; `tests.ci` names " + *p.Tests.CI, "make sure it reports a check or a commit status on every pull request"}
+	}
+	return Result{"CI", Fail, "no CI: the factory waits until a check reports, so every task would wait in checks", "commit the CI workflow that `nightshift tenant init <name>` writes (the factory's App may not push workflows)"}
+}
+
 func (d Doctor) secrets() []Result {
 	need := []string{"github_token"}
 	if a := d.Tenant.Chat.Adapter; a != "" && a != "github-only" && a != "inbox" { // the inbox lives in the book: no chat tokens
@@ -198,7 +226,6 @@ func (d Doctor) readiness(p projectFile) []Result {
 		{"linters and types", configs > 0, "add the stack's linter and type checker configs; `standards sync` can propose them"},
 		{"project instructions", has("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"), "add a short AGENTS.md (an index, about 100 lines)"},
 		{"reproducible dev environment", has("mise.toml", ".tool-versions", ".devcontainer/devcontainer.json", "flake.nix", "Dockerfile"), "pin tool versions (mise.toml or a devcontainer)"},
-		{"CI", has(".github/workflows", ".gitlab-ci.yml"), "add a CI workflow that runs `verify` on pull requests"},
 		{"security checks", has(".gitleaks.toml", ".github/dependabot.yml", "SECURITY.md"), "add secret scanning and dependency updates"},
 	}
 	var out []Result

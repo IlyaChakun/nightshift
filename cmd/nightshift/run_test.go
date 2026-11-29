@@ -85,8 +85,11 @@ func TestTenantInitDiscoverWritesDrafts(t *testing.T) {
 	if code := run([]string{"tenant", "init", "../x", "--discover", "--repo-dir", repo}, &stdout, &stderr); code != exitUsage {
 		t.Errorf("a bad tenant name gave exit %d", code)
 	}
-	if code := run([]string{"tenant", "init", "demo"}, &stdout, &stderr); code != exitNotImplemented {
-		t.Errorf("init without --discover gave exit %d", code)
+	if code := run([]string{"tenant", "init", "demo"}, &stdout, &stderr); code != exitUsage {
+		t.Errorf("init without --repo-dir gave exit %d", code)
+	}
+	if code := run([]string{"tenant", "init", "demo", "--discover", "--repo-dir", repo, "--open-pr", "o/r"}, &stdout, &stderr); code != exitUsage {
+		t.Errorf("a pull request from the discovery drafts gave exit %d", code)
 	}
 }
 

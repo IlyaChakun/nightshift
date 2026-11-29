@@ -118,6 +118,13 @@ Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-che
 - Expect: both reach a pull request; neither job sees the other's checkout, `TMPDIR` or files in `/tmp`.
 - Status: pending
 
+### Onboarding a new tenant
+
+- What: `tenant init` opens the onboarding PR, `tenant doctor` fails without a blast radius file or CI (tenants C6).
+- Run: the steps of [`onboarding-new-tenant.md`](../live-checks/onboarding-new-tenant.md) on a repository with only a README.
+- Expect: one draft PR, the doctor passes after the merge, the first task's CI reports.
+- Status: pending
+
 ### Worker death sweeps leases
 
 - What: a job whose worker died is leased again (`docs/status.md`).

@@ -1,0 +1,5 @@
+levels:
+  critical:
+    paths: [".github/**", ".nightshift/**"]
+  low:
+    paths: ["**/*.md"]

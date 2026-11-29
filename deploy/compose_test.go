@@ -20,7 +20,7 @@ type service struct {
 	ReadOnly    bool              `yaml:"read_only"`
 	CapDrop     []string          `yaml:"cap_drop"`
 	Secrets     []secretRef       `yaml:"secrets"`
-	Networks    []string          `yaml:"networks"`
+	Networks    netList           `yaml:"networks"`
 	Ports       []string          `yaml:"ports"`
 	CapAdd      []string          `yaml:"cap_add"`
 	Volumes     []string          `yaml:"volumes"`
@@ -42,6 +42,20 @@ func (r *secretRef) UnmarshalYAML(n *yaml.Node) error {
 	}
 	r.Source, r.Target = long.Source, long.Target
 	return nil
+}
+
+// netList is a service's networks in the short form (a list) or the long one (a map with
+// aliases); the checks need only the names.
+type netList []string
+
+func (l *netList) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			*l = append(*l, n.Content[i].Value)
+		}
+		return nil
+	}
+	return n.Decode((*[]string)(l))
 }
 
 func holds(s service, secret string) bool {

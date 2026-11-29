@@ -6,8 +6,8 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I6 (the `tunnel` profile, a token per tenant, #507), I7 (read tools `task_timeline`, `digest`, `counters`).
-- Next: I6b (the tunnel on its own network), then the live check I8 on the Mac (`docs/live-checks/I8-remote-door-claude-ai.md`); it needs the owner's ngrok account.
+- Last done: I6 (the `tunnel` profile, a token per tenant, #507), I7 (read tools, #508), I6b (the tunnel on its own `door` network).
+- Next: the live check I8 on the Mac (`docs/live-checks/I8-remote-door-claude-ai.md`); it needs the owner's ngrok account.
 - Not verified live: the remote MCP door and the tunnel (decision 7).
 
 ## Items
@@ -21,9 +21,9 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
 - [x] I6. `feat(deploy): reach the remote door` — opt-in `tunnel` profile whose ngrok agent shares nightshift's
   loopback (decision 17); a token per tenant (`tenants/<name>/mcp_token`), so tenants on one address share
   the tunnel and a connector reaches only its own tenant; T6. Live check pending (I8)
-- [ ] I6b. `fix(deploy): the tunnel on its own network` — the ngrok agent shares nightshift's network namespace,
-  so it reaches the core, jobs and deploy networks; give it an internal `door` network plus `internet` and
-  have nightshift serve the door there only (review of #507); T6. Before I8
+- [x] I6b. `fix(deploy): the tunnel on its own network` — the ngrok agent sits on an internal `door` network plus
+  `internet`, never on core, jobs or deploy; nightshift binds the door on its `door` alias
+  (`--remote-door-host nightshift-door`) instead of loopback (review of #507); T6. Live check pending (I8)
 - [x] I7. `feat(mcp): read tools for results` — `task_timeline` (as `nightshift status --task`), `digest` (the
   last queued morning digest, no code host call), `counters` (24-hour tasks, jobs, tokens, cost, limit hits); T1, T3
 - [ ] I8. Live check on the Mac (decision 7): a claude.ai connector with a static bearer reaches the door through

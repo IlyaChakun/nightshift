@@ -16,7 +16,20 @@ import (
 // designService is the part of a compose service that the design example must match.
 type designService struct {
 	Secrets  []designSecret `yaml:"secrets"`
-	Networks []string       `yaml:"networks"`
+	Networks netNames       `yaml:"networks"`
+}
+
+// netNames is a service's networks as a list or as a map with aliases; only the names count.
+type netNames []string
+
+func (l *netNames) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			*l = append(*l, n.Content[i].Value)
+		}
+		return nil
+	}
+	return n.Decode((*[]string)(l))
 }
 
 // designSecret is a service secret in the short form (a name) or the long one (source, target).

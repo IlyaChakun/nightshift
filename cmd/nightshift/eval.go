@@ -14,13 +14,17 @@ import (
 )
 
 // evalCmd is `nightshift eval`: `select` prints the evals a change triggers, `run` solves the
-// polygon tasks locally (design section 10, "The polygon").
+// polygon tasks locally (design section 10, "The polygon"), `journeys` runs typical tasks on a
+// live instance.
 func evalCmd(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "run" {
 		return evalRun(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "journeys" {
+		return evalJourneys(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "select" {
-		_, _ = fmt.Fprintln(stderr, "usage: nightshift eval select [--rules evals/selection.yaml] [--base COMMIT | path...]\n       nightshift eval run [--role lead [--cases evals/lead/cases.yaml] [--roles roles] [--skills skills]] [--tasks evals/tasks] [--set fast] [--harness fake --scenario FILE | --harness claude --auth api_key] [--candidate NAME] [--out eval-runs]")
+		_, _ = fmt.Fprintln(stderr, "usage: nightshift eval select [--rules evals/selection.yaml] [--base COMMIT | path...]\n       nightshift eval run [--role lead [--cases evals/lead/cases.yaml] [--roles roles] [--skills skills]] [--tasks evals/tasks] [--set fast] [--harness fake --scenario FILE | --harness claude --auth api_key] [--candidate NAME] [--out eval-runs]\n       nightshift eval journeys --tenant <sandbox> --tag <commit> [--timeout 45m]")
 		return exitUsage
 	}
 	fs := flag.NewFlagSet("eval select", flag.ContinueOnError)

@@ -165,3 +165,14 @@ func TestWaitingForOthersIsNotStalled(t *testing.T) {
 		}
 	}
 }
+
+// The thread note the conductor posts after the first push (dispatch prnotes.go) names the PR.
+func TestTheConductorsPRNoteSatisfiesTheThreadCheck(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "human_review", PR: 12,
+		Events: []journey.Event{{At: at(0), Kind: "task.moved", Move: "pr_opened"}},
+		Cards:  []journey.Card{{At: at(0.5), Text: "Builder opened pull request #12: https://github.com/example-owner/example-solo/pull/12. I write here when it is merged."}}}
+	if found := journey.Check(h, at(30), journey.DefaultLimits()); len(found) != 0 {
+		t.Fatalf("got %v", found)
+	}
+}

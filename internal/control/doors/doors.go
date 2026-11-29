@@ -70,7 +70,9 @@ func (d *Doors) Status(ctx context.Context, t config.Tenant) ([]TaskLine, error)
 }
 
 // Inbox lists the cards waiting for an answer: the newest card of a task, when the owner has
-// not written since and the card asks something (a question, a decision, buttons).
+// not written since and the card asks something (a question, a decision, buttons). The cards come
+// from the task's chat messages in the outbox, so a chat app tenant's inbox shows what its chat
+// shows, and an inbox tenant's shows what its door stored.
 func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 	q := bookdb.New(d.Pool)
 	tasks, err := q.ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: t.Name, States: openStates})
@@ -83,31 +85,37 @@ func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 		if err != nil {
 			return nil, fmt.Errorf("doors: %w", err)
 		}
-		if p, ok := pendingCard(task, events); ok {
+		cards, err := q.ListTaskChatCards(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		if p, ok := pendingCard(task, events, cards); ok {
 			out = append(out, p)
 		}
 	}
 	return out, nil
 }
 
-func pendingCard(task bookdb.BookTask, events []bookdb.BookEvent) (Pending, bool) {
+// pendingCard is the task's newest card when it asks something and no owner message came after it.
+func pendingCard(task bookdb.BookTask, events []bookdb.BookEvent, cards []bookdb.ListTaskChatCardsRow) (Pending, bool) {
+	if len(cards) == 0 {
+		return Pending{}, false
+	}
+	last := cards[len(cards)-1]
 	for _, e := range slices.Backward(events) {
-		switch e.Kind {
-		case "owner_message":
+		if e.Kind == "owner_message" && e.CreatedAt.Time.After(last.CreatedAt.Time) {
 			return Pending{}, false
-		case chatapi.InboxEventCard:
-			var c chatapi.Card
-			if json.Unmarshal(e.Payload, &c) != nil {
-				return Pending{}, false
-			}
-			asks := len(c.Buttons) > 0 || c.Kind == chatapi.CardQuestion || c.Kind == chatapi.CardDecisionNeeded
-			if !asks {
-				return Pending{}, false
-			}
-			return Pending{TaskID: task.ID, Title: task.Title, Version: c.Version, Kind: c.Kind, Text: c.Text, Buttons: c.Buttons}, true
 		}
 	}
-	return Pending{}, false
+	var c chatapi.Card
+	if json.Unmarshal(last.Payload, &c) != nil {
+		return Pending{}, false
+	}
+	asks := len(c.Buttons) > 0 || c.Kind == chatapi.CardQuestion || c.Kind == chatapi.CardDecisionNeeded
+	if !asks {
+		return Pending{}, false
+	}
+	return Pending{TaskID: task.ID, Title: task.Title, Version: c.Version, Kind: c.Kind, Text: c.Text, Buttons: c.Buttons}, true
 }
 
 // AddIdea starts a task from an idea; Lead takes it from there. On an inbox tenant the task gets a
@@ -199,6 +207,13 @@ func (d *Doors) Reply(ctx context.Context, t config.Tenant, taskID int64, text, 
 	if err != nil {
 		return err
 	}
+	if !flow.Open(flow.State(task.State)) {
+		// Nothing reads a finished task's thread: say so instead of storing a message nobody sees.
+		return fmt.Errorf("%w: task %d is in %s and reads no more messages; add a new task instead", ErrDoor, taskID, task.State)
+	}
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%w: the reply is empty", ErrDoor)
+	}
 	payload, err := json.Marshal(map[string]string{"text": d.Outbox.Mask.String(text), "source": source})
 	if err != nil {
 		return fmt.Errorf("doors: %w", err)
@@ -245,6 +260,13 @@ func (d *Doors) Cancel(ctx context.Context, t config.Tenant, taskID int64, sourc
 	return nil
 }
 
+// Continue presses Continue on the "Decision needed" card of an escalated task: the task runs
+// again with a fresh budget, as the chat button does. card is the version the owner read; 0 means
+// the card that waits now.
+func (d *Doors) Continue(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error {
+	return d.decide(ctx, t, taskID, "continue", card, source)
+}
+
 func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, action string, card int, source string) error {
 	owner, err := ownerOf(t)
 	if err != nil {
@@ -254,8 +276,12 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 	if err != nil {
 		return err
 	}
-	if s := flow.State(task.State); s != flow.Spec && s != flow.DesignReview {
-		return fmt.Errorf("%w: task %d is in %s, nothing waits for approval", ErrDoor, taskID, task.State)
+	if !waitsForOwner(flow.State(task.State), action) {
+		what := "approval"
+		if action == "continue" {
+			what = "a decision to continue"
+		}
+		return fmt.Errorf("%w: task %d is in %s, nothing waits for %s", ErrDoor, taskID, task.State, what)
 	}
 	if card == 0 {
 		card = int(task.Version)

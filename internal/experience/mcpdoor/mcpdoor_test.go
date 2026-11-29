@@ -22,6 +22,8 @@ type backend struct {
 	replies  []string
 	approved []int64
 	cards    []int
+	resumed  []int64
+	canceled []int64
 	since    time.Time
 	err      error
 }
@@ -46,6 +48,17 @@ func (b *backend) Reply(_ context.Context, _ int64, text string) error {
 func (b *backend) Approve(_ context.Context, task int64, card int) error {
 	b.approved = append(b.approved, task)
 	b.cards = append(b.cards, card)
+	return b.err
+}
+
+func (b *backend) Continue(_ context.Context, task int64, card int) error {
+	b.resumed = append(b.resumed, task)
+	b.cards = append(b.cards, card)
+	return b.err
+}
+
+func (b *backend) Cancel(_ context.Context, task int64) error {
+	b.canceled = append(b.canceled, task)
 	return b.err
 }
 
@@ -100,7 +113,7 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "approve,counters,digest,inbox,reply,status,task_add,task_timeline" {
+	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,inbox,reply,status,task_add,task_timeline" {
 		t.Fatalf("tools: %v", names)
 	}
 
@@ -128,6 +141,35 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 	}
 	if len(b.replies) != 1 || b.replies[0] != "All columns" || len(b.approved) != 1 || b.approved[0] != 3 || b.cards[0] != 5 {
 		t.Fatalf("backend saw replies %v approved %v on cards %v", b.replies, b.approved, b.cards)
+	}
+}
+
+// TestDecisionToolsPassTheTaskAndCard: continue and cancel reach the backend as called.
+func TestDecisionToolsPassTheTaskAndCard(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	if res, err := call(t, cs, mcpdoor.ToolContinue, map[string]any{"task": 4, "card": 6}); err != nil || res.IsError {
+		t.Fatalf("continue: %v %+v", err, res)
+	}
+	if res, err := call(t, cs, mcpdoor.ToolCancel, map[string]any{"task": 5}); err != nil || res.IsError {
+		t.Fatalf("cancel: %v %+v", err, res)
+	}
+	if !slices.Equal(b.resumed, []int64{4}) || !slices.Equal(b.cards, []int{6}) || !slices.Equal(b.canceled, []int64{5}) {
+		t.Fatalf("backend saw continue %v on cards %v, cancel %v", b.resumed, b.cards, b.canceled)
+	}
+}
+
+// TestContinueNeedsACard: like an approval, a Continue names the card it read.
+func TestContinueNeedsACard(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	if res, err := call(t, cs, mcpdoor.ToolContinue, map[string]any{"task": 3}); err == nil && !res.IsError {
+		t.Error("a continue without a card was accepted")
+	}
+	if len(b.resumed) != 0 {
+		t.Fatalf("the backend continued %v", b.resumed)
 	}
 }
 

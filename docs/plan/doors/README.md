@@ -7,7 +7,7 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 ## Status
 
 - Last done: I6 (#507), I7 (#508), I6b (#510); a URL per tenant `/mcp/<tenant>` and a tunnel that says plainly when its domain is held elsewhere (#516). I8 ran on the Mac on factory-stable-2026-11-29.3: claude.ai and Codex CLI reached both tenants.
-- Next: a connector guide for claude.ai and Codex; rerun I8 steps 3 and 5 on a tag with #516.
+- Next: I11, I12; rerun I8 steps 3 and 5 on a tag with #516; live check I10.
 - Not verified live: the path check and the tunnel retry (#516), the Codex desktop app.
 
 ## Items
@@ -28,3 +28,12 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
   last queued morning digest, no code host call), `counters` (24-hour tasks, jobs, tokens, cost, limit hits); T1, T3
 - [ ] I8. Live check on the Mac (decision 7): a claude.ai connector with a static bearer reaches the door through
   the tunnel, Codex connects with `bearer_token_env_var`; then fix the beta line in design section 25
+- [ ] I10. `fix(door): decide from claude.ai` — `inbox` reads a task's cards from the outbox, so a Slack tenant's
+  inbox shows Lead's question, the spec and the Decision needed card; tools `continue` and `cancel` with the chat
+  buttons' checks; `reply` refuses a finished task; a Builder return names the blocking rules (MCP door test
+  2026-11-29, gaps 1, 2, 3, 5); T1, T3. Gap 3 itself was #512 (task #1023 ran on a tag without it). Built;
+  [live check pending](../../live-checks/I10-door-decisions.md)
+- [ ] I11. `feat(door): what happened` — `task_timeline` with the PR link and full texts, a `recent` tool for
+  finished tasks, their PRs and releases (gaps 4, 6)
+- [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR never asks the agent to read or
+  comment on the PR; nightshift passes the PR state in (gap 7, after C7 in #511)

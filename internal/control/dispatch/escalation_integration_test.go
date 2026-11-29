@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -236,5 +237,96 @@ func TestASpentBudgetStopsBuilderAndAsks(t *testing.T) {
 	cards := r.decisionCards()
 	if r.task.State != string(flow.Escalated) || r.lastJob().ID != before || len(cards) != 1 || !strings.Contains(cards[0].Text, "budget is used up") {
 		t.Fatalf("task in %s, last job %d (was %d), cards %+v", r.task.State, r.lastJob().ID, before, cards)
+	}
+}
+
+// escalateByFailedJob runs the rig's task into `escalated` through a failed Builder job and
+// returns the Decision needed card.
+func (r *rig) escalateByFailedJob() chatapi.Card {
+	r.t.Helper()
+	r.advance() // queues the Builder job
+	if _, err := r.c.Pool.Exec(r.t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'error', finished_at = now() WHERE id = $1`, r.lastJob().ID); err != nil {
+		r.t.Fatal(err)
+	}
+	r.advance()
+	cards := r.decisionCards()
+	if r.task.State != string(flow.Escalated) || len(cards) != 1 {
+		r.t.Fatalf("task in %s, cards %+v", r.task.State, cards)
+	}
+	return cards[0]
+}
+
+// Regression (MCP door test 2026-11-29): on a chat app tenant the inbox was always empty, and an
+// escalated task could only be decided with a chat button. The doors show the Decision needed
+// card and press Continue as the owner, with the chat button's checks.
+func TestTheDoorsDecideAnEscalatedTask(t *testing.T) {
+	r := escalationRig(t, "en")
+	ctx := t.Context()
+	card := r.escalateByFailedJob()
+	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+
+	pending, err := d.Inbox(ctx, r.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shown bool
+	for _, p := range pending {
+		shown = shown || (p.TaskID == r.task.ID && p.Kind == chatapi.CardDecisionNeeded && p.Version == card.Version && strings.Contains(p.Text, "job failed"))
+	}
+	if !shown {
+		t.Fatalf("the inbox does not show the Decision needed card: %+v", pending)
+	}
+
+	other := r.tenant
+	other.Name = "example-team"
+	if err := d.Continue(ctx, other, r.task.ID, card.Version, "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("another tenant continued the task: %v", err)
+	}
+	if err := d.Cancel(ctx, other, r.task.ID, "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("another tenant canceled the task: %v", err)
+	}
+	if err := d.Continue(ctx, r.tenant, r.task.ID, card.Version+1, "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("a Continue on a card the owner did not read: %v", err)
+	}
+	if err := d.Approve(ctx, r.tenant, r.task.ID, card.Version, "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("an approval of an escalated task: %v", err)
+	}
+	r.reload()
+	if r.task.State != string(flow.Escalated) {
+		t.Fatalf("a refused call moved the task to %s", r.task.State)
+	}
+
+	if err := d.Continue(ctx, r.tenant, r.task.ID, card.Version, "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	if r.task.State != string(flow.Building) {
+		t.Fatalf("Continue left the task in %s", r.task.State)
+	}
+	if err := d.Continue(ctx, r.tenant, r.task.ID, 0, "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("a Continue on a building task: %v", err)
+	}
+}
+
+// Regression (MCP door test 2026-11-29): a reply to a finished task returned ok and stored a
+// message nobody reads.
+func TestAReplyToAFinishedTaskIsRefused(t *testing.T) {
+	r := escalationRig(t, "en")
+	ctx := t.Context()
+	r.escalateByFailedJob()
+	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	if err := d.Reply(ctx, r.tenant, r.task.ID, "   ", "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("an empty reply: %v", err)
+	}
+	if err := d.Cancel(ctx, r.tenant, r.task.ID, "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := r.q.ListTaskEvents(ctx, taskID(r.task.ID))
+	err := d.Reply(ctx, r.tenant, r.task.ID, "one more thing", "mcp-remote")
+	if !errors.Is(err, doors.ErrDoor) || !strings.Contains(err.Error(), "canceled") {
+		t.Fatalf("a reply to a canceled task: %v", err)
+	}
+	if after, _ := r.q.ListTaskEvents(ctx, taskID(r.task.ID)); len(after) != len(before) {
+		t.Fatal("the refused reply was stored")
 	}
 }

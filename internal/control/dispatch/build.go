@@ -103,10 +103,8 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
 	}
-	blocking := false
-	for _, f := range found {
-		blocking = blocking || (f.Severity == "block" && f.Status == "open")
-	}
+	blockingRules := openBlockRules(found)
+	blocking := len(blockingRules) > 0
 	if environment := environmentOnly(found); len(environment) > 0 {
 		// The checks could not run (network, registry, disk): a new Builder round cannot fix
 		// that and would only spend the budget. The owner sees why; Continue runs it again.
@@ -114,7 +112,8 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return c.escalate(ctx, t, task, job, flow.JobFailed, "the checks could not run in the worker's environment ("+strings.Join(environment, ", ")+"), not because of the patch")
 	}
 	if blocking {
-		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems")
+		// The rule ids say which check blocked, so the timeline and an escalation name it.
+		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems ("+strings.Join(blockingRules, ", ")+")")
 	}
 	patch, err := c.patchOf(ctx, job)
 	if err != nil || patch == nil {
@@ -150,6 +149,17 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return err
 	}
 	return c.consumeDone(ctx, task)
+}
+
+// openBlockRules lists the rule ids of the open findings that block, each once, in order.
+func openBlockRules(found []bookdb.BookFindingState) []string {
+	var rules []string
+	for _, f := range found {
+		if f.Severity == "block" && f.Status == "open" && !slices.Contains(rules, f.RuleID) {
+			rules = append(rules, f.RuleID)
+		}
+	}
+	return rules
 }
 
 // consumeDone marks every finished Builder job of the task as acted on.

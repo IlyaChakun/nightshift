@@ -49,7 +49,7 @@ next start. The backup covers the book only, so nothing else keeps a copy of the
    remove `nightshift-old` only after its doctor passes.
 
 If the old folder is already gone, look in the Trash first; without it every secret is issued
-again ([secrets](../secrets.md), "Rotate secrets" above).
+again ([secrets](../secrets.md), [Rotate secrets](backup-and-secrets.md#rotate-secrets)).
 
 ### First install
 

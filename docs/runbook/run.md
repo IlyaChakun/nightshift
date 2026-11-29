@@ -116,7 +116,7 @@ Merge to prod, rollback and settings stay in Slack or the terminal. Why ngrok:
    `bearer_token_env_var` in its MCP config.
 5. Check that `status` answers. Every decision made this way records the actor `mcp-remote`.
 
-Stop it by stopping the agent; rotate the token as in "Rotate secrets". The free plan allows 1 GB and 20,000
+Stop it by stopping the agent; rotate the token as in [Rotate secrets](backup-and-secrets.md#rotate-secrets). The free plan allows 1 GB and 20,000
 requests a month.
 
 ## Check the setup with doctor

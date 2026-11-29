@@ -325,7 +325,6 @@ func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.B
 	if err := bookdb.New(c.Pool).SetTaskPR(ctx, bookdb.SetTaskPRParams{ID: task.ID, PrNumber: pgInt(ref.Number)}); err != nil {
 		return "", fmt.Errorf("conductor: %w", err)
 	}
-	c.tellPROpened(ctx, task, ref)
 	return head, nil
 }
 

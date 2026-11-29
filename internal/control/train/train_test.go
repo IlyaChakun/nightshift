@@ -390,3 +390,26 @@ func TestATenantWithoutReleaseIsReleasedAtTheMerge(t *testing.T) {
 		t.Fatalf("run: %+v %v events %v", res, err, r.mv.events)
 	}
 }
+
+// Review of #529: the done note is queued before the task leaves merging. A failed note leaves
+// the task there, and the next run, which finds the pull request merged, tries again.
+func TestAFailedMergedHookKeepsTheTaskInMerging(t *testing.T) {
+	t.Parallel()
+	r := newRig()
+	calls := 0
+	r.job.Merged = func(context.Context) error {
+		calls++
+		if calls == 1 {
+			return errors.New("book down")
+		}
+		return nil
+	}
+	if _, err := r.tr.Run(t.Context(), r.job); err == nil || len(r.mv.events) != 0 {
+		t.Fatalf("a failed hook: err %v, events %v; want an error and no move", err, r.mv.events)
+	}
+	r.f.merged = true
+	res, err := r.tr.Run(t.Context(), r.job)
+	if err != nil || res.Outcome != train.Merged || calls != 2 || len(r.mv.events) != 1 {
+		t.Fatalf("second run: %+v %v, hook calls %d, events %v", res, err, calls, r.mv.events)
+	}
+}

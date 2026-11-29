@@ -690,6 +690,10 @@ func (c *Conductor) handedOff(ctx context.Context, t config.Tenant, task bookdb.
 	}
 	switch {
 	case st.Merged:
+		// The note goes first: once the task is merged_by_team nothing would send it.
+		if err := c.tellMerged(ctx, task); err != nil {
+			return err
+		}
 		_, err = c.move(ctx, t, task, flow.TeamMerged, "")
 	case st.State == "closed":
 		_, err = c.move(ctx, t, task, flow.PRClosed, "")
@@ -720,6 +724,8 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 			}
 			return false, c.requireTrainReview(ctx, t, task, host.HeadSHA)
 		},
+		// The thread hears of the merge before the task leaves merging (owner, 2026-11-29).
+		Merged: func(ctx context.Context) error { return c.tellMerged(ctx, task) },
 		// A person approves the head before it merges, but only a head that is the train's own
 		// rebase of the recorded one: another push needs reconciliation, not an approval.
 		Reapprove: func(ctx context.Context, head string) error {
@@ -731,10 +737,6 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 	})
 	if errors.Is(err, train.ErrClosed) {
 		_, err = c.move(ctx, t, task, flow.Cancel, "")
-	}
-	if err == nil && res.Outcome == train.Merged {
-		task.PrNumber = pgInt(ref.Number)
-		c.tellMerged(ctx, task)
 	}
 	if err == nil && res.Outcome == train.Escalated {
 		moved, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID)

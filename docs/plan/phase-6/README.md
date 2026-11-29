@@ -16,10 +16,9 @@ Done when: a Slack task ends with an evidence card and a torn-down preview on `c
 - Found (2026-11-27): no acceptance job runs. The gate moves a task out of `acceptance` at once and `dispatch.HiddenScenarios` has no caller outside tests, so P5 starts with [P5a](P5a-acceptance-leg.md), then [P5b](P5b-deployments-card-evidence.md), then the live run (P5c). P3 `script` and `external` wait for their first tenant ([decision](../../decisions.md), 2026-11-26).
 - Last done (2026-11-28, P5a and P5b): a task in `acceptance` with hidden scenarios and a Verifier gets a read-only acceptance job on its preview; `pass` accepts it and queues one "Ready for acceptance" card with the preview URL, the screenshots and video the runner kept, the job's duration and cost; `return` sends behavior findings to Builder. T4 on the twins; merged, live checks pending ([P5a](../../live-checks/P5a-acceptance-leg.md), [P5b](../../live-checks/P5b-evidence-card.md)).
 - Last done (2026-11-29): P5c, the live run on `compose-local`, passed as MVP validation V4 to V6 (`docs/plan/mvp-validation/README.md`), which meets this phase's Done criterion.
-- Next: the phase 6 thread closes the phase and decides on P3 and the open P6c and P6d items.
+- Next: leftovers only: P3 waits for its first tenant, P6e is proposed, a preview back on demand is open; live checks P5a (failing-scenario path), P6a, P6c (held second task, conflicting revert) and P6d.
 - Open (P6d): a torn-down preview is not brought back on demand yet; the card keeps its dead preview URL.
 - Open (P6c): the revert pull request merges on code-host checks alone; design section 7 asks for L1 and L2 on it too, which needs a model-free check job in the worker (the train itself reruns only code-host CI). Proposed: [P6e](P6e-revert-checks.md).
-- Mac, when back: `docker compose --profile deploy up -d --build` (the alpine `docker-cli` packages are unverified), a preview on 127.0.0.1, the token readable by the deployer, `deploy/init-secrets.sh` rerun.
 
 ## Items
 

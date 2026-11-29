@@ -4,9 +4,7 @@ The owner's one-page plan: every phase, its state and the folder that holds its 
 
 ## Current phase: 5 — Lead: planning and support
 
-Phases 0–4 are closed in code. The live Done checks of phases 1 and 2 passed with `make drill` on 2026-11-25 (`docs/status.md`). Open owner decisions: `docs/decisions.md`. Phase 6 runs beside phase 5's long tail (decision 16).
-
-The MVP validation passed on the owner's Mac on 2026-11-29, and its freeze is lifted ([`plan/mvp-validation/README.md`](plan/mvp-validation/README.md)).
+Phases 0–4 are closed in code. The live Done checks of phases 1 and 2 passed with `make drill` on 2026-11-25 (`docs/status.md`). Open owner decisions: `docs/decisions.md`. Phase 6 ran beside phase 5's long tail (decision 16).
 
 ## Phases
 
@@ -16,7 +14,7 @@ The MVP validation passed on the owner's Mac on 2026-11-29, and its freeze is li
 | 3 Builder, checks, gates | built | [`plan/phase-3/README.md`](plan/phase-3/README.md) |
 | 4 Standards and the document quality loop | closed | [`plan/phase-4/README.md`](plan/phase-4/README.md) |
 | 5 Lead: planning and support | current | [`plan/phase-5/README.md`](plan/phase-5/README.md) |
-| 6 Verifier, preview, production | in progress, parallel | [`plan/phase-6/README.md`](plan/phase-6/README.md) |
+| 6 Verifier, preview, production | Done criterion met live 2026-11-29; leftovers | [`plan/phase-6/README.md`](plan/phase-6/README.md) |
 | 7 Self-improvement | later | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
 | 8 The `team` profile | later | [`plan/phase-8/README.md`](plan/phase-8/README.md) |
 | 9 Hybrid search on | later | [`plan/phase-9/README.md`](plan/phase-9/README.md) |
@@ -29,9 +27,9 @@ Cross-phase owner requests:
 | Several tenants and agent-made configuration (ADR 0015) | open | [`plan/tenants/README.md`](plan/tenants/README.md) |
 | Other doors besides Slack (ADR 0006) | open | [`plan/doors/README.md`](plan/doors/README.md) |
 | Limits and the night queue (ADR 0012) | open (L6) | [`plan/limits/README.md`](plan/limits/README.md) |
-| Short documents and their budgets (owner, 2026-11-26) | open (D2) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
-| Architecture planes in code: package folders and tests (owner, 2026-11-27) | open (A7) | [`plan/architecture/README.md`](plan/architecture/README.md) |
-| Go code quality (owner, 2026-11-27) | open (G5, G8) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
+| Short documents and their budgets (owner, 2026-11-26) | open (D2d, D3, D4) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
+| Architecture planes in code: package folders and tests (owner, 2026-11-27) | done 2026-11-28 (A7 live checks passed) | [`plan/architecture/README.md`](plan/architecture/README.md) |
+| Go code quality (owner, 2026-11-27) | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
 | MVP validation on the Mac (owner, 2026-11-28) | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
 | Live checks owed by merged work | open | [`plan/live-checks.md`](plan/live-checks.md) |
 
@@ -50,5 +48,5 @@ Cross-phase owner requests:
 - One thread works one phase or stream folder and ends when its batch is merged. A new phase or stream gets a new thread.
 - Hand off when any trigger fires: about 4 hours, about 10 merged PRs, context near half the window (about 250k tokens), a usage-limit stop, or a phase boundary. The numbers are chosen, not measured (`docs/retro/2026-11-26-long-threads.md`); `scripts/thread-size.sh` checks the first three.
 - A handoff is the rewritten "Status" block of your file and a brief of at most 10 lines to the coordinator: goal, next item, files owned, open PRs, what not to touch. Merge or close your PRs first. The brief names the next item, base SHA, branch or PR, verification evidence and open risks. Use it in a fresh thread when authorized.
-- Phases run in order. A later phase starts early only when the earlier one has live checks left and nothing else; it is named here. Today: phase 6 beside 5 (decision 16).
+- Phases run in order. A later phase starts early only when the earlier one has live checks left and nothing else; it is named here. Today: phase 6 leftovers beside 5 (decision 16).
 - At most two threads change the repository at once, on files their briefs name as disjoint. Research, review and live-check threads never push to another thread's branch.

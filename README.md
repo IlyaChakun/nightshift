@@ -13,9 +13,9 @@ tenant's review policy. Tenant settings shape each job. Findings feed the self-i
 ---
 config:
   flowchart:
-  wrappingWidth: 210
-  rankSpacing: 32
-  nodeSpacing: 24
+    wrappingWidth: 210
+    rankSpacing: 32
+    nodeSpacing: 24
 ---
 flowchart TB
   People["Owner · team (planned)<br/>Slack · CLI · tracker · MCP door"]:::external
@@ -61,13 +61,13 @@ embedder, backfill and quality check are planned. [Architecture map](docs/design
 [MCP door status](docs/plan/doors/README.md) · [Hybrid search plan](docs/plan/phase-9/README.md) ·
 [Task lifecycle](docs/design/02-control.md).
 
-**Next milestone: the MVP** ([validation plan](docs/plan/mvp-validation/README.md)).
+**The MVP passed** on the owner's machine on 2026-11-29 ([validation record](docs/plan/mvp-validation/README.md)).
 
-- **Works today:** the path from an idea in the terminal, through preview and acceptance, to a
-  release, on the owner's machine (2026-11-28); isolation of the preview and recovery after a
-  worker dies passed there too.
-- **Being checked on a real stack:** the same path started from Slack with an evidence card and
-  your approval, an automatic rollback with a revert pull request, and the morning digest.
+- **Works today:** an idea in Slack becomes a spec; after your Approve it goes through a build, a
+  preview and acceptance to an evidence card and your approval, then a release; a failed release rolls back on
+  its own with a revert pull request; the morning digest reports it. Isolation of the preview and
+  recovery after a worker dies passed there too.
+- **Still owes a live check:** the items in [`docs/plan/live-checks.md`](docs/plan/live-checks.md).
 - **Direction:** self-learning that turns repeated findings into rules and skills (phase 7),
   team tenants (phase 8), search by meaning (phase 9) and tasks across several repositories
   (phase 10); see [`docs/plan.md`](docs/plan.md).

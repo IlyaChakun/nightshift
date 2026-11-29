@@ -7,7 +7,7 @@ Done when: every file in `scripts/doc-budget-baseline.txt` fits its kind's max a
 ## Status
 
 - Last done: D2 and D2b: the design is split into the overview `docs/design.md` (6,092 words) and ten plane files under `docs/design/`, each under 10,000 words; planes in ADR 0026.
-- Next: D3 runbook split by topic; D2d after A3 of `docs/plan/architecture/`.
+- Next: D3 runbook split by topic; D2d (A3 of `docs/plan/architecture/` is done).
 - Open: none.
 
 ## Items

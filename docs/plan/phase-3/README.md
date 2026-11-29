@@ -2,12 +2,12 @@
 
 Owned by the session working on this phase; another session asks it and does not edit this file. Rules and limits: `docs/plan.md`.
 
-Done when: see design section 22: the scenarios and gates are green in CI, and item 13 ran on real infrastructure (#148). Built; open: item 10 review reminders and D2.
+Done when: see design section 22: the scenarios and gates are green in CI, and item 13 ran on real infrastructure (#148). Built; open: D2.
 
 ## Status
 
-- Last done: items 1–18 except review reminders; one real task ran from a chat idea to `released` on the `nightshift` tenant (#148). Z1–Z5 (setup automation) and D1 (the stable instance) are done.
-- Next: item 10 review reminders; D2 (small tasks through the stable instance); D3 (Stop hook self-audit, after a Mac live check).
+- Last done: items 1–18 (review reminders: #331, #376, live check pending in `docs/plan/live-checks.md`); one real task ran from a chat idea to `released` on the `nightshift` tenant (#148). Z1–Z5 (setup automation) and D1 (the stable instance) are done.
+- Next: D2 (small tasks through the stable instance); D3 (Stop hook self-audit, after a Mac live check).
 - Open: nothing blocks it.
 
 ## Items
@@ -31,7 +31,7 @@ Items follow design section 22. Phase 3 also builds a minimal Lead and the Verif
   `internal/observability/summary` builds it from the book; the Slack command and the 09:00 job arrive with the wiring
 - [x] 10. GitHub and Linear twins; T4 and T5 scenarios (a third red check escalates). Steps: [x] runner runs
   `verify` as the agent user and sends findings; [x] conductor, building leg (queued → build job → checks
-  → patch → PR → CI); [x] conductor, review gate (policy decides human review), hand-off and train; [x] conductor: Verifier leg (read-only job on the pushed head, `dispatch.Decide`, findings back to Builder, a raised blast radius holds for a person; off without a verifier role and provider); [x] Lead stage (chat idea → Lead job → reply or spec card → Approve/Edit/Reject buttons → Builder gets the spec; `lead.go`); [ ] review reminders; [x] Builder jobs carry project instructions and the L0 checklist (`internal/assurance/standards`); [x] serve loop that ticks the conductor (`--repos`, off by default); [x] T4 integration scenarios on the GitHub twin (return after red check, third red escalates, request changes, rebase conflict, cancel, human review, hand-off); [x] tracker twin (`internal/adapters/tracker/fake`; a real Linear adapter comes with the first tenant that uses it, phase 8); [x] YAML scenario runner (`TestScenarioHappyPath` replays `happy-path.yaml` and compares the events with a golden file); [x] more scenario files (`spec-rejected`, `changes-requested`; the runner replays every `*.yaml`)
+  → patch → PR → CI); [x] conductor, review gate (policy decides human review), hand-off and train; [x] conductor: Verifier leg (read-only job on the pushed head, `dispatch.Decide`, findings back to Builder, a raised blast radius holds for a person; off without a verifier role and provider); [x] Lead stage (chat idea → Lead job → reply or spec card → Approve/Edit/Reject buttons → Builder gets the spec; `lead.go`); [x] review reminders (#331, #376); [x] Builder jobs carry project instructions and the L0 checklist (`internal/assurance/standards`); [x] serve loop that ticks the conductor (`--repos`, off by default); [x] T4 integration scenarios on the GitHub twin (return after red check, third red escalates, request changes, rebase conflict, cancel, human review, hand-off); [x] tracker twin (`internal/adapters/tracker/fake`; a real Linear adapter comes with the first tenant that uses it, phase 8); [x] YAML scenario runner (`TestScenarioHappyPath` replays `happy-path.yaml` and compares the events with a golden file); [x] more scenario files (`spec-rejected`, `changes-requested`; the runner replays every `*.yaml`)
 - [x] 11. `tenant init --discover` (reports stacks), `onboard-tenant`, `tenant doctor` (fails without a stack's toolchain), `tenant init --open-pr`
 - [x] 12. `feat(runner): assemble role context` — role instructions, `project.yaml: instructions` and
   the L0 checklist in one system file, selected skills in the job directory (design section 12);

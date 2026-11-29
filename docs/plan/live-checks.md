@@ -32,7 +32,7 @@ Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-che
 - What: `schedule.quiet_hours` holds owner cards and production releases (#325).
 - Run: set a window that contains now on a tenant whose repository has a release target; take a small task to the merge step; then move the window away. Repeat on a repository with no release target.
 - Expect: no merge inside the window and the log line "release waits for the end of quiet hours"; the next tick after the window merges; without a release target it merges at once.
-- Status: passed 2026-11-29 on a repository with a release target (sandbox task #72, `~/nightshift-evals/2026-11-29/quiet-hours-72.txt`, by the Mac thread's account, not read here). Partly run 2026-11-26 on 0fa148c: without a release target task #51 was released inside the window (`~/nightshift-evals/2026-11-26/quiet-no-release.txt`). Not run: the hold on a repository with a release target.
+- Status: passed 2026-11-29 on a repository with a release target (sandbox task #72, `~/nightshift-evals/2026-11-29/quiet-hours-72.txt`, by the Mac thread's account, not read here). Without a release target, task #51 was released inside the window on 2026-11-26 on 0fa148c, as expected (`~/nightshift-evals/2026-11-26/quiet-no-release.txt`).
 
 ### Review reminder
 

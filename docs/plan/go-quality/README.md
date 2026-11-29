@@ -6,8 +6,8 @@ Done when: every item below is merged with its test, each new rule names its che
 
 ## Status
 
-- Last done: G11: a repeated consumption writes `lead.rejected`, `lead.failed` and `research.requested` once, and the counts skip the current job's own event (`consume_repeat_integration_test.go`). G8 (#466) and G5 are merged, live check pending. G10 (#465), G9 (#464), G7 (#463), G6 (#462), G4 (#460).
-- Next: the live checks of G5 and G8 on the owner's Mac; then the stream is done.
+- Last done: G11: a repeated consumption writes `lead.rejected`, `lead.failed` and `research.requested` once, and the counts skip the current job's own event (`consume_repeat_integration_test.go`). G5 passed live in MVP validation V3 (2026-11-28, `docs/live-checks/G5-shutdown-reason.md`); G8 (#466) is merged, live check pending. G10 (#465), G9 (#464), G7 (#463), G6 (#462), G4 (#460).
+- Next: the live check of G8 on the owner's Mac; then the stream is done.
 - Open: `patch.rejected` still uses `AppendEvent`; a repeat of the protected-path return did not reproduce a duplicate in a test. The coverage check's soft `lead.rejected` also uses it, and by reading its count would include the repeat's own event (G11 review, not reproduced yet). `jobsapi.RouteStandards` stays unserved (F8).
 
 ## Rules for this stream
@@ -24,7 +24,7 @@ Done when: every item below is merged with its test, each new rule names its che
 - [x] G2. `refactor(flow): one owner for task-state classes` — `flow` classifies every state with an exhaustive switch; the 8 lists in dispatch, doors, periodic and summary become calls; same members as today except where F1 found a miss, each named in the PR (F1)
 - [x] G3. `chore(lint): enable errchkjson` — fix its 6 issues in production code (7 more in tests are excluded: literal test data) and drop `jobserver.mustJSON`; the existing `//nolint:errchkjson` directives start to mean something (F5)
 - [x] G4. `docs(standards): tenant Go style apart from Nightshift's` — `style.md` loses `make verify` and Nightshift contracts; its tool table describes `standards/industry/go/files/.golangci.yml`; a test fails when the table names a linter the template does not enable (both cases tested); the Nightshift rules move to `internal/AGENTS.md` and plane files (F4)
-- [ ] G5. `fix(runner): a failed job keeps its reason on shutdown` — a regression test with a cancelled context; the `job.error` event goes on the same detached context as `Complete`; one line in `internal/execution/AGENTS.md`; merged, live check pending (F9)
+- [x] G5. `fix(runner): a failed job keeps its reason on shutdown` — a regression test with a cancelled context; the `job.error` event goes on the same detached context as `Complete`; one line in `internal/execution/AGENTS.md`; passed live 2026-11-28 (F9)
 - [x] G6. `refactor(dispatch): a named result for gate steps` — one small type for "go on or hold" in the gate chain; existing gate and preview integration tests stay green (F6)
 - [x] G7. `test(arch): no exported mutable package variables` — an AST test with positive and negative fixtures; unexport or copy the four slices. After A7 PR #449, which edits archtest (F7)
 - [ ] G8. `feat(runner): standards reach the agent` — serve `/ns/standards` or give the agent `/standards` read-only, plus a runner test that every "details:" path in the checklist is readable; the owner chose the folder on 2026-11-27; merged, live check pending (F3)

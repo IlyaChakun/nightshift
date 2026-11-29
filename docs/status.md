@@ -1,6 +1,6 @@
 # Status
 
-> Phases 0–4 are built; phase 5 (Lead) meets its Done criterion on fakes and local Postgres, and its supervisor, timeline and model pins ran live. Phase 6 has P1, P2, P4, P5a and P5b merged, and its MVP validation runs on the owner's Mac: V1 to V4 passed their main checks, V5 (rollback card) and V6 (digest) failed once and wait for a rerun after their fixes (`docs/plan/mvp-validation/README.md`). What still owes a live check: `docs/plan/live-checks.md`. Next: the V5 and V6 reruns.
+> Phases 0–4 are built; phase 5 (Lead) meets its Done criterion on fakes and local Postgres, and its supervisor, timeline and model pins ran live. Phase 6 has P1, P2, P4, P5a and P5b merged, and its MVP validation runs on the owner's Mac: V0 to V5 passed (V4 on its main checks), and V6's digest checks passed (`docs/plan/mvp-validation/README.md`). What still owes a live check: `docs/plan/live-checks.md`. Next: V4's Merge path rerun and the owner's read of the digest.
 
 Rewrite only when something true across phases changes. Limit: 40 lines and 600 words (skill `write-docs`). No history. Updated: 2026-11-29.
 

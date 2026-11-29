@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/routing"
 	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/customization/onboard"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
@@ -341,6 +343,39 @@ func TestBuilderJobCarriesProjectInstructionsAndTheChecklist(t *testing.T) {
 	}
 	if len(job.Instructions) != 1 || job.Instructions[0] != "AGENTS.md" || len(job.Checklist) != 1 || job.Checklist[0] != "Go style (go.style)" {
 		t.Fatalf("instructions %q, checklist %q", job.Instructions, job.Checklist)
+	}
+}
+
+// The owner's "how we work" answers reach a Builder job (Lead and Verifier read the same
+// projectContext) once the file is in the repository, even when
+// project.yaml does not list them, and are not listed twice when it does.
+func TestBuilderGetsHowWeWork(t *testing.T) {
+	for name, listed := range map[string]string{"not listed": "[AGENTS.md]", "listed": "[AGENTS.md, " + onboard.HowWeWork + "]"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			if err := os.MkdirAll(filepath.Join(r.up, ".nightshift"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(r.up, "docs"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(r.up, ".nightshift", "project.yaml"), []byte("name: app\ninstructions: "+listed+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(r.up, onboard.HowWeWork), []byte("# How we work\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gitIn(t, r.up, "add", ".")
+			gitIn(t, r.up, "commit", "-q", "-m", "how we work")
+			r.advance()
+			var job jobsapi.Job
+			if err := json.Unmarshal(r.lastJob().Payload, &job); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(job.Instructions, []string{"AGENTS.md", onboard.HowWeWork}) {
+				t.Fatalf("instructions %q", job.Instructions)
+			}
+		})
 	}
 }
 

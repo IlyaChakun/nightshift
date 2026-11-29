@@ -53,7 +53,7 @@ func TestDoctorPassesAConnectedProject(t *testing.T) {
 	t.Parallel()
 	repo := fstest.MapFS{
 		".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), "AGENTS.md": file("x"), ".golangci.yml": file("x"),
-		"mise.toml": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"),
+		"mise.toml": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"), onboard.HowWeWork: file("x"),
 	}
 	rs := doctor(repo, "", "", "chat-app").Run()
 	if onboard.Failed(rs) {
@@ -75,8 +75,10 @@ func TestDoctorFailsOnWhatBlocksAndWarnsOnWhatIsMissing(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, r, ok)
 		}
 	}
-	if r, _ := byName(rs, "ready: project instructions"); r.Status != onboard.Warn || r.Fix == "" {
-		t.Errorf("instructions: %+v", r)
+	for _, name := range []string{"ready: project instructions", "ready: how we work"} {
+		if r, _ := byName(rs, name); r.Status != onboard.Warn || r.Fix == "" {
+			t.Errorf("%s: %+v", name, r)
+		}
 	}
 	if !strings.Contains(onboard.Format(rs), "fix: ") {
 		t.Error("the report names no fixes")

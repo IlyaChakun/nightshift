@@ -28,7 +28,7 @@
 §14 skipped Data and logs: what lives where
 §15 skipped Doors and control panel
 §16 skipped Security
-§17 covered 601e92d4af16 Core and customization: packs, tenant, project
+§17 covered b1d002785c2a Core and customization: packs, tenant, project
 §18 skipped Things to keep in mind
 §19 skipped What we take from each source
 §20 skipped Testing the factory and evals
@@ -331,8 +331,8 @@ const ONBOARD = [
   ["2", "Chat", "Create the app from the manifest, or github-only without a Slack app"],
   ["3", "Tracker and GitHub", "Tracker access and the factory's GitHub App on the repository"],
   ["4", "Discovery", "tenant init --discover drafts project.yaml and gaps.md from the repository mirror, without a model"],
-  ["5", "Interview", "The onboard-tenant skill asks only about the gaps and fills tenant.yaml and project.yaml; later changes go through the configure-tenant skill and nightshift config validate"],
-  ["6", "Initialization", "tenant init validates against schemas/ and opens a PR with .nightshift/ and what the project lacks"],
+  ["5", "Interview", "The onboard-tenant skill asks only about the gaps and fills tenant.yaml and project.yaml, then asks how we work: scope, code quality, tests, docs, language, how far Lead clarifies, merging; later changes go through the configure-tenant skill and nightshift config validate"],
+  ["6", "Initialization", "tenant init validates against schemas/ and opens a PR with .nightshift/ and what the project lacks: AGENTS.md, docs/how-we-work.md (every role reads it), LEARNINGS.md"],
   ["7", "Check", "tenant doctor: tokens, channels, toolchain, setup and verify, a stack without a pack, baseline of existing violations, readiness report"],
   ["8", "Gates", "Optional .nightshift/gates.yaml: which checks block, warn or are off; the floor stays on and weakening needs the owner's Approve"],
 ];

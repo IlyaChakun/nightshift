@@ -49,6 +49,11 @@ func TestOnboardANewTenantEndToEnd(t *testing.T) {
 	}
 	writeTestFile(t, filepath.Join(onboarding, "tenant.yaml"), string(tenant))
 	writeTestFile(t, filepath.Join(onboarding, "project.yaml"), "name: "+name+"\nstack: [go]\nverify: go test ./...\ncapabilities: { merge_train: true }\nblast_radius: .nightshift/blast-radius.yaml\n")
+	hww, err := os.ReadFile(filepath.Join("..", "..", "templates", "how-we-work.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(onboarding, "how-we-work.md"), strings.ReplaceAll(string(hww), "(ask", "(answered"))
 	writeTestFile(t, filepath.Join(onboarding, "blast-radius.yaml"), "levels:\n  critical:\n    paths: [\".github/**\", \".nightshift/**\"]\n  low:\n    paths: [\"**/*.md\"]\n")
 
 	// Step 6: initialization validates, puts tenant.yaml in place and writes the files.
@@ -56,7 +61,7 @@ func TestOnboardANewTenantEndToEnd(t *testing.T) {
 	if code := run(initArgs, &stdout, &stderr); code != exitOK {
 		t.Fatalf("init: exit %d: %s", code, stderr.String())
 	}
-	for _, f := range []string{"pr/.nightshift/project.yaml", "pr/.nightshift/blast-radius.yaml", "pr/AGENTS.md", "pr/LEARNINGS.md", "pr/.github/workflows/verify.yml"} {
+	for _, f := range []string{"pr/.nightshift/project.yaml", "pr/.nightshift/blast-radius.yaml", "pr/AGENTS.md", "pr/LEARNINGS.md", "pr/" + onboard.HowWeWork, "pr/.github/workflows/verify.yml"} {
 		if _, err := os.Stat(filepath.Join(work, f)); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}

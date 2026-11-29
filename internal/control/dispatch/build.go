@@ -25,6 +25,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/routing"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/customization/onboard"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 )
@@ -451,6 +452,8 @@ func builderPrompt(task bookdb.BookTask, open []bookdb.BookFindingState, spec, r
 
 // projectContext reads the project's instruction files and the L0 checklist of its stacks
 // from .nightshift/project.yaml at the base commit. A project without the file gets neither.
+// The owner's "how we work" answers (onboard.HowWeWork) go to every role once the file exists,
+// whether or not project.yaml lists them.
 func (c *Conductor) projectContext(ctx context.Context, mirror, base string) (instructions, checklist []string, err error) {
 	doc, ok, err := c.Git.Show(ctx, mirror, base, ".nightshift/project.yaml")
 	if err != nil {
@@ -471,7 +474,15 @@ func (c *Conductor) projectContext(ctx context.Context, mirror, base string) (in
 			return nil, nil, fmt.Errorf("conductor: %w", err)
 		}
 	}
-	return p.Instructions, checklist, nil
+	instructions = p.Instructions
+	if !slices.Contains(instructions, onboard.HowWeWork) {
+		if _, ok, err := c.Git.Show(ctx, mirror, base, onboard.HowWeWork); err != nil {
+			return nil, nil, fmt.Errorf("conductor: %w", err)
+		} else if ok {
+			instructions = append(slices.Clone(instructions), onboard.HowWeWork)
+		}
+	}
+	return instructions, checklist, nil
 }
 
 // startFrom is the commit a Builder job works on. A task whose pull request is still open

@@ -229,6 +229,7 @@ func (d Doctor) readiness(p projectFile) []Result {
 		{"build and tests", p.Verify != "", "set `verify` in project.yaml to one command that builds and tests"},
 		{"linters and types", configs > 0, "add the stack's linter and type checker configs; `standards sync` can propose them"},
 		{"project instructions", has("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"), "add a short AGENTS.md (an index, about 100 lines)"},
+		{"how we work", has(HowWeWork), "run the onboard-tenant skill's \"how we work\" interview and commit its answers as " + HowWeWork},
 		{"reproducible dev environment", has("mise.toml", ".tool-versions", ".devcontainer/devcontainer.json", "flake.nix", "Dockerfile"), "pin tool versions (mise.toml or a devcontainer)"},
 		{"security checks", has(".gitleaks.toml", ".github/dependabot.yml", "SECURITY.md"), "add secret scanning and dependency updates"},
 	}

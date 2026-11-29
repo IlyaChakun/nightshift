@@ -113,7 +113,10 @@ deployed instance has its own URL and skips steps 1 and 3.
    `deploy/secrets/tenants/<name>/mcp_token` (owner 10001, 0400). Only when one tenant opens the door
    may it use `deploy/secrets/mcp_token` instead. Restart `nightshift`. A tenant whose token is missing,
    unreadable or shared keeps its door shut; the log says why ("remote mcp door stays shut").
-3. In `deploy/`, `NIGHTSHIFT_TUNNEL_URL=https://<name>.ngrok-free.app docker compose --profile tunnel up -d tunnel`.
+3. Put `NIGHTSHIFT_TUNNEL_URL=https://<name>.ngrok-free.app` (your static dev domain, not a secret) in
+   `deploy/.env`, so the URL and the connector stay the same across restarts; on the stable instance it goes in
+   `~/.nightshift/stable/env`. Start the agent: in `deploy/`, `docker compose --profile tunnel up -d tunnel`
+   (stable: `scripts/stable.sh compose --profile tunnel up -d tunnel`).
    The agent reaches the door on the internal `door` network as `nightshift-door:8765`; nightshift binds
    the door there, not on loopback. If the tunnel log shows a refused connection after a restart of
    `nightshift`, run this step again. Do not enable ngrok OAuth; the bearer token is the login.

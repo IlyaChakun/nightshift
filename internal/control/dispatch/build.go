@@ -143,7 +143,7 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		// The same patch on the same base fails every tick; a retry would only hold the
 		// tenant's slot. The owner sees why; Continue runs Builder again for a new patch.
 		c.appendEvent(ctx, task, eventPatchRejected, err.Error())
-		return c.escalate(ctx, t, task, job, flow.JobFailed, "the Builder's patch does not apply on its base commit, so no pull request was opened: "+bounded(err.Error(), 300))
+		return c.escalate(ctx, t, task, job, flow.JobFailed, "git refused the Builder's patch on its base commit, so nothing was pushed: "+bounded(err.Error(), 400))
 	}
 	if err != nil {
 		return err

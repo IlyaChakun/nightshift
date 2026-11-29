@@ -11,6 +11,8 @@ Merged work that still needs a real-stack check is reported as "merged, live che
 
 ## Pending
 
+Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md).
+
 ### Deployer on a real Docker engine
 
 - What: recipe lint as an allowlist (#330), a release that never turns healthy rolls back on its own (#353); phase 6 P4.

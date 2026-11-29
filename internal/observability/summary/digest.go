@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
@@ -275,7 +274,14 @@ func repoOf(url string) string {
 }
 
 func (d Digest) byFactory(m MergedPR) bool {
-	return d.Factory[fmt.Sprintf("%s#%d", repoOf(m.URL), m.Number)]
+	return d.Factory[factoryKey(repoOf(m.URL), m.Number)]
+}
+
+// factoryKey is "owner/name#N" in lower case: GitHub names are case-insensitive, and a pull
+// request URL carries the repository's own spelling while tenant.yaml may not (live round
+// 2026-11-29: the Verifier-reviewed factory PRs of a tenant were listed as unreviewed).
+func factoryKey(repo string, number int) string {
+	return fmt.Sprintf("%s#%d", strings.ToLower(repo), number)
 }
 
 // mergeCounts is the line of the head that says how much was merged and by whom. What needs a
@@ -489,17 +495,12 @@ func BuildDigest(ctx context.Context, pool *pgxpool.Pool, log MergeLog, tenant s
 		return Digest{}, err
 	}
 	d := Digest{Summary: s, Decisions: dec, Factory: map[string]bool{}}
-	q := bookdb.New(pool)
-	for _, st := range []flow.State{flow.Released, flow.MergedByTeam, flow.HandedOff} {
-		tasks, err := q.ListTasksByState(ctx, bookdb.ListTasksByStateParams{Tenant: tenant, State: string(st)})
-		if err != nil {
-			return Digest{}, fmt.Errorf("summary: tasks by state: %w", err)
-		}
-		for _, t := range tasks {
-			if t.PrNumber.Valid {
-				d.Factory[fmt.Sprintf("%s#%d", repoNameOnly(t.Repo), t.PrNumber.Int32)] = true
-			}
-		}
+	prs, err := bookdb.New(pool).FactoryPullRequests(ctx, tenant)
+	if err != nil {
+		return Digest{}, fmt.Errorf("summary: factory pull requests: %w", err)
+	}
+	for _, p := range prs {
+		d.Factory[factoryKey(repoNameOnly(p.Repo), int(p.Number))] = true
 	}
 	for _, r := range repos {
 		ms, err := log.MergedSince(ctx, r, since)

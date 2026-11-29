@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
@@ -222,6 +224,50 @@ func TestAFailingRepositoryDoesNotHideTheMergesOfAnother(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("digest lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// Regression (live round 2026-11-29): factory pull requests the Verifier reviewed were listed as
+// "Code without a recorded independent review". Every task's pull request counts as the
+// factory's own work whatever the task's state now, and so does a revert it opened; repository
+// names match whatever their case.
+func TestFactoryPullRequestsAreTheFactorysWorkInAnyState(t *testing.T) {
+	pool := pgtest.Start(t).ServicePool(t)
+	ctx := t.Context()
+	q := bookdb.New(pool)
+	for i, state := range []string{"rolled_back", "merging", "released", "canceled", "building"} {
+		task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "github.com/example/app", Title: "t"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE book.tasks SET state = $2, pr_number = $3 WHERE id = $1`, task.ID, state, 50+i); err != nil {
+			t.Fatal(err)
+		}
+		note := map[string]string{"rolled_back": `{"note":"60 abc123"}`, "building": `{"note":"61"}`}[state]
+		kind := map[string]string{"rolled_back": "revert.opened", "building": "pr.reverted"}[state]
+		if note != "" {
+			if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{Tenant: "example-solo", TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: kind, Actor: "system", Payload: []byte(note)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	pr := func(n int, title string) MergedPR {
+		return MergedPR{Number: n, Title: title, URL: fmt.Sprintf("https://github.com/Example/App/pull/%d", n)}
+	}
+	log := logs{"example/app": func() ([]MergedPR, error) {
+		return []MergedPR{pr(50, "feat: rolled back later"), pr(51, "feat: merging"), pr(52, "feat: released"), pr(53, "feat: canceled, merged by hand"), pr(54, "feat: still in work"), pr(60, "Revert feat"), pr(61, "feat: released, then reverted")}, nil
+	}}
+	d, err := BuildDigest(ctx, pool, log, "example-solo", []string{"example/app"}, time.Now().Add(-time.Hour), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range d.Merges {
+		if got, want := d.group(m) == groupFactory, m.Number != 53 && m.Number != 54; got != want {
+			t.Errorf("#%d %q: factory %v, want %v", m.Number, m.Title, got, want)
+		}
+	}
+	if out := d.Format(); !strings.Contains(out, "2 code changes with no recorded review") {
+		t.Errorf("only the pull requests the Verifier did not pass are unreviewed:\n%s", out)
 	}
 }
 
@@ -543,23 +589,23 @@ func TestPlanBlockNamesTheOpenFilesInPlanOrder(t *testing.T) {
 	}
 	// Over the cap the files with the most open items stay, in plan order, and the rest is counted:
 	// a nearly finished phase must not hide the one with the work.
-	more := append(slices.Clone(plan),
-		PlanProgress{Name: "Phase 4b — night queue", Done: 0, Total: 4},
-		PlanProgress{Name: "Phase 7 — Self-improvement", Done: 0, Total: 12},
-		PlanProgress{Name: "Phase 8 — Several tenants", Done: 5, Total: 6},
-		PlanProgress{Name: "Stream — tenants", Done: 1, Total: 2})
-	wantMore := strings.Join([]string{
-		"*Plan*",
-		"• Phase 4b — night queue: 0 of 4 done",
-		"• Phase 5 — Lead: planning and support: 14 of 20 done",
-		"• Phase 6 — Verifier, preview, production: 3 of 9 done",
-		"• Phase 7 — Self-improvement: 0 of 12 done",
-		"• Phase 10 — New projects: 0 of 3 done",
-		"• Stream — other doors: 2 of 5 done",
-		"• 2 more plan files with open items",
-	}, "\n")
-	if out := planBlock(more); out != wantMore {
-		t.Fatalf("over the cap:\n%s\nwant:\n%s", out, wantMore)
+	more := append(slices.Clone(plan), PlanProgress{Name: "Phase 7 — Self-improvement", Done: 0, Total: 12})
+	for i := range 10 {
+		more = append(more, PlanProgress{Name: fmt.Sprintf("Stream — s%02d", i), Done: 0, Total: 1})
+	}
+	out := planBlock(more)
+	lines := strings.Split(out, "\n")
+	if len(lines) != 1+maxPlanFiles+1 || lines[len(lines)-1] != "• 3 more plan files with open items" ||
+		!strings.Contains(out, "• Phase 7 — Self-improvement: 0 of 12 done\n") || strings.Contains(out, "s09") {
+		t.Fatalf("over the cap of %d:\n%s", maxPlanFiles, out)
+	}
+	kept := make([]PlanProgress, 0, maxPlanFiles)
+	for _, l := range lines[1 : len(lines)-1] {
+		name, _, _ := strings.Cut(strings.TrimPrefix(l, "• "), ": ")
+		kept = append(kept, PlanProgress{Name: name})
+	}
+	if !slices.IsSortedFunc(kept, planOrder) {
+		t.Fatalf("over the cap the kept files stay in plan order:\n%s", out)
 	}
 	if out := (Digest{Plan: plan}).Format(); !strings.Contains(out, "\n---\n*Plan*\n• Phase 5") {
 		t.Fatalf("a quiet night still shows the plan, as a block of its own:\n%s", out)
@@ -876,7 +922,11 @@ func TestRepositoryLinksGoToTheBusiestRepositories(t *testing.T) {
 func TestMergedKeepsItsLinesWhenGivingThemUpPlacesNothing(t *testing.T) {
 	t.Parallel()
 	d := busyNight()
-	d.Health = &Health{AlertsErr: errors.New(strings.Repeat("the alerts of a repository could not be read; ", 70)), Now: d.Summary.Until}
+	var many []error
+	for i := range 70 {
+		many = append(many, wrap(fmt.Sprintf("example/r%d", i), errors.New("the alerts could not be read")))
+	}
+	d.Health = &Health{AlertsErr: errors.Join(many...), Now: d.Summary.Until}
 	if n := runes(d.Health.block()); n < maxDigestRunes {
 		t.Fatalf("the health detail must fit at no budget, it is %d characters", n)
 	}

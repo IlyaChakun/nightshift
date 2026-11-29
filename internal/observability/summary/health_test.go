@@ -82,3 +82,26 @@ func TestDigestAppendsHealth(t *testing.T) {
 		t.Fatalf("digest lacks health detail:\n%s", out)
 	}
 }
+
+type plainError struct{}
+
+func (plainError) Error() string {
+	return `github: /repos/o/r/code-scanning/alerts: status 403: {"message":"Resource not accessible by integration"}`
+}
+func (plainError) Reason() string { return "the token has no code-scanning access" }
+
+// Regression (live round 2026-11-29): the digest showed GitHub's raw 403 answer under Factory
+// health. It shows one plain line per repository.
+func TestHealthGivesAPlainReasonNotTheRawAnswer(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 29, 7, 0, 0, 0, time.UTC)
+	out := BuildHealth(t.Context(), healthSrc{alertsErr: plainError{}}, []string{"o/r", "o/s"}, now).Format()
+	want := "code-scanning alerts: unknown (o/r: the token has no code-scanning access; o/s: the token has no code-scanning access)"
+	if !strings.Contains(out, want) || strings.Contains(out, "{") {
+		t.Errorf("want %q:\n%s", want, out)
+	}
+	long := BuildHealth(t.Context(), healthSrc{alertsErr: errors.New(strings.Repeat("x", 500) + "\nsecond line")}, []string{"o/r"}, now).Format()
+	if strings.Contains(long, "second line") || strings.Contains(long, strings.Repeat("x", maxReason+1)) {
+		t.Errorf("a reason without a plain form must be one cut line:\n%s", long)
+	}
+}

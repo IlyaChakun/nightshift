@@ -26,6 +26,33 @@ func (q *Queries) AddTaskDep(ctx context.Context, arg AddTaskDepParams) error {
 	return err
 }
 
+const adoptTaskThread = `-- name: AdoptTaskThread :execrows
+UPDATE book.tasks SET thread_ref = $1
+WHERE tenant = $2 AND id = $3 AND thread_ref = $4
+`
+
+type AdoptTaskThreadParams struct {
+	ThreadRef pgtype.Text
+	Tenant    string
+	ID        int64
+	Pending   pgtype.Text
+}
+
+// AdoptTaskThread records the thread that a task's first card started, while the task still
+// holds the channel-only reference it was created with (doors.IdeaThread).
+func (q *Queries) AdoptTaskThread(ctx context.Context, arg AdoptTaskThreadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adoptTaskThread,
+		arg.ThreadRef,
+		arg.Tenant,
+		arg.ID,
+		arg.Pending,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createBudget = `-- name: CreateBudget :exec
 INSERT INTO book.budgets (task_id, max_iterations, max_tokens, max_duration)
 VALUES ($1, $2, $3, $4)

@@ -41,6 +41,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
 // Secrets that hold Postgres connection URLs. Only the one-shot --migrate-only step reads
@@ -253,7 +254,7 @@ func chatRoutes(inst *config.Instance, sec config.Secrets, log *slog.Logger, poo
 			byAdapter[t.Chat.Adapter] = r
 		}
 		r.Tenants = append(r.Tenants, t)
-		chats[name] = r.Chat
+		chats[name] = doors.AdoptThreads(r.Chat, bookdb.New(pool), log)
 	}
 	routes := make([]doors.Route, 0, len(byAdapter))
 	for _, r := range byAdapter {

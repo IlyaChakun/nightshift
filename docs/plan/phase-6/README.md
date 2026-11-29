@@ -20,6 +20,19 @@ Done when: a Slack task ends with an evidence card and a torn-down preview on `c
 - Open (P6c): the revert pull request merges on code-host checks alone; design section 7 asks for L1 and L2 on it too, which needs a model-free check job in the worker (the train itself reruns only code-host CI). Proposed: [P6e](P6e-revert-checks.md).
 - Mac, when back: `docker compose --profile deploy up -d --build` (the alpine `docker-cli` packages are unverified), a preview on 127.0.0.1, the token readable by the deployer, `deploy/init-secrets.sh` rerun.
 
+## Items
+
+- [x] P1. `deployapi.Deployer`, the `deploy/fake` twin, `compose-local` in `schemas/project.json`
+- [x] P2. Steps `up`, `smoke`, `release`, `rollback`, the preview gate, release through the train with the automatic rollback; on the twin
+- [ ] P3. Adapters `script` and `external`; wait for their first tenant
+- [x] P4. `compose-local` recipe lint and the `deployer` service; P4b escapes on a real engine in CI
+- [x] P5a. The Verifier's acceptance job on the preview; [live check pending](../../live-checks/P5a-acceptance-leg.md)
+- [x] P5b. The evidence card; [live check pending](../../live-checks/P5b-evidence-card.md)
+- [ ] P5c. A live run on `compose-local` (MVP validation V4)
+- [x] P6a–P6d. Preview teardown, preview limit, revert pull request, `preview_hours`; live checks pending
+- [ ] P6e. [L1 and L2 on the revert pull request](P6e-revert-checks.md) (proposed)
+- [ ] Bring a torn-down preview back on demand (open after P6d)
+
 ## Scope and open work
 
 Built: Verifier role, verdict and the review leg on `fake`; P1 (`deployapi.Deployer`, the `deploy/fake` twin, `compose-local` in `capabilities` of `schemas/project.json`); P2 steps `up`, `smoke`, `release`, `rollback` through `book.deploy_steps` (`internal/control/deploy`), the preview gate in the conductor, release through the train with the automatic rollback, on the twin (the full T4 scenario file is open). Open, in order (design section 17 "Deploy targets", ADR 0014): P3 adapters `script` and `external` (deferred to their first tenant); P4 built, its T6 escapes run on a real engine in CI (P4b); P5 acceptance: [P5a](P5a-acceptance-leg.md) the Verifier's acceptance job with hidden scenarios on the preview, [P5b](P5b-deployments-card-evidence.md) the #deployments card evidence, P5c a live run on `compose-local`; P6 teardown N hours after acceptance (P6a teardown, P6b preview limit, P6c revert PR with the frozen train and P6d teardown after `preview_hours` are built; bringing a preview back on demand is open), the polygon run in `deploy/upgrade.sh` (its live check and tag switch are built). `compose-ssh`, `kubernetes` and `load` wait for their first tenant. Done: on `compose-local` a Slack task ends with an evidence card and a torn-down preview; Merge deploys; a failed smoke rolls back on its own.

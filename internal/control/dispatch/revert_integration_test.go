@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,6 +57,11 @@ func TestARollbackRevertsTheChangeAndSendsTheTaskBack(t *testing.T) {
 	}
 	if _, ok, err := (train.BookJournal{Q: r.q}).Peek(t.Context(), r.task.ID, train.StepMerge); err != nil || ok {
 		t.Errorf("the old merge is still in the train journal: %v, %v", ok, err)
+	}
+	// The released pull request stays the factory's work in the digest (live round 2026-11-29).
+	prs, err := r.q.FactoryPullRequests(t.Context(), r.task.Tenant)
+	if err != nil || !slices.ContainsFunc(prs, func(p bookdb.FactoryPullRequestsRow) bool { return p.Number == 1 }) || !slices.ContainsFunc(prs, func(p bookdb.FactoryPullRequestsRow) bool { return p.Number == 2 }) {
+		t.Errorf("factory pull requests = %+v, %v; want the reverted #1 and the revert #2", prs, err)
 	}
 }
 

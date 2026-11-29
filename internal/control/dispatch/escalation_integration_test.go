@@ -1,21 +1,26 @@
 package dispatch_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	deployfake "github.com/ilyachakun/nightshift/internal/adapters/deploy/fake"
 	"github.com/ilyachakun/nightshift/internal/adapters/github/fake"
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
+	"github.com/ilyachakun/nightshift/internal/control/deploy"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 )
 
 // decisionCards are the "Decision needed" cards queued for the rig's task.
@@ -459,5 +464,65 @@ func TestContinueAfterAReviewEscalationReviewsAgain(t *testing.T) {
 	r.advance() // a new review job is queued on the same head
 	if r.task.State != string(flow.Review) || r.lastJob().ID != builder || r.verifierJob().ID == reviewed {
 		t.Fatalf("task in %s, Builder job %d (was %d), Verifier job %d (was %d)", r.task.State, r.lastJob().ID, builder, r.verifierJob().ID, reviewed)
+	}
+	var job jobsapi.Job
+	if err := json.Unmarshal(r.verifierJob().Payload, &job); err != nil || !strings.Contains(string(job.Inputs), `"review"`) || job.BaseSHA != r.task.HeadSha.String {
+		t.Fatalf("the new Verifier job is not a review of the head %s: %s (%v)", r.task.HeadSha.String, r.verifierJob().Payload, err)
+	}
+}
+
+// Review of #537: a Verifier job stopped by its own budget escalates as budget_exhausted, and
+// Continue ran Builder on a head it had nothing to change on. It runs the acceptance again.
+func TestContinueAfterAVerifierJobRanOutOfBudgetRunsItAgain(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.withVerifier()
+	r.toAcceptance()
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'budget', finished_at = now() WHERE id = $1`, r.verifierJob().ID); err != nil {
+		t.Fatal(err)
+	}
+	r.advance()
+	if r.task.State != string(flow.Escalated) || r.lastMove() != string(flow.BudgetExhausted) {
+		t.Fatalf("task in %s after %s, want escalated after budget_exhausted", r.task.State, r.lastMove())
+	}
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.Continue, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	if r.task.State != string(flow.Preview) {
+		t.Fatalf("Continue moved the task to %s, want preview", r.task.State)
+	}
+}
+
+// Review of #537: the sweep lists an escalated task's preview as stale; when Continue takes the
+// task back to preview before the sweep reaches it, the preview stays.
+func TestTheSweepSparesAPreviewThatContinueTookBack(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.withVerifier()
+	r.toAcceptance()
+	r.completeAcceptance(`{"verdict":"escalate","summary":"one scenario needs a person","escalation_reason":"one scenario cannot be observed"}`)
+	r.advance()
+	if r.task.State != string(flow.Escalated) {
+		t.Fatalf("task in %s, want escalated", r.task.State)
+	}
+	run, _, _ := r.c.Deploys(t.Context(), r.tenant, r.task)
+	d, ok := run.Deployer.(*deployfake.Deployer)
+	if !ok {
+		t.Fatal("the rig's deployer is not the twin")
+	}
+	deploys := r.c.Deploys
+	r.c.Deploys = func(ctx context.Context, t2 config.Tenant, task bookdb.BookTask) (*deploy.Runner, bool, error) {
+		// The owner presses Continue between the sweep's list and its teardown.
+		if _, err := r.c.Mover.Apply(ctx, flow.Move{TaskID: task.ID, Event: flow.Continue, Actor: "owner", Profile: flow.Solo}); err != nil {
+			t.Error(err)
+		}
+		return deploys(ctx, t2, task)
+	}
+	if err := r.c.TeardownPreviews(t.Context(), r.tenant, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range d.Calls() {
+		if strings.HasPrefix(call, "down") {
+			t.Fatalf("the sweep tore down the preview Continue took back: %v", d.Calls())
+		}
 	}
 }

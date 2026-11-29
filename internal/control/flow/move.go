@@ -117,6 +117,17 @@ func lastStop(ctx context.Context, q *bookdb.Queries, cur bookdb.BookTask) (Stat
 			from, by = p.From, p.Event
 		}
 	}
+	if by == BudgetExhausted && (from == Review || from == Acceptance) {
+		// A Verifier job stopped by its own budget is a failed job, not a spent task budget from
+		// returns: Continue runs the Verifier again.
+		jobs, err := q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: cur.ID, Role: "verifier"})
+		if err != nil {
+			return "", "", fmt.Errorf("flow: verifier jobs of task %d: %w", cur.ID, err)
+		}
+		if n := len(jobs); n > 0 && jobs[n-1].ExitReason.String == "budget" {
+			by = JobFailed
+		}
+	}
 	return from, by, nil
 }
 

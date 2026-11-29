@@ -185,3 +185,16 @@ func TestAcceptanceSeesTheOwnersLaterWords(t *testing.T) {
 		t.Fatalf("the acceptance prompt lacks the owner's words, oldest first, and the rule: %s", payload.Prompt)
 	}
 }
+
+// Review of #537: the owner's words were cut at their start, so after a long first message the
+// latest one, which counts, never reached the Verifier.
+func TestALongThreadKeepsTheOwnersLatestWord(t *testing.T) {
+	r := newRig(t)
+	r.withVerifier()
+	r.say("task_created", "Add a list with two items. "+strings.Repeat("log line ", 3000))
+	r.say("owner_message", "exactly three items, not two")
+	r.toAcceptance()
+	if p := string(r.verifierJob().Payload); !strings.Contains(p, "exactly three items, not two") {
+		t.Fatal("the acceptance prompt lost the owner's latest message")
+	}
+}

@@ -34,3 +34,7 @@ UPDATE book.outbox SET next_attempt_at = @next_attempt_at WHERE id = @id AND sta
 SELECT id, payload, created_at FROM book.outbox
 WHERE task_id = @task_id AND target = 'chat'
 ORDER BY id;
+
+-- OutboxKeyQueued says whether a message with the idempotency key was ever queued.
+-- name: OutboxKeyQueued :one
+SELECT EXISTS (SELECT 1 FROM book.outbox WHERE idempotency_key = @idempotency_key)::boolean;

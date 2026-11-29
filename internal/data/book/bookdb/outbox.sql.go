@@ -156,6 +156,18 @@ func (q *Queries) MarkOutboxSent(ctx context.Context, id int64) error {
 	return err
 }
 
+const outboxKeyQueued = `-- name: OutboxKeyQueued :one
+SELECT EXISTS (SELECT 1 FROM book.outbox WHERE idempotency_key = $1)::boolean
+`
+
+// OutboxKeyQueued says whether a message with the idempotency key was ever queued.
+func (q *Queries) OutboxKeyQueued(ctx context.Context, idempotencyKey string) (bool, error) {
+	row := q.db.QueryRow(ctx, outboxKeyQueued, idempotencyKey)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const parkOutbox = `-- name: ParkOutbox :exec
 UPDATE book.outbox SET next_attempt_at = $1 WHERE id = $2 AND status = 'pending'
 `

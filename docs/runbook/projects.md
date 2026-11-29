@@ -14,8 +14,8 @@ Connect projects, run their previews and releases, and give them skills, packs a
    `blast-radius.yaml` there.
 4. **Initialize.** `nightshift tenant init <name> --repo-dir <checkout> --open-pr owner/repo`
    validates the drafts, writes `tenants/<name>/tenant.yaml` (`tenant.yaml.proposed` beside a
-   different one) and the PR's files into `tenants/<name>/pr/`, and opens a draft PR (the App, else
-   the `github_token` secret, from `--secrets`). Without `--open-pr` it only checks and writes.
+   different one) and the PR's files into `tenants/<name>/pr/`, and opens a draft PR (the tenant's own
+   `github_token`, else the App, else the instance's `github_token`, from `--secrets`). Without `--open-pr` it only checks and writes.
 5. **CI.** A repository without CI gets `.github/workflows/verify.yml` in `tenants/<name>/pr/` and in
    the PR text. Commit it yourself: the App has no Workflows right, and the conductor waits until a
    check reports.

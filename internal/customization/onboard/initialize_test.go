@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/customization/onboard"
 )
@@ -44,7 +46,7 @@ func TestInitializeAnEmptyRepository(t *testing.T) {
 		}
 	}
 	ci := string(got.Manual[".github/workflows/verify.yml"])
-	if !strings.Contains(ci, "run: make verify") || !strings.Contains(ci, "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1") {
+	if !strings.Contains(ci, "run: |\n          make verify") || !strings.Contains(ci, "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1") {
 		t.Fatalf("CI draft:\n%s", ci)
 	}
 	if _, ok := got.Files[".github/workflows/verify.yml"]; ok {
@@ -112,10 +114,48 @@ func TestPRBodyCarriesTheHandCommittedWorkflow(t *testing.T) {
 	t.Parallel()
 	got, _ := onboard.Initialize(fstest.MapFS{}, drafts(), config.NewValidator(), []string{"go"}, "demo")
 	body := onboard.PRBody(got)
-	if !strings.Contains(body, "Add `.github/workflows/verify.yml` yourself") || !strings.Contains(body, "run: make verify") || !strings.Contains(body, "- `AGENTS.md`") {
+	if !strings.Contains(body, "Add `.github/workflows/verify.yml` yourself") || !strings.Contains(body, "make verify") || !strings.Contains(body, "- `AGENTS.md`") {
 		t.Fatalf("body:\n%s", body)
 	}
 	if steps := onboard.NextSteps(got, "demo"); !strings.Contains(steps, "commit .github/workflows/verify.yml") {
 		t.Fatalf("next steps:\n%s", steps)
+	}
+}
+
+// Review of #509: a verify command with a colon, a hash or a quote broke the CI draft's YAML,
+// and `instructions: [AGENTS.md]` in an empty repository got no AGENTS.md draft.
+func TestInitializeCIDraftKeepsAnyCommandAndDraftsANamedAgentsMD(t *testing.T) {
+	t.Parallel()
+	for _, verify := range []string{"go test ./... && echo 'status: ok'", `"./verify.sh" --all`, "make verify # all", "*.sh"} {
+		d := drafts()
+		d["project.yaml"] = file(strings.Replace(validProject, "verify: make verify", "verify: '"+strings.ReplaceAll(verify, "'", "''")+"'", 1) + "instructions: [AGENTS.md]\n")
+		got, problems := onboard.Initialize(fstest.MapFS{}, d, config.NewValidator(), []string{"go"}, "demo")
+		if onboard.HasErrors(problems) {
+			t.Fatalf("%q: %v", verify, problems)
+		}
+		var wf struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					Run string `yaml:"run"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(got.Manual[".github/workflows/verify.yml"], &wf); err != nil {
+			t.Fatalf("%q: %v", verify, err)
+		}
+		steps := wf.Jobs["verify"].Steps
+		if last := steps[len(steps)-1].Run; strings.TrimSpace(last) != verify {
+			t.Fatalf("run = %q, want %q", last, verify)
+		}
+		if _, ok := got.Files["AGENTS.md"]; !ok {
+			t.Fatal("instructions name AGENTS.md and the repository has none: it must be drafted")
+		}
+	}
+}
+
+func TestAnEmptyWorkflowsDirectoryIsNoCI(t *testing.T) {
+	t.Parallel()
+	if onboard.HasCI(fstest.MapFS{".github/workflows/.keep": file("")}) || !onboard.HasCI(fstest.MapFS{".github/workflows/ci.yml": file("x")}) {
+		t.Fatal("HasCI")
 	}
 }

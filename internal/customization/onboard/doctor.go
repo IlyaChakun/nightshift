@@ -181,7 +181,7 @@ func (d Doctor) stacksWithoutPacks(p projectFile) []Result {
 // reports on the pull request, so a task in such a repository never leaves checks.
 func (d Doctor) ci(p projectFile) Result {
 	switch {
-	case isDir(d.Repo, ".github/workflows") || exists(d.Repo, ".gitlab-ci.yml"):
+	case HasCI(d.Repo):
 		return Result{Name: "CI", Status: OK, Detail: "workflow files found"}
 	case p.Tests.CI != nil && *p.Tests.CI != "":
 		return Result{"CI", Warn, "no workflow files; `tests.ci` names " + *p.Tests.CI, "make sure it reports a check or a commit status on every pull request"}

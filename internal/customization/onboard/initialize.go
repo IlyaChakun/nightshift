@@ -74,13 +74,14 @@ func Initialize(repo, drafts fs.FS, v *config.Validator, packs []string, name st
 			res.Files[path.Clean(p.BlastRadius)] = rules
 		}
 	}
-	if len(p.Instructions) == 0 && !slices.ContainsFunc(instructionFiles, func(f string) bool { return exists(repo, f) }) {
+	noInstructions := len(p.Instructions) == 0 && !slices.ContainsFunc(instructionFiles, func(f string) bool { return exists(repo, f) })
+	if (noInstructions || slices.Contains(p.Instructions, "AGENTS.md")) && !exists(repo, "AGENTS.md") {
 		res.Files["AGENTS.md"] = agentsDraft(name, p.Verify)
 	}
 	if !exists(repo, "LEARNINGS.md") {
 		res.Files["LEARNINGS.md"] = []byte("# Learnings\n\nLessons the factory learned on this project. Short entries, newest first.\n")
 	}
-	if !isDir(repo, ".github/workflows") && !exists(repo, ".gitlab-ci.yml") && (p.Tests.CI == nil || *p.Tests.CI == "") {
+	if !HasCI(repo) && (p.Tests.CI == nil || *p.Tests.CI == "") {
 		res.Manual[ciWorkflow] = ciDraft(p.Verify, exists(repo, "mise.toml") || exists(repo, ".mise.toml") || exists(repo, ".tool-versions"))
 	}
 	all := maps.Clone(res.Files)
@@ -130,8 +131,21 @@ func ciDraft(verify string, mise bool) []byte {
 	if verify == "" {
 		verify = "echo 'set verify in .nightshift/project.yaml' && exit 1"
 	}
-	b.WriteString("      - run: " + verify + "\n")
+	// A block scalar keeps any command as it is: a colon, a hash or a quote cannot break the YAML.
+	b.WriteString("      - run: |\n          " + strings.ReplaceAll(strings.TrimSpace(verify), "\n", "\n          ") + "\n")
 	return []byte(b.String())
+}
+
+// HasCI reports whether the repository has a CI definition: a workflow file or .gitlab-ci.yml.
+// An empty workflows directory runs nothing.
+func HasCI(repo fs.FS) bool {
+	if exists(repo, ".gitlab-ci.yml") {
+		return true
+	}
+	entries, err := fs.ReadDir(repo, ".github/workflows")
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return !e.IsDir() && (strings.HasSuffix(e.Name(), ".yml") || strings.HasSuffix(e.Name(), ".yaml"))
+	})
 }
 
 // overlay is the repository as it would look after the pull request: files first, then base.

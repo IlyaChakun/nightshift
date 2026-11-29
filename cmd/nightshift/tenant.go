@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/ilyachakun/nightshift/internal/adapters/github"
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/customization/onboard"
@@ -120,24 +121,36 @@ func tenantInitialize(o initOpts, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// proposeOnboarding opens the pull request with the instance's GitHub App, else its token.
+// proposeOnboarding opens the pull request with the tenant's own github_token when it has
+// one, else the instance's GitHub App, else its token (design section 17, "Secrets").
 func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
-	acc, err := githubAccess(config.Secrets{Dir: o.secrets})
+	sec := config.Secrets{Dir: o.secrets}
+	ctx := context.Background()
+	open := func(token string, forge codehost.PullRequests) (codehost.PRRef, error) {
+		return openOnboardingPR(ctx, onboardPR{
+			Repo: o.openPR, Base: o.base, Remote: "https://github.com/" + o.openPR + ".git", Token: token,
+			Files: res.Files, Body: onboard.PRBody(res), Forge: forge,
+		})
+	}
+	own, err := tenantToken(sec, o.name)
+	if err != nil {
+		return codehost.PRRef{}, err
+	}
+	if own != "" {
+		return open(own, &github.Client{Token: own})
+	}
+	acc, err := githubAccess(sec)
 	if err != nil {
 		return codehost.PRRef{}, err
 	}
 	if acc == nil {
-		return codehost.PRRef{}, errors.New("no GitHub App and no github_token in " + o.secrets)
+		return codehost.PRRef{}, errors.New("no tenant github_token, GitHub App or github_token in " + o.secrets)
 	}
-	ctx := context.Background()
 	auth, err := acc.git(ctx, o.openPR)
 	if err != nil {
 		return codehost.PRRef{}, err
 	}
-	return openOnboardingPR(ctx, onboardPR{
-		Repo: o.openPR, Base: o.base, Remote: "https://github.com/" + o.openPR + ".git", Token: auth.Token,
-		Files: res.Files, Body: onboard.PRBody(res), Forge: acc.forge,
-	})
+	return open(auth.Token, acc.forge)
 }
 
 // tenantDiscover is step 4: drafts from the repository, without a model.

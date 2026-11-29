@@ -6,9 +6,9 @@ Done when: every item below is merged with its test, `deploy/upgrade.sh` runs th
 
 ## Status
 
-- Last done: J1, the journey checks and the replays of the two defective tasks of 2026-11-29.
+- Last done: J3, the patch round trip from the worker's Diff to nightshift's ApplyPatch (`internal/control/trustedgit/roundtrip_test.go`); J1 (#531).
 - Next: J2, the live journeys on the sandbox tenant inside `deploy/upgrade.sh`.
-- Open: J3 waits for the patch fix of the thread on stuck tasks (it owns `internal/execution/gitops/gitops.go` and the conductor).
+- Open: none.
 
 ## Rules for this stream
 
@@ -20,4 +20,4 @@ Done when: every item below is merged with its test, `deploy/upgrade.sh` runs th
 
 - [x] J1. `test(journey): the task moves as its owner expects` — `internal/observability/journey` checks a task's history: a pull request within the bound after approval, never idle on the factory's turn, no repeated failure or Builder loop, every owner message answered, the pull request named in the thread; replays in `testdata/journeys/` of the stuck large-doc task and the unanswered PR-link question
 - [ ] J2. `feat(deploy): journeys before each upgrade` — `nightshift journey run` on the development stack's sandbox tenant: a large document that ends in a blank line, an owner question in the thread, an Edit on the spec; each task is judged by J1's checks; `deploy/upgrade.sh` fails on a finding; runbook and live check
-- [ ] J3. `test(gitops): patches survive the round trip` — Diff in the worker, apply in nightshift, for a trailing blank context line, trailing whitespace, no final newline, CRLF, a 200 KB file, a binary file, a rename and a mode change
+- [x] J3. `test(trustedgit): patches survive the round trip` — Diff in the worker, apply in nightshift, for a trailing blank context line, trailing whitespace, no final newline, CRLF, a ~250 KB file, a binary file, a rename, a mode change, a delete and unicode names, plus a rapid property over the lines that broke patches; on the trimming `Diff` of before #530 it fails 5 cases and the property

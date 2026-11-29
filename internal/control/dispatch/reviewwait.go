@@ -158,6 +158,9 @@ func (c *Conductor) slaApprove(ctx context.Context, t config.Tenant, task bookdb
 	if raised := slices.ContainsFunc(events, func(e bookdb.BookEvent) bool { return e.Kind == eventRaised }); raised {
 		return false, nil
 	}
+	if ownerMerges(events) {
+		return false, nil // the owner said they merge this one
+	}
 	level := decidedLevel(events, ref.HeadSHA)
 	if level != string(policy.Low) {
 		return false, nil

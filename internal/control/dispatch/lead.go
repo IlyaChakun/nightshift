@@ -497,6 +497,7 @@ func specText(raw json.RawMessage, card bool, l cardLabels) string {
 		} `json:"acceptance_criteria"`
 		Tasks  []specTask     `json:"tasks"`
 		Report *problemReport `json:"report"`
+		Merge  string         `json:"merge"`
 	}
 	if json.Unmarshal(raw, &s) != nil {
 		return ""
@@ -507,6 +508,9 @@ func specText(raw json.RawMessage, card bool, l cardLabels) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "*%s*\n%s\n", s.Title, s.Goal)
+	if card {
+		b.WriteString(map[string]string{mergeByOwner: "_" + l.MergeOwner + "_\n", mergeByFactory: "_" + l.MergeFactory + "_\n"}[s.Merge])
+	}
 	b.WriteString(s.Report.text())
 	// One criterion, non-goal and task per line, under a bold label: chat and a terminal show a
 	// list instead of one run-on paragraph, and a long card splits between lines.

@@ -178,20 +178,8 @@ func ExpandApprovedTasks(ctx context.Context, qt *bookdb.Queries, task bookdb.Bo
 	if err := qt.SetSpecTask(ctx, bookdb.SetSpecTaskParams{ID: task.ID, Title: title, Priority: priority, NotBefore: at}); err != nil {
 		return false, fmt.Errorf("conductor: %w", err)
 	}
-	for _, st := range tasks[1:] {
-		repo := task.Repo
-		if strings.TrimSpace(st.Repo) != "" {
-			repo = config.RepoName(st.Repo)
-		}
-		priority, at := st.schedule(task.Priority, pgtype.Timestamptz{})
-		nt, err := qt.CreateSpecTask(ctx, bookdb.CreateSpecTaskParams{
-			Tenant: task.Tenant, Repo: repo, Title: st.Title, ThreadRef: task.ThreadRef,
-			Priority: priority, NotBefore: at, AllowFallback: task.AllowFallback,
-		})
-		if err != nil {
-			return false, fmt.Errorf("conductor: %w", err)
-		}
-		ids[st.ID] = nt.ID
+	if err := createSiblings(ctx, qt, task, tasks[1:], ids); err != nil {
+		return false, err
 	}
 	for _, st := range tasks {
 		for _, d := range st.DependsOn {
@@ -216,6 +204,40 @@ func ExpandApprovedTasks(ctx context.Context, qt *bookdb.Queries, task bookdb.Bo
 		return false, fmt.Errorf("conductor: %w", err)
 	}
 	return slices.ContainsFunc(tasks, specTask.scheduled), nil
+}
+
+// createSiblings makes a book task for each spec task after the first and records its id. The
+// owner's merge choice of the spec holds for every task of the spec, not only the parent.
+func createSiblings(ctx context.Context, qt *bookdb.Queries, task bookdb.BookTask, siblings []specTask, ids map[string]int64) error {
+	parentEvents, err := qt.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return fmt.Errorf("conductor: %w", err)
+	}
+	owner := ownerMerges(parentEvents)
+	for _, st := range siblings {
+		repo := task.Repo
+		if strings.TrimSpace(st.Repo) != "" {
+			repo = config.RepoName(st.Repo)
+		}
+		priority, at := st.schedule(task.Priority, pgtype.Timestamptz{})
+		nt, err := qt.CreateSpecTask(ctx, bookdb.CreateSpecTaskParams{
+			Tenant: task.Tenant, Repo: repo, Title: st.Title, ThreadRef: task.ThreadRef,
+			Priority: priority, NotBefore: at, AllowFallback: task.AllowFallback,
+		})
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		ids[st.ID] = nt.ID
+		if !owner {
+			continue
+		}
+		if _, err := qt.AppendEvent(ctx, bookdb.AppendEventParams{
+			Tenant: task.Tenant, TaskID: pgtype.Int8{Int64: nt.ID, Valid: true}, Kind: eventMergeChosen, Actor: "system", Payload: []byte(`{"merge":"owner"}`),
+		}); err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+	}
+	return nil
 }
 
 // checkTaskRepos refuses a spec that sends a task to a repository the tenant does not list.

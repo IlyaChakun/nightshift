@@ -11,7 +11,7 @@ Merged work that still needs a real-stack check is reported as "merged, live che
 
 ## Pending
 
-Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md), [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md), [`V1-upgrade-preview-slot.md`](../live-checks/V1-upgrade-preview-slot.md), [`I10-door-decisions.md`](../live-checks/I10-door-decisions.md) (ran 2026-11-29: steps 3 and 10 wait for I14), [`N9-chat-ack-says-who-answers.md`](../live-checks/N9-chat-ack-says-who-answers.md), [`N10-lead-answers-and-draft.md`](../live-checks/N10-lead-answers-and-draft.md).
+Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md), [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md), [`V1-upgrade-preview-slot.md`](../live-checks/V1-upgrade-preview-slot.md), [`I10-door-decisions.md`](../live-checks/I10-door-decisions.md) (ran 2026-11-29: steps 3 and 10 wait for I14), [`N9-chat-ack-says-who-answers.md`](../live-checks/N9-chat-ack-says-who-answers.md), [`N10-lead-answers-and-draft.md`](../live-checks/N10-lead-answers-and-draft.md), [`N11-owner-chooses-who-merges.md`](../live-checks/N11-owner-chooses-who-merges.md).
 
 ### Deployer on a real Docker engine
 

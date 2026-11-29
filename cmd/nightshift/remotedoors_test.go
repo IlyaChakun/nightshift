@@ -93,15 +93,15 @@ func TestPlanRemoteDoorsKeepsTenantsApart(t *testing.T) {
 		}
 	})
 
-	// One token in two tenants, even on two addresses, opens only the first.
+	// One token in two tenants, even on two addresses, opens neither.
 	t.Run("a token shared across addresses", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		writeSecret(t, dir, "tenants/a/mcp_token", tokA, 0o600)
 		writeSecret(t, dir, "tenants/b/mcp_token", tokA, 0o600)
 		got, skipped, err := planRemoteDoors(map[string]config.Tenant{"a": doorTenant("a", "127.0.0.1:8765"), "b": doorTenant("b", "127.0.0.1:8766")}, config.Secrets{Dir: dir})
-		if err != nil || len(got) != 1 || got[0].tenants[0].Name != "a" || skipped["b"] == nil {
-			t.Fatalf("got %+v, skipped %v, err %v", got, skipped, err)
+		if err != nil || len(got) != 0 || skipped["a"] == nil || skipped["b"] == nil {
+			t.Fatalf("got %+v, skipped %v, err %v; want both shut", got, skipped, err)
 		}
 	})
 
@@ -113,6 +113,29 @@ func TestPlanRemoteDoorsKeepsTenantsApart(t *testing.T) {
 		writeSecret(t, dir, "tenants/b/mcp_token", tokB, 0o600)
 		got, _, err := planRemoteDoors(map[string]config.Tenant{"a": doorTenant("a", "localhost:8765"), "b": doorTenant("b", "127.0.0.1:8765")}, config.Secrets{Dir: dir})
 		if err != nil || len(got) != 1 || got[0].addr != "127.0.0.1:8765" || len(got[0].tenants) != 2 {
+			t.Fatalf("got %+v, %v", got, err)
+		}
+	})
+
+	// A short token shuts its tenant's door, not the factory.
+	t.Run("a short token keeps the door shut", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeSecret(t, dir, "tenants/a/mcp_token", tokA, 0o600)
+		writeSecret(t, dir, "tenants/b/mcp_token", "changeme", 0o600)
+		got, skipped, err := planRemoteDoors(map[string]config.Tenant{"a": doorTenant("a", "127.0.0.1:8765"), "b": doorTenant("b", "127.0.0.1:8765")}, config.Secrets{Dir: dir})
+		if err != nil || len(got) != 1 || len(got[0].tenants) != 1 || got[0].tenants[0].Name != "a" || skipped["b"] == nil {
+			t.Fatalf("got %+v, skipped %v, err %v", got, skipped, err)
+		}
+	})
+
+	t.Run("a port with a leading zero is the same port", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeSecret(t, dir, "tenants/a/mcp_token", tokA, 0o600)
+		writeSecret(t, dir, "tenants/b/mcp_token", tokB, 0o600)
+		got, _, err := planRemoteDoors(map[string]config.Tenant{"a": doorTenant("a", "127.0.0.1:08765"), "b": doorTenant("b", "127.0.0.1:8765")}, config.Secrets{Dir: dir})
+		if err != nil || len(got) != 1 || got[0].addr != "127.0.0.1:8765" {
 			t.Fatalf("got %+v, %v", got, err)
 		}
 	})

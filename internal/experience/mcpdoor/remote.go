@@ -45,8 +45,8 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 	}
 	routes := make([]route, 0, len(doors))
 	for i, d := range doors {
-		if len(d.Token) < minTokenLen {
-			return nil, fmt.Errorf("mcp remote: the token must be at least %d characters", minTokenLen)
+		if err := CheckToken(d.Token); err != nil {
+			return nil, err
 		}
 		h := sha256.Sum256([]byte(d.Token))
 		for _, r := range routes {
@@ -77,6 +77,14 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 
 // minTokenLen keeps a guessable token out; `openssl rand -hex 32` gives 64.
 const minTokenLen = 32
+
+// CheckToken refuses a token too short to be a secret.
+func CheckToken(token string) error {
+	if len(token) < minTokenLen {
+		return fmt.Errorf("mcp remote: the token must be at least %d characters", minTokenLen)
+	}
+	return nil
+}
 
 // ValidateListen accepts only a loopback address: the person exposes the door with an outbound
 // tunnel of their choice, so the host itself opens no port (ADR 0006).

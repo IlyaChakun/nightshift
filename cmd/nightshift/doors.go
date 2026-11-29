@@ -307,7 +307,8 @@ type remoteListener struct {
 // tenants/<name>/mcp_token; the instance's mcp_token serves only when a single tenant opens the
 // door and has no file of its own, so one connector never reaches two tenants. A tenant whose
 // token is missing, unreadable or shared with another tenant keeps its door shut and is named in
-// skipped, as a tenant without a GitHub credential is; the other tenants' doors still open.
+// skipped, as a tenant without a GitHub credential is; the other tenants' doors still open. A
+// listen address that is not loopback is a config error (the schema refuses it too) and stops the start.
 func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) (out []remoteListener, skipped map[string]error, err error) {
 	var open []config.Tenant
 	for _, name := range slices.Sorted(maps.Keys(tenants)) {
@@ -316,8 +317,8 @@ func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) (out 
 		}
 	}
 	skipped = map[string]error{}
-	byAddr := map[string]int{}
-	owner := map[string]string{} // token -> the tenant that holds it
+	addrs, tokens := map[string]string{}, map[string]string{}
+	holders := map[string][]string{} // token -> the tenants that hold it
 	for _, t := range open {
 		addr, err := canonicalListen(t.MCP.Remote.Listen)
 		if err != nil {
@@ -328,11 +329,20 @@ func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) (out 
 			skipped[t.Name] = err
 			continue
 		}
-		if other, ok := owner[token]; ok {
-			skipped[t.Name] = fmt.Errorf("its %s is the same as tenant %s's; give each tenant its own", secretMCPToken, other)
+		addrs[t.Name], tokens[t.Name] = addr, token
+		holders[token] = append(holders[token], t.Name)
+	}
+	byAddr := map[string]int{}
+	for _, t := range open {
+		token, ok := tokens[t.Name]
+		if !ok {
 			continue
 		}
-		owner[token] = t.Name
+		if h := holders[token]; len(h) > 1 { // every holder stays shut: no connector reaches two tenants
+			skipped[t.Name] = fmt.Errorf("tenants %s share one %s; give each tenant its own", strings.Join(h, " and "), secretMCPToken)
+			continue
+		}
+		addr := addrs[t.Name]
 		i, ok := byAddr[addr]
 		if !ok {
 			i = len(out)
@@ -361,7 +371,11 @@ func remoteToken(tenant string, sec config.Secrets, alone bool) (string, error) 
 		return "", fmt.Errorf("the remote MCP door needs tenants/%s/%s (or %s when only one tenant opens the door): %w",
 			tenant, secretMCPToken, secretMCPToken, err)
 	}
-	return strings.TrimSpace(token), nil
+	token = strings.TrimSpace(token)
+	if err := mcpdoor.CheckToken(token); err != nil {
+		return "", fmt.Errorf("tenants/%s/%s: %w", tenant, secretMCPToken, err)
+	}
+	return token, nil
 }
 
 // canonicalListen checks a listen address and spells it one way, so `localhost:8765` and
@@ -374,7 +388,11 @@ func canonicalListen(addr string) (string, error) {
 	if host == "localhost" {
 		host = "127.0.0.1"
 	}
-	return net.JoinHostPort(net.ParseIP(host).String(), port), nil
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 {
+		return "", fmt.Errorf("mcp remote: listen %q: the port must be 1 to 65535", addr)
+	}
+	return net.JoinHostPort(net.ParseIP(host).String(), strconv.FormatUint(n, 10)), nil
 }
 
 // startRemoteDoors serves the remote MCP door of every tenant that names a listen address in

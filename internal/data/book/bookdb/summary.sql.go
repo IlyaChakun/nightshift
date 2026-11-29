@@ -154,6 +154,29 @@ func (q *Queries) FactoryPullRequests(ctx context.Context, tenant string) ([]Fac
 	return items, nil
 }
 
+const latestDigest = `-- name: LatestDigest :one
+SELECT coalesce(payload->>'text', '')::text AS text, created_at FROM book.outbox
+WHERE tenant = $1 AND target = 'chat' AND status = 'sent'
+  AND (idempotency_key LIKE 'digest:%' OR idempotency_key LIKE 'digest-resend:%')
+ORDER BY id DESC
+LIMIT 1
+`
+
+type LatestDigestRow struct {
+	Text      string
+	CreatedAt pgtype.Timestamptz
+}
+
+// LatestDigest is the newest morning digest delivered to the tenant's owner (key
+// digest:<tenant>:<day>, or a resend), as the owner received it; the remote door reads it instead
+// of asking the code host.
+func (q *Queries) LatestDigest(ctx context.Context, tenant string) (LatestDigestRow, error) {
+	row := q.db.QueryRow(ctx, latestDigest, tenant)
+	var i LatestDigestRow
+	err := row.Scan(&i.Text, &i.CreatedAt)
+	return i, err
+}
+
 const mergeStats = `-- name: MergeStats :one
 WITH done AS (
     SELECT e.task_id, min(e.created_at) AS at FROM book.events e
@@ -223,4 +246,48 @@ func (q *Queries) ProviderJobsSince(ctx context.Context, arg ProviderJobsSincePa
 		return nil, err
 	}
 	return items, nil
+}
+
+const usageSince = `-- name: UsageSince :one
+SELECT
+  (SELECT count(*) FROM book.tasks t WHERE t.tenant = $1 AND t.created_at >= $2)::bigint AS tasks_created,
+  (SELECT count(DISTINCT e.task_id) FROM book.events e
+   WHERE e.tenant = $1 AND e.kind = 'task.moved' AND e.created_at >= $2
+     AND e.payload->>'to' IN ('released', 'merged_by_team', 'handed_off'))::bigint AS tasks_finished,
+  count(j.id)::bigint AS jobs,
+  coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+  coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost_usd,
+  (count(j.id) FILTER (WHERE j.exit_reason = 'rate_limit'))::bigint AS limit_hits
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = $1 AND j.finished_at >= $2
+`
+
+type UsageSinceParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type UsageSinceRow struct {
+	TasksCreated  int64
+	TasksFinished int64
+	Jobs          int64
+	Tokens        int64
+	CostUsd       float64
+	LimitHits     int64
+}
+
+// UsageSince counts the tenant's work in the window: tasks created and ended, jobs ended, their
+// tokens and cost, and the jobs that stopped on a model limit. The numbers behind Grafana.
+func (q *Queries) UsageSince(ctx context.Context, arg UsageSinceParams) (UsageSinceRow, error) {
+	row := q.db.QueryRow(ctx, usageSince, arg.Tenant, arg.Since)
+	var i UsageSinceRow
+	err := row.Scan(
+		&i.TasksCreated,
+		&i.TasksFinished,
+		&i.Jobs,
+		&i.Tokens,
+		&i.CostUsd,
+		&i.LimitHits,
+	)
+	return i, err
 }

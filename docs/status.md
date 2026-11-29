@@ -1,8 +1,8 @@
 # Status
 
-> Phases 0–4 are built; phase 5 (Lead) meets its Done criterion on fakes and local Postgres, and its supervisor, timeline and model pins ran live; phase 6 has P1, P2 and P4 on fakes and stubs, and its first run on a real Docker engine found defects whose fixes await a re-run. What still owes a live check: `docs/plan/live-checks.md`. Next: the owner's test of the factory.
+> Phases 0–4 are built; phase 5 (Lead) meets its Done criterion on fakes and local Postgres, and its supervisor, timeline and model pins ran live. Phase 6 has P1, P2, P4, P5a and P5b merged, and its MVP validation runs on the owner's Mac: V1 to V4 passed their main checks, V5 (rollback card) and V6 (digest) failed once and wait for a rerun after their fixes (`docs/plan/mvp-validation/README.md`). What still owes a live check: `docs/plan/live-checks.md`. Next: the V5 and V6 reruns.
 
-Rewrite only when something true across phases changes. Limit: 40 lines and 600 words (skill `write-docs`). No history. Updated: 2026-11-27.
+Rewrite only when something true across phases changes. Limit: 40 lines and 600 words (skill `write-docs`). No history. Updated: 2026-11-29.
 
 Each phase's last done, next step and open work are in the "Status" block at the top of its `README.md` under `docs/plan/` (index: `docs/plan.md`). Update yours there, not here: this file is shared by every thread.
 

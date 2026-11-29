@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/periodic"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
@@ -38,7 +39,11 @@ func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	src := &healthSource{
 		alerts: []summary.Alert{{Number: 4, Rule: "go/x", Severity: "high", Path: "a.go", Created: now.Add(-40 * time.Hour)}},
-		prs:    []summary.PRActivity{{Number: 7, Title: "t", Updated: now.Add(-30 * time.Hour)}},
+		prs:    []summary.PRActivity{{Number: 7, Title: "t", Updated: now.Add(-30 * time.Hour), Created: time.Now().Add(time.Hour)}},
+	}
+	// Idle pull requests count only after a person gave the tenant work.
+	if _, err := doors.AddTask(ctx, pool, tenant, "example-owner/example-solo", "first work", "owner", doors.Plan{}); err != nil {
+		t.Fatal(err)
 	}
 	h := &periodic.HealthTasks{Pool: pool, Mover: &flow.Mover{Pool: pool}, Source: src, Now: func() time.Time { return now }}
 	queued := func() []bookdb.BookTask {
@@ -52,14 +57,14 @@ func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 	if err := h.Run(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if got := queued(); len(got) != 2 || got[0].Priority != -5 {
-		t.Fatalf("tasks = %+v, want an alert task and a pull request task at priority -5", got)
+	if got := queued(); len(got) != 3 || got[1].Priority != -5 || got[2].Priority != -5 {
+		t.Fatalf("tasks = %+v, want the person's task, an alert task and a pull request task at priority -5", got)
 	}
 	now = now.Add(2 * time.Hour)
 	if err := h.Run(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if got := queued(); len(got) != 2 {
+	if got := queued(); len(got) != 3 {
 		t.Fatalf("a second run opened tasks again: %+v", got)
 	}
 
@@ -68,7 +73,7 @@ func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 	if err := h.Run(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if got := queued(); len(got) != 1 {
+	if got := queued(); len(got) != 2 {
 		t.Fatalf("the task of the fixed alert must be canceled, the pull request task stays: %+v", got)
 	}
 }

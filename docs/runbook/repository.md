@@ -55,7 +55,11 @@ Once an hour the conductor reads each tenant's repositories (`summary.BuildHealt
 reading as the digest's "Factory health"). For each open code-scanning alert it queues the task
 "Fix code-scanning alert #N in owner/name", and for each non-draft pull request idle for 24 hours
 that has no task of its own, "Unstick pull request #N in owner/name", at priority -5 and at most
-3 new tasks per run. One task per alert or pull request, ever: the title is the key, so a
+3 new tasks per run. A pull request gets no task when it carries the label `on-hold` or `parked`,
+when it was opened before a person first gave the tenant work (so connecting a project adopts none
+of its open pull requests), or when its CI is green or still running (it waits for a person; the
+digest lists it). Otherwise code reads its CI, and the task names the failing checks and what they
+say, because Builder cannot reach the code host. One task per alert or pull request, ever: the title is the key, so a
 finished task whose alert is still open does not open another (read the alert then). A task that
 has not started is canceled when its alert is fixed or its pull request moves on. A part that
 could not be read changes nothing. The alerts need the App right in

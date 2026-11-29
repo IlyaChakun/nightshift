@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -156,7 +157,19 @@ func fullText(e bookdb.BookEvent) string {
 			return e.Kind + " " + v
 		}
 	}
-	return e.Kind + " " + string(e.Payload)
+	// One "key: value" line per field, strings as they are: the masker then sees a secret
+	// unescaped, as it was written, not as JSON escapes it.
+	keys := slices.Sorted(maps.Keys(p))
+	lines := []string{e.Kind}
+	for _, k := range keys {
+		v, ok := p[k].(string)
+		if !ok {
+			b, _ := json.Marshal(p[k]) //nolint:errchkjson // a decoded JSON value always encodes
+			v = string(b)
+		}
+		lines = append(lines, k+": "+v)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func jobEnd(j bookdb.BookJob) string {

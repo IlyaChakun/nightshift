@@ -150,3 +150,16 @@ func TestMaskedTimelineMasksBeforeTheCutAndKeepsWorkerOutputShort(t *testing.T) 
 		t.Errorf("a worker event got a full text: %q", got[1].Full)
 	}
 }
+
+// Review regression: a handoff without a text field was masked as JSON text, so a secret with a
+// quote in it, escaped there, matched nothing. Its fields are shown unescaped.
+func TestAHandoffIsMaskedUnescaped(t *testing.T) {
+	t.Parallel()
+	secret := `pa"ss-` + strings.Repeat("q", 20)
+	mask := func(s string) string { return strings.ReplaceAll(s, secret, "[masked]") }
+	payload := []byte(`{"done":["the export"],"note2":"pa\"ss-` + strings.Repeat("q", 20) + `"}`)
+	got := summary.BuildMaskedTimeline([]bookdb.BookEvent{{Kind: "handoff", Actor: "builder", Payload: payload, CreatedAt: at(0)}}, nil, mask)
+	if len(got) != 1 || strings.Contains(got[0].Full, "qqqq") || !strings.Contains(got[0].Full, "note2: [masked]") || !strings.Contains(got[0].Full, `done: ["the export"]`) {
+		t.Fatalf("handoff full text %q", got[0].Full)
+	}
+}

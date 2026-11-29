@@ -8,4 +8,6 @@ Failed run, 2026-11-28 (task #1012, `V5-C-1012.txt` on the Mac, by the Mac threa
 
 Run, 2026-11-28 on 1f9443b (task #1016, by the Mac thread's account): the card came, but with raw container output cut mid-word; fixed with a plain reason (`TestARollbackCardNamesAFailedRolloutPlainly`).
 
-Status: failed 2026-11-28 on task #1016 (raw output on the card); rerun after an upgrade to the fix
+Run, 2026-11-29 on 1e1e442 (`factory-stable-2026-11-28.9`, task #1018, by the Mac thread's account, `~/nightshift-evals/2026-11-29/rollback-1018.txt` on the Mac, not read here): release dd38a2b failed and production rolled back to c7c26ba. The App merged revert PR #59, and the card gave a plain reason. The next release without the bad change is task #1013 (`V5-D-1013.txt`). Not run: a second task held in `merging`, and a conflicting revert.
+
+Status: passed 2026-11-29 on task #1018; the held second task and the conflicting revert are not run yet

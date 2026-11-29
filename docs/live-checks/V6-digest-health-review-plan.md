@@ -16,4 +16,6 @@ Run `nightshift digest <tenant> --send` on the stable instance after an upgrade 
 
 Run 2026-11-29 on 0b58ea2, by the coordinator's account: Plan and the health line passed, but the line said "the token has no code-scanning access" where the sandbox repository has code scanning off (fixed in #499). Sandbox #54 and #58 still show as unreviewed, a known limit: they were most likely reverted before `pr.reverted` existed, and the book keeps no other record of their number.
 
-Status: pending
+Run 2026-11-29 09:41 UTC on 5c33066 (`factory-stable-2026-11-29.2`), by the Mac thread's account (`~/nightshift-evals/2026-11-29/digest3-checks.txt` on the Mac, not read here): outbox rows 112 and 113 sent; the health line and Plan are correct. The same limit holds: sandbox pull requests reverted before `pr.reverted` existed still show as unreviewed.
+
+Status: passed 2026-11-29 for the health line and Plan; the owner's word on readability is pending

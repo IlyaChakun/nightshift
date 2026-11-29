@@ -732,6 +732,10 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if errors.Is(err, train.ErrClosed) {
 		_, err = c.move(ctx, t, task, flow.Cancel, "")
 	}
+	if err == nil && res.Outcome == train.Merged {
+		task.PrNumber = pgInt(ref.Number)
+		c.tellMerged(ctx, task)
+	}
 	if err == nil && res.Outcome == train.Escalated {
 		moved, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID)
 		if gerr != nil {

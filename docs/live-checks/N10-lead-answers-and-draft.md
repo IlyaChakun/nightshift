@@ -9,4 +9,6 @@ Plan: `docs/plan/phase-5/README.md`, item N10; source: the owner's dialog of 202
 
 Expect: no criterion runs into the next one, and no owner question is left unanswered. Not proven on fakes: how a real Lead uses `draft`, whether answers to several questions fit the 60-word `text` without send-backs, and how Slack renders `*bold*`, bullets and the divider.
 
+Run on tag .5: Steps 1, 2 and 4 passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here). Not run: step 3.
+
 Status: pending

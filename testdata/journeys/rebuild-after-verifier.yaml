@@ -1,0 +1,23 @@
+# Sandbox task #1033 (live check 2026-11-29): acceptance asked for a person, the owner pressed
+# Continue, the task went to Builder, which changed nothing, and it escalated again.
+now: 20
+state: escalated
+pr: 73
+events:
+  - { at: 0, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 0.1, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 0.5, kind: task.moved, from: building, to: checks, move: pr_opened }
+  - { at: 1, kind: task.moved, from: checks, to: review, move: all_green }
+  - { at: 2, kind: task.moved, from: review, to: preview, move: verifier_ok }
+  - { at: 2.2, kind: task.moved, from: preview, to: acceptance, move: env_up }
+  - { at: 3.2, kind: task.moved, from: acceptance, to: escalated, move: escalate }
+  - { at: 6.1, kind: task.moved, from: escalated, to: building, move: continue }
+  - { at: 6.4, kind: task.moved, from: building, to: escalated, move: escalate }
+jobs:
+  - { id: 1, role: builder, state: done, created: 0.2, finished: 0.4 }
+  - { id: 2, role: verifier, state: done, created: 1.1, finished: 1.9 }
+  - { id: 3, role: verifier, state: done, created: 2.3, finished: 3.1 }
+  - { id: 4, role: builder, state: done, created: 6.2, finished: 6.3 }
+cards:
+  - { at: 0.6, text: "Builder opened pull request #73" }
+want: [rebuild_after_verifier]

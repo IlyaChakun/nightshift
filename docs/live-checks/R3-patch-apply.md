@@ -8,4 +8,6 @@ Plan: `docs/plan/phase-5/R3-patch-apply.md`; source: a task stuck in `building` 
 
 Expect: `task_timeline` shows `patch.rejected`, the move to `escalated` and, after the new run, the pull request. Not proven on fakes: a real Builder patch of a large document whose last hunk ends in a blank line.
 
+Run on tag .5: Step 1 passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here). Not run: steps 2 and 3.
+
 Status: pending

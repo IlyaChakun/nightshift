@@ -9,4 +9,4 @@ Plan: `docs/plan/phase-5/README.md`, item N11; source: the owner's message of 20
 
 Expect: `task_timeline` of the first task shows `human_review` until your Approve. Not proven on fakes: how a real Lead asks and records the choice.
 
-Status: pending
+Status: passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here).

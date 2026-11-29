@@ -111,6 +111,10 @@ func (c *Conductor) teardown(ctx context.Context, task bookdb.BookTask, run *dep
 		}
 		return nil
 	}
+	// The sweep listed the task a moment ago; Continue may have taken it back to preview since.
+	if cur, err := bookdb.New(c.Pool).GetTask(ctx, task.ID); err != nil || cur.Version != task.Version {
+		return nil // a task that cannot be read, or moved on, is left to the next sweep
+	}
 	taskCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if err := run.Teardown(taskCtx, deploy.Job{Tenant: task.Tenant, TaskID: task.ID, TaskKey: key, Rev: deployapi.Revision(task.HeadSha.String)}); err != nil {

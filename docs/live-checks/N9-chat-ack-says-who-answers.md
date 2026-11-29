@@ -7,6 +7,6 @@ Plan: `docs/plan/phase-5/README.md`, item N9; source: a live task of 2026-11-29,
 3. Write a second message while Lead's job is still open: again only 👀, and Lead's next reply answers it.
 4. On a spec card, write a message without pressing a button: the bot asks you to press Edit.
 
-Expect: no bot text in a Lead thread stands in for Lead's answer. Not proven on fakes: Slack showing the reaction, and the wait between the reaction and Lead's answer.
+Expect: no bot text in a Lead thread stands in for Lead's answer. Known gap: a tenant without a Lead role gets only 👀 and no answer. Not proven on fakes: Slack showing the reaction, and the wait between the reaction and Lead's answer.
 
 Status: pending

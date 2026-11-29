@@ -54,7 +54,7 @@ type Inbox struct {
 }
 
 // Handle records one chat event. A new thread creates a task; a message in a known
-// thread is noted on its task. Each message gets one reply, keyed by its id.
+// thread is noted on its task. A message gets at most one text reply, keyed by its id (ackOf).
 func (in *Inbox) Handle(ctx context.Context, t config.Tenant, ev chatapi.ChatEvent) error {
 	if !policy.CanDecideInChat(t.People, ev.User) {
 		return nil
@@ -172,7 +172,9 @@ func ackOf(state flow.State, created bool) ack {
 		return ackCreated
 	}
 	switch state { //nolint:exhaustive // every other state only records the message
-	case flow.Idea, flow.Grilling, flow.DocChecks: // Lead's next job reads the whole thread
+	// Lead's next job reads the whole thread. Known gap: a tenant without a Lead role keeps its
+	// tasks in idea, where nobody answers; the inbox does not know the roles.
+	case flow.Idea, flow.Grilling, flow.DocChecks:
 		return ackNone
 	case flow.Spec:
 		return ackOnSpec

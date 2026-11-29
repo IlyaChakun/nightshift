@@ -102,8 +102,9 @@ func TestServiceAnswersOwnerInThread(t *testing.T) {
 	chat.Inject(message("U0OWNER", "100.1", "100.2", "also a footer"))
 	chat.Inject(message("U0OWNER", "100.1", "100.2", "also a footer")) // a redelivery
 	// While Lead talks about the task a follow-up gets the 👀 reaction and no text (owner, 2026-11-29).
+	// Wait for the follow-up's event, not the reaction: the reaction is put before the event commits.
 	deadline := time.Now().Add(5 * time.Second)
-	for len(chat.Reactions()) < 2 && time.Now().Before(deadline) {
+	for !followUpRecorded(t, pool) && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if r := chat.Reactions(); len(r) < 2 || r[len(r)-1].Msg != (chatapi.MessageRef{Channel: "C1", ID: "100.2"}) {
@@ -130,6 +131,16 @@ func TestServiceAnswersOwnerInThread(t *testing.T) {
 	if n := len(chat.Posted()); n != 1 {
 		t.Fatalf("want 1 reply (the follow-up gets none), got %d: %+v", n, chat.Posted())
 	}
+}
+
+// followUpRecorded says whether an owner_message event is in the book.
+func followUpRecorded(t *testing.T, pool *pgxpool.Pool) bool {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM book.events WHERE kind = 'owner_message'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
 }
 
 // TestServiceStopsWhenChatCloses checks that a chat connection that gives up stops the

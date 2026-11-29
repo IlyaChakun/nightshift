@@ -8,7 +8,7 @@ The owner receives only what passed everything cheap to check. Each layer return
 
 | Layer | What it does | Code | Documents (PRD, ADR, design) | Cost |
 |---|---|---|---|---|
-| **L0. Input** | The runner selects the applicable standards (by task kind and paths) and puts a short checklist with links into the prompt | Language and project standards, `LEARNINGS.md` | Templates (ADR by MADR 4.0), glossary, past ADRs | ~0 |
+| **L0. Input** | The runner selects the applicable standards (by task kind and paths) and puts a short checklist with links into the prompt | Language and project standards; rules for every project whatever its stacks (`standards/industry/all/`: a current `AGENTS.md` index, documents by kind, notes in `LEARNINGS.md`, a formatter, linter and tests in `verify` for any language); `LEARNINGS.md` | Templates (ADR by MADR 4.0), glossary, past ADRs | ~0 |
 | **L1. Local tools** | `nightshift check` in the worktree before push | Formatters, linters, types, tests, opengrep, gitleaks, osv-scanner, squawk, hadolint, layer rules | doc-lint (sections, limits, front matter by JSON Schema, Given/When/Then in criteria, ≥ 2 alternatives in an ADR, English), markdownlint, Vale, lychee, mermaid rendering | Seconds, $0 |
 | **L2. Change metrics** | Ratchet: no worse than `main` | New-line coverage, complexity, duplicates, PR size, new dependencies | Length, number of open questions, links to ADRs | Seconds, $0 |
 | **L3. CI** | The same checks in a clean environment + e2e | GitHub Actions | GitHub Actions | CI minutes |

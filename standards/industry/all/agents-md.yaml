@@ -1,0 +1,9 @@
+id: all.agents-md
+title: AGENTS.md is a short, current index of the project; the first task creates it, and a change that adds a directory, command or document updates it
+applies_to: { paths: ["**"] }
+enforcement: guidance
+tool: null
+rubric: null
+severity: warn
+status: active
+source: https://agents.md/

@@ -1,0 +1,9 @@
+id: all.docs
+title: Documents live under docs/ by kind, summary first, one fact in one place, each linked from AGENTS.md
+applies_to: { paths: ["**/*.md"] }
+enforcement: guidance
+tool: null
+rubric: null
+severity: warn
+status: active
+source: https://diataxis.fr/

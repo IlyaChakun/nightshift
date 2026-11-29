@@ -100,13 +100,25 @@ func agentsDraft(name, verify string) []byte {
 	}
 	return fmt.Appendf(nil, `# AGENTS.md — %s
 
-A short draft from `+"`nightshift tenant init`"+`. Review it, keep it an index of about 100 lines.
+A short draft from `+"`nightshift tenant init`"+`. Keep it an index of about 100 lines and current: a change that adds a directory, command or document updates it in the same pull request.
 
-How we work here (quality, tests, documents, language, merging): `+"`docs/how-we-work.md`"+`.
+## What this is
+
+To write by the first task: the project in two or three sentences. How we work here (scope, quality, tests, documents, language, merging): `+"`docs/how-we-work.md`"+`.
 
 ## Commands
 
 - Check everything before a push: `+"`%s`"+`.
+
+## Layout
+
+To write by each task that adds a top-level directory: one line for it.
+
+## Documents
+
+- `+"`docs/how-we-work.md`"+`: how we work.
+- `+"`LEARNINGS.md`"+`: lessons, newest first.
+- `+"`docs/architecture.md`"+`, `+"`docs/adr/`"+`, `+"`docs/runbook.md`"+`: added by the first task that needs them.
 
 ## Rules
 

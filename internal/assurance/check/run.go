@@ -179,6 +179,31 @@ func runTool(ctx context.Context, o Options, t Tool) (toolResult, error) {
 	return toolResult{sarif: reportPresent, complete: !reportPresent}, nil
 }
 
+// EnvironmentSuffix ends the rule id of a failure the environment caused (the network, the
+// package registry, a killed process), not the patch: it still blocks, but a new Builder round
+// cannot fix it.
+const EnvironmentSuffix = ".environment"
+
+// environmentMarkers are output lines that mean the tool could not run, whatever the code.
+var environmentMarkers = []string{
+	"npm ERR! canceled", "npm error canceled", "npm ERR! network", "npm error network",
+	"ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "ECONNREFUSED",
+	"Could not resolve host", "Temporary failure in name resolution", "TLS handshake timeout",
+	"proxyconnect tcp", "No space left on device",
+}
+
+// environmentFailure reports whether a failed command's output or error names a cause outside
+// the patch.
+func environmentFailure(what string, output []byte) bool {
+	text := what + "\n" + string(output)
+	for _, m := range environmentMarkers {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
+
 func failure(t Tool, what string, output []byte) Finding {
 	tail := strings.TrimSpace(string(output))
 	if len(tail) > maxTail {
@@ -187,6 +212,10 @@ func failure(t Tool, what string, output []byte) Finding {
 	f := Finding{
 		RuleID: t.Name + ".failed", Category: t.Category, Severity: Block, LayerCaught: "L1",
 		Message: t.Name + " " + what,
+	}
+	if environmentFailure(what, output) {
+		f.RuleID, f.Category = t.Name+EnvironmentSuffix, "process"
+		f.Message = t.Name + " could not run (the environment, not the patch): " + what
 	}
 	if tail != "" {
 		f.Message += "\n" + tail

@@ -142,6 +142,7 @@ func TestDoctorCountsAProjectPackAndRefusesABrokenOne(t *testing.T) {
 		".nightshift/stacks/lang/pack.yaml": file("name: lang\ndetect: [lang.cfg]\ntoolchain: [make]\ntools: []\n"),
 		".nightshift/blast-radius.yaml":     file(blastRules),
 		".github/workflows/ci.yml":          file("x"),
+		"lang.cfg":                          file("x"),
 		"mise.toml":                         file("x"),
 	}
 	d := doctor(repo, "", "", "inbox")
@@ -192,5 +193,21 @@ func TestDoctorFailsWithoutBlastRadiusFileOrCI(t *testing.T) {
 	base[".github/workflows/ci.yml"] = file("x")
 	if rs := doctor(base, "", "", "inbox").Run(); onboard.Failed(rs) {
 		t.Fatalf("a complete project failed:\n%s", onboard.Format(rs))
+	}
+}
+
+// Regression (onboarding of a new tenant, 2026-11-29): a stack listed before it has any files
+// ran its tools on every patch and the doctor said nothing.
+func TestDoctorWarnsAboutAStackWithoutItsFiles(t *testing.T) {
+	t.Parallel()
+	repo := fstest.MapFS{".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), "mise.toml": file("x")}
+	d := doctor(repo, "", "", "inbox")
+	d.Packs = stack.Packs{"go": {Name: "go", Detect: []string{"go.mod"}}}
+	if r, ok := byName(d.Run(), "stack go"); !ok || r.Status != onboard.Warn || !strings.Contains(r.Detail, "go.mod") {
+		t.Fatalf("stack go: %+v", r)
+	}
+	repo["go.mod"] = file("module x\n")
+	if _, ok := byName(d.Run(), "stack go"); ok {
+		t.Fatal("a present stack needs no warning")
 	}
 }

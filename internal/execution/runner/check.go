@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -38,7 +39,7 @@ func checkSuite(verify string, tools []check.Tool, reports []int) string {
 // stack packs' tools for the project's stacks. Both are empty when the project has no file or
 // the runner cannot drop to the agent user. Tools whose executable the worker lacks are named
 // in skipped.
-func (r *Runner) projectChecks(home, workspace string) (verify string, tools []check.Tool, skipped []string) {
+func (r *Runner) projectChecks(home, workspace string) (verify string, tools []stackTool, skipped []string) {
 	if home == "" {
 		return "", nil, nil
 	}
@@ -71,16 +72,55 @@ func (r *Runner) projectChecks(home, workspace string) (verify string, tools []c
 			}
 		}
 	}
-	found, skipped := packs.ToolsWith(p.Stack, func(name string) bool { return r.hasExecutable(home, name) })
-	for _, t := range found {
-		tools = append(tools, check.Tool{Name: t.Name, Command: t.Command, Category: t.Category})
+	for _, s := range p.Stack {
+		found, missing := packs.ToolsWith([]string{s}, func(name string) bool { return r.hasExecutable(home, name) })
+		skipped = append(skipped, missing...)
+		for _, t := range found {
+			tools = append(tools, stackTool{Name: t.Name, Command: t.Command, Category: t.Category, stack: s, detect: packs[s].Detect})
+		}
 	}
 	return p.Verify, tools, skipped
 }
 
+// stackTool is a stack pack's check with the files that say the stack is in the checkout.
+type stackTool struct {
+	check.Tool
+	stack  string
+	detect []string
+}
+
+// present keeps the tools whose stack has a detect file in the changed checkout, so a stack the
+// project lists before it has any code (a new repository, a docs-only change) runs no tool
+// that can only fail; the rest are named in absent. A pack with no detect files always runs.
+func present(workspace string, tools []stackTool) (keep []check.Tool, absent []string) {
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		for _, t := range tools {
+			keep = append(keep, t.Tool)
+		}
+		return keep, nil
+	}
+	defer func() { _ = root.Close() }()
+	has := func(f string) bool { _, err := root.Stat(f); return err == nil }
+	for _, t := range tools {
+		if len(t.detect) == 0 || slices.ContainsFunc(t.detect, has) {
+			keep = append(keep, t.Tool)
+		} else if !slices.Contains(absent, t.stack) {
+			absent = append(absent, t.stack)
+		}
+	}
+	return keep, absent
+}
+
 // runChecks runs the verify command in the changed checkout as the agent user and returns
 // the findings that block, as the jobs API expects them. Reports stay in the job's artifacts.
-func (r *Runner) runChecks(ctx context.Context, claim jobsapi.ClaimResponse, workspace, base, verify string, tools []check.Tool, patch []byte) ([]json.RawMessage, string, error) {
+func (r *Runner) runChecks(ctx context.Context, claim jobsapi.ClaimResponse, workspace, base, verify string, stackTools []stackTool, patch []byte) ([]json.RawMessage, string, error) {
+	tools, absent := present(workspace, stackTools)
+	if len(absent) > 0 {
+		// Not a gap of the patch: the stack's files are not there yet, so its tools have nothing to check.
+		r.log().InfoContext(ctx, "stack tools not run: none of the stack's detect files is in the checkout", "job", claim.JobID, "stacks", absent)
+		r.event(ctx, claim, "check.stack_absent")
+	}
 	if verify == "" && len(tools) == 0 {
 		// A patch that no check looked at must not pass for a checked one: say so in the job's
 		// events and the logs, where the Verifier and the owner can see it.

@@ -170,8 +170,12 @@ func (d Doctor) stacksWithoutPacks(p projectFile) []Result {
 	}
 	var out []Result
 	for _, s := range p.Stack {
-		if _, ok := d.Packs[s]; !ok {
+		pack, ok := d.Packs[s]
+		switch {
+		case !ok:
 			out = append(out, Result{"stack " + s, Warn, "no stack pack: patches are checked by `verify` alone", "make `verify` cover this stack's tests and linters, or add a pack in `.nightshift/stacks/" + s + "/pack.yaml`"})
+		case len(pack.Detect) > 0 && !slices.ContainsFunc(pack.Detect, func(f string) bool { return exists(d.Repo, f) }):
+			out = append(out, Result{"stack " + s, Warn, "none of " + strings.Join(pack.Detect, ", ") + " is in the repository: the pack's checks run once a patch adds one", "list only stacks the project has, or keep it if the first task adds them"})
 		}
 	}
 	return out

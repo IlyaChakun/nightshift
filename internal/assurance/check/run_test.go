@@ -74,3 +74,15 @@ func TestReportCompleteness(t *testing.T) {
 		}
 	}
 }
+
+// Regression (onboarding of a new tenant, 2026-11-29): "npm ERR! canceled" went back to Builder
+// as a code finding. It still blocks, under a rule that says the environment failed.
+func TestRunMarksAnEnvironmentFailure(t *testing.T) {
+	r := run(t, check.Options{Tools: []check.Tool{
+		{Name: "tsc", Command: "echo 'npm ERR! canceled' >&2; exit 1", Category: "code"},
+		{Name: "lint", Command: "echo 'a.ts:1 bad'; exit 1", Category: "code"},
+	}})
+	if len(r.New) != 2 || r.New[0].RuleID != "tsc"+check.EnvironmentSuffix || r.New[0].Category != "process" || r.New[1].RuleID != "lint.failed" || !check.Blocking(r.New) {
+		t.Fatalf("report: %+v", r.New)
+	}
+}

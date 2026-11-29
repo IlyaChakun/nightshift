@@ -26,7 +26,7 @@ Any language runs without a pack. The worker image (Debian slim, ADR 0009) has m
 
 1. **Toolchain.** `mise install` from the project's `mise.toml` or `.tool-versions`, run by the `toolchain` service (the only container that reaches the tool hosts); tools persist in the `agent-home` volume (ADR 0010). Go modules come from `modcache` (ADR 0008).
 2. **Dependencies.** `project.yaml: setup` (for example `npm ci`).
-3. **Checks.** `verify` gates every language; stack packs add L1 tools with SARIF.
+3. **Checks.** `verify` gates every language; stack packs add L1 tools with SARIF, for a listed stack only once one of its `detect` files is in the changed checkout. A tool that could not run for a reason outside the patch (the network, the package registry, the disk) blocks as `<tool>.environment`; when that is all that blocks, the task stops for a person instead of going back to Builder.
 
 Without a toolchain file the detected stack packs' default versions apply and `tenant doctor` proposes a `mise.toml`. Stacks that need root packages need a tenant worker image ("Later").
 

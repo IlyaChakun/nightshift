@@ -403,7 +403,7 @@ tools:
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{".nightshift/project.yaml": "stack: [demo]\nverify: \"true\"\n"}
+	files := map[string]string{".nightshift/project.yaml": "stack: [demo]\nverify: \"true\"\n", "demo.cfg": "x"}
 	r, q := fixtureFiles(t, agent{out: `{"summary":"ok"}`}, files)
 	r.AgentHome, r.Stacks = t.TempDir(), packs
 	if _, err := r.RunOne(t.Context()); err != nil {
@@ -421,6 +421,7 @@ func TestAProjectPackAddsItsOwnChecks(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
 		".nightshift/project.yaml":          "stack: [lang]\nverify: \"true\"\n",
+		"lang.cfg":                          "x",
 		".nightshift/stacks/lang/pack.yaml": "name: lang\ndetect: [lang.cfg]\ntoolchain: [sh]\ntools:\n  - { name: lang-lint, requires: sh, category: code, command: \"echo bad >&2; exit 1\" }\n",
 	}
 	r, q := fixtureFiles(t, agent{out: `{"summary":"ok"}`}, files)

@@ -9,5 +9,6 @@ On the owner's Mac, with a new repository that has only a README and the factory
 3. Commit the workflow, merge the PR, restart `nightshift`; `nightshift tenant doctor <name> --repo-dir <checkout of main>`: no FAIL line.
 4. Within a minute of the restart, one welcome note in the tenant's planning channel; no "Unstick pull request" task for a pull request that was open before.
 5. Queue one small task: it reaches a pull request whose CI reports. A pull request labelled `on-hold` never gets a health task.
+6. A docs-only task in a repository that lists a stack without its files: no tool of that stack runs (`check.stack_absent` in the job's events); a check that fails on the network shows `<tool>.environment` and the task stops for a person without a second Builder round.
 
 Status: pending

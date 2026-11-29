@@ -24,7 +24,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
-	"github.com/ilyachakun/nightshift/internal/assurance/check"
 	"github.com/ilyachakun/nightshift/internal/customization/stack"
 	"github.com/ilyachakun/nightshift/internal/execution/gitops"
 	"github.com/ilyachakun/nightshift/internal/execution/harness"
@@ -299,7 +298,7 @@ func (r *Runner) run(ctx context.Context, claim jobsapi.ClaimResponse) (jobsapi.
 
 // withOutputs adds what the job left besides its result: an acceptance job's evidence, then the
 // patch and its checks.
-func (r *Runner) withOutputs(ctx context.Context, claim jobsapi.ClaimResponse, workspace, evidence, verify string, tools []check.Tool, out jobsapi.CompleteRequest) (jobsapi.CompleteRequest, error) {
+func (r *Runner) withOutputs(ctx context.Context, claim jobsapi.ClaimResponse, workspace, evidence, verify string, tools []stackTool, out jobsapi.CompleteRequest) (jobsapi.CompleteRequest, error) {
 	if acceptanceJob(claim.Job) {
 		var err error
 		if out, err = r.withEvidence(claim, evidence, out); err != nil {
@@ -314,7 +313,7 @@ func (r *Runner) withOutputs(ctx context.Context, claim jobsapi.ClaimResponse, w
 
 // withPatch adds the attempt's patch to the result and runs the checks on it; a job that
 // changed nothing has no patch to check.
-func (r *Runner) withPatch(ctx context.Context, claim jobsapi.ClaimResponse, workspace, verify string, tools []check.Tool, out jobsapi.CompleteRequest) (jobsapi.CompleteRequest, error) {
+func (r *Runner) withPatch(ctx context.Context, claim jobsapi.ClaimResponse, workspace, verify string, tools []stackTool, out jobsapi.CompleteRequest) (jobsapi.CompleteRequest, error) {
 	base := claim.Job.BaseSHA
 	patch, err := r.Git.Diff(ctx, workspace, base)
 	if err != nil || len(patch) == 0 {

@@ -157,12 +157,29 @@ func (e *Error) Reason() string {
 		return "GitHub rate limit hit, try later"
 	case e.Status == http.StatusUnauthorized:
 		return "GitHub refused the token"
+	case e.Status == http.StatusForbidden && what == "code-scanning access":
+		return codeScanningRefusal(e.Body)
 	case e.Status == http.StatusForbidden:
 		return "the token has no " + what
 	case e.Status == http.StatusNotFound:
 		return "not found, or the token has no " + what
 	}
 	return fmt.Sprintf("GitHub answered status %d", e.Status)
+}
+
+// codeScanningRefusal tells a repository without code scanning from a token without access to it.
+// GitHub answers 403 to both; only the message differs (unverified wording, 2026-11-29: "Code
+// scanning is not enabled for this repository", "Advanced Security must be enabled ...",
+// "Resource not accessible by integration"). An unknown message gets wording true for both.
+func codeScanningRefusal(body string) string {
+	b := strings.ToLower(body)
+	switch {
+	case strings.Contains(b, "not enabled"), strings.Contains(b, "must be enabled"):
+		return "code scanning is not enabled on this repository"
+	case strings.Contains(b, "not accessible by integration"):
+		return "the token has no code-scanning access"
+	}
+	return "code scanning is off, or the token cannot read it"
 }
 
 func snippet(b []byte) string {

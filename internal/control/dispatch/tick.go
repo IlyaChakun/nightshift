@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -147,7 +148,7 @@ func (t *Ticker) tickTenant(ctx context.Context, name string, tenant config.Tena
 			t.Log.ErrorContext(ctx, "conductor: advance failed", "tenant", name, "task", task.ID, "state", task.State, "error", err)
 		}
 	}
-	t.teardownPreviews(ctx, tenant)
+	t.teardownPreviews(ctx, tenant, waitsForSlot(tenant, tasks))
 	if t.For != nil {
 		if err := t.For(tenant).AskEscalated(ctx, tenant); err != nil {
 			t.Log.ErrorContext(ctx, "conductor: escalation cards failed", "tenant", name, "error", err)
@@ -156,18 +157,42 @@ func (t *Ticker) tickTenant(ctx context.Context, name string, tenant config.Tena
 }
 
 // teardownEvery is how often a tenant's ended tasks are swept for previews. Each sweep reads the
-// project file from a fresh mirror, so it does not run on every tick.
-const teardownEvery = 10 * time.Minute
+// project file from a fresh mirror, so it does not run on every tick. While a task of a tenant with
+// a preview limit is in preview, and so may wait for a slot, the sweep runs every
+// teardownEveryWaiting: a slot an ended task holds then frees within a minute, not ten (a check
+// task of deploy/upgrade.sh waited 600 s for one on 2026-11-29).
+const (
+	teardownEvery        = 10 * time.Minute
+	teardownEveryWaiting = time.Minute
+)
+
+// waitsForSlot reports whether a task of the tenant may wait for a preview slot: the tenant
+// limits previews and a task is in preview.
+func waitsForSlot(tenant config.Tenant, tasks []bookdb.BookTask) bool {
+	if l := tenant.Capacity.Previews; l == nil || *l <= 0 {
+		return false
+	}
+	return slices.ContainsFunc(tasks, func(task bookdb.BookTask) bool { return flow.State(task.State) == flow.Preview })
+}
+
+// sweepDue reports whether a teardown sweep is due, last being the previous one.
+func sweepDue(last, now time.Time, waiting bool) bool {
+	every := teardownEvery
+	if waiting {
+		every = teardownEveryWaiting
+	}
+	return now.Sub(last) >= every
+}
 
 // teardownPreviews removes the previews of ended tasks, each under the step timeout, so a hung
 // deployer cannot hold the tenant's loop for longer than one step per task.
-func (t *Ticker) teardownPreviews(ctx context.Context, tenant config.Tenant) {
+func (t *Ticker) teardownPreviews(ctx context.Context, tenant config.Tenant, waiting bool) {
 	if t.For == nil {
 		return
 	}
 	now := time.Now()
 	t.mu.Lock()
-	due := now.Sub(t.swept[tenant.Name]) >= teardownEvery
+	due := sweepDue(t.swept[tenant.Name], now, waiting)
 	if due {
 		if t.swept == nil {
 			t.swept = map[string]time.Time{}

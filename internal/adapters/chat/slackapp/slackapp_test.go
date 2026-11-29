@@ -250,24 +250,30 @@ func TestSettleDropsTheButtonsAndShowsTheChoice(t *testing.T) {
 	defer srv.Close()
 	a := New(Options{BotToken: "test-bot", AppToken: "test-app", APIURL: srv.URL + "/"})
 	card := chatapi.MessageRef{Channel: "C1", ID: "101.2"}
-	if err := a.Settle(t.Context(), chatapi.Settle{Card: card, Note: "Chosen"}); err == nil {
+	applied := chatapi.Settle{Card: card, Note: "Chosen", Action: "approve", User: "U0OWNER"}
+	if err := a.Settle(t.Context(), applied); err == nil {
 		t.Fatal("a card whose click is unknown must not be rewritten")
 	}
 	var cb slack.InteractionCallback
 	cb.Type = slack.InteractionTypeBlockActions
 	cb.Channel.ID, cb.User.ID = "C1", "U0OWNER"
 	cb.Message.Timestamp, cb.Message.Text = "101.2", "the spec"
-	cb.Message.Blocks.BlockSet = blocks(chatapi.Card{Text: "the spec", Buttons: []chatapi.Button{{Action: "approve", Label: "Approve"}}, TaskID: "7", Version: 2})
+	cb.Message.Blocks.BlockSet = blocks(chatapi.Card{Text: "the spec", Buttons: []chatapi.Button{{Action: "approve", Label: "Approve"}, {Action: "reject", Label: "Reject"}}, TaskID: "7", Version: 2})
 	cb.ActionCallback.BlockActions = []*slack.BlockAction{{ActionID: "approve", Value: "7@2", Text: slack.TextBlockObject{Type: "plain_text", Text: "Approve"}}}
 	a.clicks.remember(cb)
-	if err := a.Settle(t.Context(), chatapi.Settle{Card: card, Note: "Chosen"}); err != nil {
+	// Review of #527: a second click on the same card, refused by the inbox, must not change what
+	// the card says was chosen.
+	cb.User.ID = "U0OTHER"
+	cb.ActionCallback.BlockActions = []*slack.BlockAction{{ActionID: "reject", Value: "7@2", Text: slack.TextBlockObject{Type: "plain_text", Text: "Reject"}}}
+	a.clicks.remember(cb)
+	if err := a.Settle(t.Context(), applied); err != nil {
 		t.Fatal(err)
 	}
 	if form.Get("ts") != "101.2" || form.Get("channel") != "C1" {
 		t.Fatalf("update went to %q/%q", form.Get("channel"), form.Get("ts"))
 	}
 	got := form.Get("blocks")
-	if strings.Contains(got, `"type":"actions"`) || !strings.Contains(got, "the spec") || !strings.Contains(got, "✅ Chosen: *Approve* — ") || !strings.Contains(got, "@U0OWNER") {
+	if strings.Contains(got, `"type":"actions"`) || !strings.Contains(got, "the spec") || !strings.Contains(got, "✅ Chosen: *Approve* — ") || !strings.Contains(got, "@U0OWNER") || strings.Contains(got, "U0OTHER") {
 		t.Fatalf("blocks after the click: %s", got)
 	}
 }

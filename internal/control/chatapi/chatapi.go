@@ -36,11 +36,14 @@ type Settler interface {
 	Settle(ctx context.Context, s Settle) error
 }
 
-// Settle names the card message a click was taken on and the word the note starts with, in the
-// chat language ("Chosen"); the adapter adds the pressed button and who pressed it.
+// Settle names the card message a click was taken on, the word the note starts with, in the chat
+// language ("Chosen"), and the click that was applied: its action and who pressed it. A later click
+// on the same card that was refused does not change what the card shows.
 type Settle struct {
-	Card MessageRef `json:"card"`
-	Note string     `json:"note"`
+	Card   MessageRef `json:"card"`
+	Note   string     `json:"note"`
+	Action string     `json:"action"`
+	User   string     `json:"user"`
 }
 
 // CardKind is one of the four message types of Lead (design section 7), or the spec card that the
@@ -102,7 +105,7 @@ type ChatEvent struct {
 	Kind        ChatEventKind `json:"kind"`
 	User        string        `json:"user"` // checked against owner and approvers
 	Thread      MessageRef    `json:"thread"`
-	MessageID   string        `json:"message_id,omitempty"` // unique per message; replies are keyed by it
+	MessageID   string        `json:"message_id,omitempty"` // unique per message; replies are keyed by it; for a button, the clicked card
 	Text        string        `json:"text,omitempty"`
 	Action      string        `json:"action,omitempty"`
 	TaskID      string        `json:"task_id,omitempty"`

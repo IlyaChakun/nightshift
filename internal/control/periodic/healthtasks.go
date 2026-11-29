@@ -56,10 +56,9 @@ type prFacts struct {
 	Since time.Time
 	// CI is the CI of each pull request's head, by prKey; a missing key means not read.
 	CI map[string]codehost.CIResult
-	// CIErr holds the read errors, by prKey.
+	// CIErr holds the read errors, by prKey; such a pull request waits for a later run.
 	CIErr map[string]error
-	// Reads is true when code reads CI: a pull request whose CI was not read in this run then
-	// waits for a later run instead of getting a task without facts.
+	// Reads is true when code read CI in this run.
 	Reads bool
 }
 
@@ -75,7 +74,8 @@ type HealthTasks struct {
 	Pool   *pgxpool.Pool
 	Mover  *flow.Mover
 	Source summary.RepoHealth
-	// Checks reads an idle pull request's CI; nil leaves the facts out.
+	// Checks reads an idle pull request's CI; nil opens no pull request task, since a task
+	// opens only on failing CI.
 	Checks PRChecks
 	Now    func() time.Time
 	Log    *slog.Logger

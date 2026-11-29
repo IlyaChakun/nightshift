@@ -208,7 +208,7 @@ func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
 // the counters of the last 24 hours. They never return a transcript, a token or raw rows.
 func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 	if on(ToolTimeline) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: its state and pull request number, its moves, its jobs with time, tokens and cost, and why a run stopped. Set full for whole texts."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: its state and pull request number, its moves, its jobs with time, tokens and cost, and why a run stopped. Set full for the whole text of the owner's messages, Lead's replies, the spec and handoffs."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in timelineIn) (*mcp.CallToolResult, timelineOut, error) {
 				out := timelineOut{Task: in.Task, Entries: []timelineEntry{}}
 				head, err := b.Task(ctx, in.Task)
@@ -247,7 +247,7 @@ func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 			})
 	}
 	if on(ToolCounters) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolCounters, Description: "Count the last 24 hours: tasks created and finished, agent jobs, tokens, cost in USD and model-limit hits."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolCounters, Description: "Count the last 24 hours: tasks created and finished, agent jobs, tokens, tokens read from the prompt cache, cost in USD and model-limit hits."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, summary.Counters, error) {
 				c, err := b.Counters(ctx, time.Now().Add(-countersWindow))
 				return nil, c, err
@@ -317,14 +317,10 @@ func (d Doors) Cancel(ctx context.Context, task int64) error {
 }
 
 // Timeline implements Backend. Its lines quote event payloads and the reasons in job results,
-// which come from agent runs, so they pass the outbox's masker as text leaving the host does.
+// which come from agent runs, so they pass the outbox's masker as text leaving the host does,
+// before they are cut, so a secret across a cut is masked whole.
 func (d Doors) Timeline(ctx context.Context, task int64) ([]summary.Entry, error) {
-	entries, err := summary.Timeline(ctx, d.Doors.Pool, d.Tenant.Name, task)
-	m := d.masker()
-	for i := range entries {
-		entries[i].Who, entries[i].What, entries[i].Full = m.String(entries[i].Who), m.String(entries[i].What), m.String(entries[i].Full)
-	}
-	return entries, err
+	return summary.MaskedTimeline(ctx, d.Doors.Pool, d.Tenant.Name, task, d.masker().String)
 }
 
 // masker is the outbox's masker, or a default one without an outbox.

@@ -20,7 +20,8 @@ import (
 var ErrNoTask = errors.New("no such task")
 
 // Entry is one line of a task's timeline: when, who, what. What is cut to one terminal line;
-// Full is the same text up to maxFull, for a reader that wants the whole spec or reply.
+// Full is the whole text, up to maxFull, of an event the owner, Lead or the conductor wrote
+// (fullKinds), and empty for any other line.
 type Entry struct {
 	At   time.Time
 	Who  string
@@ -49,44 +50,81 @@ func Timeline(ctx context.Context, pool *pgxpool.Pool, tenant string, taskID int
 	return BuildTimeline(events, jobs), nil
 }
 
+// MaskedTimeline is Timeline for text that leaves the host: mask runs on every text before it is
+// cut (see BuildMaskedTimeline).
+func MaskedTimeline(ctx context.Context, pool *pgxpool.Pool, tenant string, taskID int64, mask Mask) ([]Entry, error) {
+	q := bookdb.New(pool)
+	if _, err := TaskOf(ctx, pool, tenant, taskID); err != nil {
+		return nil, err
+	}
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: taskID, Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("summary: events: %w", err)
+	}
+	jobs, err := q.AllTaskJobs(ctx, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("summary: jobs: %w", err)
+	}
+	return BuildMaskedTimeline(events, jobs, mask), nil
+}
+
 // maxDetail bounds the text of one line, so a long error does not flood the terminal.
 const maxDetail = 160
 
 // maxFull bounds the full text of one entry: a whole spec fits, a runaway log does not.
 const maxFull = 8000
 
-// entry is a timeline line with text in both lengths.
-func entry(at time.Time, who, text string) Entry {
-	full := strings.Join(strings.Fields(text), " ")
-	if r := []rune(full); len(r) > maxFull {
-		full = string(r[:maxFull]) + "..."
+// fullKinds are the events whose whole text a reader may ask for: what the owner, Lead and the
+// conductor wrote about the task. Worker events and job results never get a full text, since they
+// carry tool output from the agent's run.
+var fullKinds = []string{"task_created", "owner_message", "lead.reply", "lead.spec", "handoff", "builder.returned", "patch.rejected"}
+
+// Mask hides secrets in a text before it is cut, so a secret across a cut cannot leak in part.
+type Mask func(string) string
+
+// entry is a timeline line. text is masked, then cut to one line; full, when not empty, is masked,
+// then cut to maxFull, keeping its line breaks.
+func entry(at time.Time, who, text, full string, mask Mask) Entry {
+	e := Entry{At: at, Who: mask(who), What: clip(mask(text))}
+	if full != "" {
+		full = mask(full)
+		if r := []rune(full); len(r) > maxFull {
+			full = string(r[:maxFull]) + "..."
+		}
+		e.Full = full
 	}
-	return Entry{At: at, Who: who, What: clip(full), Full: full}
+	return e
 }
 
 // BuildTimeline merges events and jobs into one list in time order. Each job gives a line when
 // it was queued and one when it ended, with its exit, time, tokens, cost and, unless it was
 // done, the reason from its result.
 func BuildTimeline(events []bookdb.BookEvent, jobs []bookdb.BookJob) []Entry {
+	return BuildMaskedTimeline(events, jobs, func(s string) string { return s })
+}
+
+// BuildMaskedTimeline is BuildTimeline for text that leaves the host: mask runs on every text
+// before it is cut.
+func BuildMaskedTimeline(events []bookdb.BookEvent, jobs []bookdb.BookJob, mask Mask) []Entry {
 	var out []Entry
 	for _, e := range events {
-		out = append(out, entry(e.CreatedAt.Time, e.Actor, eventText(e)))
+		out = append(out, entry(e.CreatedAt.Time, e.Actor, eventText(e), fullText(e), mask))
 	}
 	for _, j := range jobs {
 		name := fmt.Sprintf("job %d", j.ID)
-		out = append(out, entry(j.CreatedAt.Time, j.Role, fmt.Sprintf("%s queued on %s%s", name, j.Provider, asked(j.Payload))))
+		out = append(out, entry(j.CreatedAt.Time, j.Role, fmt.Sprintf("%s queued on %s%s", name, j.Provider, asked(j.Payload)), "", mask))
 		switch {
 		case j.FinishedAt.Valid:
-			out = append(out, entry(j.FinishedAt.Time, j.Role, name+" "+jobEnd(j)))
+			out = append(out, entry(j.FinishedAt.Time, j.Role, name+" "+jobEnd(j), "", mask))
 		case j.State == "running" && j.StartedAt.Valid:
-			out = append(out, entry(j.StartedAt.Time, j.Role, fmt.Sprintf("%s running, attempt %d", name, j.Attempt)))
+			out = append(out, entry(j.StartedAt.Time, j.Role, fmt.Sprintf("%s running, attempt %d", name, j.Attempt), "", mask))
 		case j.State != "queued" && j.State != "running":
 			// A canceled job keeps no end time: say so at the last time it has.
 			when := j.CreatedAt.Time
 			if j.StartedAt.Valid {
 				when = j.StartedAt.Time
 			}
-			out = append(out, entry(when, j.Role, name+" "+j.State+" (no end time)"))
+			out = append(out, entry(when, j.Role, name+" "+j.State+" (no end time)", "", mask))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Entry) int { return a.At.Compare(b.At) })
@@ -101,6 +139,22 @@ func eventText(e bookdb.BookEvent) string {
 	}
 	if len(p) == 0 {
 		return e.Kind
+	}
+	return e.Kind + " " + string(e.Payload)
+}
+
+// fullText is the whole text of an event of fullKinds: its `text` or `note` field with its line
+// breaks, else its payload as JSON. Other events have none.
+func fullText(e bookdb.BookEvent) string {
+	if !slices.Contains(fullKinds, e.Kind) {
+		return ""
+	}
+	var p map[string]any
+	_ = json.Unmarshal(e.Payload, &p)
+	for _, k := range []string{"text", "note"} {
+		if v, ok := p[k].(string); ok && v != "" {
+			return e.Kind + " " + v
+		}
 	}
 	return e.Kind + " " + string(e.Payload)
 }

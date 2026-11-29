@@ -121,3 +121,32 @@ func TestTimelineFromTheBook(t *testing.T) {
 		t.Fatalf("another tenant's task: %v", err)
 	}
 }
+
+// Review regression: the door's masker ran after the cut, so a secret across the cut matched no
+// pattern and leaked in part; and a whole text was offered for worker events, which carry tool
+// output. The mask runs first, and only the owner's, Lead's and the conductor's texts are whole.
+func TestMaskedTimelineMasksBeforeTheCutAndKeepsWorkerOutputShort(t *testing.T) {
+	t.Parallel()
+	secret := "sk-" + strings.Repeat("z", 40) // built, so no scanner takes it for a credential
+	mask := func(s string) string { return strings.ReplaceAll(s, secret, "[masked]") }
+	long := strings.Repeat("a", 140) + secret
+	events := []bookdb.BookEvent{
+		{Kind: "lead.reply", Actor: "lead", Payload: []byte(`{"text":"` + long + `\nline two"}`), CreatedAt: at(0)},
+		{Kind: "worker.output", Actor: "builder", Payload: []byte(`{"out":"` + long + `"}`), CreatedAt: at(1)},
+	}
+	got := summary.BuildMaskedTimeline(events, nil, mask)
+	if len(got) != 2 {
+		t.Fatalf("entries %+v", got)
+	}
+	for _, e := range got {
+		if strings.Contains(e.What+e.Full, "zzzz") {
+			t.Errorf("a part of the secret leaked: %+v", e)
+		}
+	}
+	if !strings.Contains(got[0].Full, "[masked]\nline two") {
+		t.Errorf("lead reply full text %q, want it masked with its line break", got[0].Full)
+	}
+	if got[1].Full != "" {
+		t.Errorf("a worker event got a full text: %q", got[1].Full)
+	}
+}

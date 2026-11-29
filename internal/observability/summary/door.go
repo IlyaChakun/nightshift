@@ -50,8 +50,9 @@ type Counters struct {
 	Tokens        int64     `json:"tokens"`
 	CostUSD       float64   `json:"cost_usd"`
 	LimitHits     int64     `json:"limit_hits"`
-	// CacheReadTokens are read again from the prompt cache on every model call; Tokens leaves
-	// them out, and they are where a long session's spend hides.
+	// CacheReadTokens are read again from the prompt cache on every model call, where a long
+	// session's spend hides. Claude reports them apart from Tokens; Codex counts them inside its
+	// input tokens too, so for Codex jobs they overlap Tokens.
 	CacheReadTokens int64 `json:"cache_read_tokens"`
 }
 

@@ -8,4 +8,4 @@ Plan: `docs/plan/phase-5/README.md`, item N13; source: the owner's report of 202
 
 Expect: each line once, even if Builder revises the patch or the train runs again. Not proven on fakes: the real pull request URL from the code host and how Slack shows the link.
 
-Status: pending
+Status: passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here).

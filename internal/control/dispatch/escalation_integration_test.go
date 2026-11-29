@@ -407,3 +407,57 @@ func TestADoorContinueGivesAThreadlessTaskAThread(t *testing.T) {
 		t.Fatal("no answer to the Continue")
 	}
 }
+
+// T4, replay of sandbox task #1033 (live check 2026-11-29): the acceptance escalated, the owner
+// pressed Continue, Builder ran on a head it had nothing to change on and the task escalated
+// again. Continue now brings the preview back and runs a new acceptance on the same head, with
+// no Builder job.
+func TestContinueAfterAnAcceptanceEscalationRunsAcceptanceAgain(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.withVerifier()
+	r.toAcceptance()
+	r.completeAcceptance(`{"verdict":"escalate","summary":"one scenario needs a person","escalation_reason":"one scenario cannot be observed in the preview"}`)
+	r.advance()
+	if r.task.State != string(flow.Escalated) {
+		t.Fatalf("task in %s, want escalated", r.task.State)
+	}
+	builder, head, accepted := r.lastJob().ID, r.task.HeadSha.String, r.verifierJob().ID
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.Continue, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	if r.task.State != string(flow.Preview) {
+		t.Fatalf("Continue moved the task to %s, want preview", r.task.State)
+	}
+	r.advance() // the preview is up again; a new acceptance job is queued
+	if r.task.State != string(flow.Acceptance) || r.lastJob().ID != builder || r.task.HeadSha.String != head {
+		t.Fatalf("task in %s on %s, last Builder job %d (was %d)", r.task.State, r.task.HeadSha.String, r.lastJob().ID, builder)
+	}
+	if job := r.verifierJob(); job.ID == accepted || !strings.Contains(string(job.Payload), `"mode": "acceptance"`) {
+		t.Fatalf("no new acceptance job after Continue: %d %s", job.ID, job.Payload)
+	}
+}
+
+// After a review escalation, Continue runs the Verifier's review again on the same head.
+func TestContinueAfterAReviewEscalationReviewsAgain(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.withGate(config.Review{Mode: "all"}, "solo")
+	r.withVerifier()
+	r.toReview("feature.txt")
+	r.advance() // the review job is queued
+	reviewed := r.verifierJob().ID
+	r.verdict(`{"verdict":"escalate","summary":"the spec contradicts the owner","escalation_reason":"the spec asks for two items, the owner for three"}`)
+	r.advance()
+	if r.task.State != string(flow.Escalated) {
+		t.Fatalf("task in %s, want escalated", r.task.State)
+	}
+	builder := r.lastJob().ID
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.Continue, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance() // a new review job is queued on the same head
+	if r.task.State != string(flow.Review) || r.lastJob().ID != builder || r.verifierJob().ID == reviewed {
+		t.Fatalf("task in %s, Builder job %d (was %d), Verifier job %d (was %d)", r.task.State, r.lastJob().ID, builder, r.verifierJob().ID, reviewed)
+	}
+}

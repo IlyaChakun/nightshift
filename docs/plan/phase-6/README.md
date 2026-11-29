@@ -16,6 +16,7 @@ Done when: a Slack task ends with an evidence card and a torn-down preview on `c
 - Found (2026-11-27): no acceptance job runs. The gate moves a task out of `acceptance` at once and `dispatch.HiddenScenarios` has no caller outside tests, so P5 starts with [P5a](P5a-acceptance-leg.md), then [P5b](P5b-deployments-card-evidence.md), then the live run (P5c). P3 `script` and `external` wait for their first tenant ([decision](../../decisions.md), 2026-11-26).
 - Last done (2026-11-28, P5a and P5b): a task in `acceptance` with hidden scenarios and a Verifier gets a read-only acceptance job on its preview; `pass` accepts it and queues one "Ready for acceptance" card with the preview URL, the screenshots and video the runner kept, the job's duration and cost; `return` sends behavior findings to Builder. T4 on the twins; merged, live checks pending ([P5a](../../live-checks/P5a-acceptance-leg.md), [P5b](../../live-checks/P5b-evidence-card.md)).
 - Last done (2026-11-29): P5c, the live run on `compose-local`, passed as MVP validation V4 to V6 (`docs/plan/mvp-validation/README.md`), which meets this phase's Done criterion.
+- Last done (2026-11-29, P7): the acceptance prompt carries the spec and every owner message, the latest winning; Continue after the Verifier stopped a task resumes its review, or its acceptance through `preview`, on the same head. T4 on the twins and a journey replay; merged, live check pending.
 - Next: leftovers only: P3 waits for its first tenant, P6e is proposed, a preview back on demand is open; live checks P5a (failing-scenario path), P6a, P6c (held second task, conflicting revert) and P6d.
 - Open (P6d): a torn-down preview is not brought back on demand yet; the card keeps its dead preview URL.
 - Open (P6c): the revert pull request merges on code-host checks alone; design section 7 asks for L1 and L2 on it too, which needs a model-free check job in the worker (the train itself reruns only code-host CI). Proposed: [P6e](P6e-revert-checks.md).
@@ -32,6 +33,7 @@ Done when: a Slack task ends with an evidence card and a torn-down preview on `c
 - [x] P6a–P6d. Preview teardown, preview limit, revert pull request, `preview_hours`; live checks pending
 - [ ] P6e. [L1 and L2 on the revert pull request](P6e-revert-checks.md) (proposed)
 - [ ] Bring a torn-down preview back on demand (open after P6d)
+- [x] P7. The Verifier judges against the owner's latest words in acceptance too, and Continue after a Verifier stop runs the Verifier again, not Builder (live check 2026-11-29, sandbox tasks #1031 and #1033); merged, [live check pending](../../live-checks/P7-continue-after-verifier.md)
 
 ## Scope and open work
 

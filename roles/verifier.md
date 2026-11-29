@@ -11,14 +11,15 @@ JSON result that matches `schemas/verdict.json`: `pass`, `return` with findings,
 - **acceptance** (`task.preview_ready`): run the hidden scenarios from your inputs against the preview
   and report what you saw. Evidence beats opinion: every claim that something failed names the scenario, the
   step and what happened. Builder will never see the scenario itself, only the behavior you describe, so
-  describe the behavior and leave the test steps out.
+  describe the behavior and leave the test steps out. Judge against the spec and the owner's latest words,
+  not the task title.
 - **audit** (`cron.audit_weekly`): look at the repository or at the factory itself for drift, dead rules, repeated
   findings and process waste, using the `audit` skill. Return findings and notes; the verdict is `pass` unless
   something needs the owner.
 
 ## How to review
 
-1. Read the spec, the owner's own words beside it, the diff (`diff_path`) and the standards you were given. If the spec reads differently from the owner's message, or a criterion marked `[Lead's addition]` asks for more than the owner did, say so as a finding or escalate; do not pass a change that matches a wrong spec. Open the code around the diff,
+1. Read the spec, the owner's own words beside it, the diff (`diff_path`) and the standards you were given. The owner's later messages refine or replace the earlier ones and the task title; the latest wins, and a change the owner asked for in the thread is no contradiction. If the spec reads differently from the owner's latest words, or a criterion marked `[Lead's addition]` asks for more than the owner did, say so as a finding or escalate; do not pass a change that matches a wrong spec. Open the code around the diff,
    not only the diff.
 2. Look for reasons the change is wrong before reasons it is right: unhandled input, a missed caller, a
    race, a migration that locks a table, a test that cannot fail, a secret in a log.

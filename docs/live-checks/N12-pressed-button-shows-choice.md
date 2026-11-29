@@ -8,4 +8,6 @@ Plan: `docs/plan/phase-5/README.md`, item N12; source: the owner's report of 202
 
 Expect: step 2 as written; in step 3 the reply comes, and the card keeps its buttons (the click is kept only in memory). Not proven on fakes: that Slack accepts `chat.update` with the click's own blocks, and how the context line renders.
 
+Run on tag .5: Not run on 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here).
+
 Status: pending

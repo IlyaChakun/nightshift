@@ -246,7 +246,7 @@ func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
 			})
 	}
 	if on(ToolContinue) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolContinue, Description: "Press Continue on the Decision needed card of an escalated task: Builder runs it again with a fresh budget. Only when the owner said so. Refuses a task that is not escalated and a replaced card."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolContinue, Description: "Press Continue on the Decision needed card of an escalated task: the step that stopped runs again (the Verifier's review or acceptance when the Verifier stopped it, otherwise Builder). Only when the owner said so. Refuses a task that is not escalated and a replaced card."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in continueIn) (*mcp.CallToolResult, okOut, error) {
 				if err := needCard(ToolContinue, in.Card); err != nil {
 					return nil, okOut{}, err

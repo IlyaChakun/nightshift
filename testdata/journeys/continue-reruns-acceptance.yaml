@@ -1,0 +1,24 @@
+# The same stop as rebuild-after-verifier, after the fix: Continue brings the preview up again and
+# a new acceptance runs on the same head. No finding.
+now: 20
+state: human_review
+pr: 73
+events:
+  - { at: 0, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 0.1, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 0.5, kind: task.moved, from: building, to: checks, move: pr_opened }
+  - { at: 1, kind: task.moved, from: checks, to: review, move: all_green }
+  - { at: 2, kind: task.moved, from: review, to: preview, move: verifier_ok }
+  - { at: 2.2, kind: task.moved, from: preview, to: acceptance, move: env_up }
+  - { at: 3.2, kind: task.moved, from: acceptance, to: escalated, move: escalate }
+  - { at: 6.1, kind: task.moved, from: escalated, to: preview, move: continue }
+  - { at: 6.3, kind: task.moved, from: preview, to: acceptance, move: env_up }
+  - { at: 7.2, kind: task.moved, from: acceptance, to: human_review, move: accepted }
+jobs:
+  - { id: 1, role: builder, state: done, created: 0.2, finished: 0.4 }
+  - { id: 2, role: verifier, state: done, created: 1.1, finished: 1.9 }
+  - { id: 3, role: verifier, state: done, created: 2.3, finished: 3.1 }
+  - { id: 4, role: verifier, state: done, created: 6.4, finished: 7.1 }
+cards:
+  - { at: 0.6, text: "Builder opened pull request #73" }
+want: []

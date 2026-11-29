@@ -157,3 +157,31 @@ func TestAFailedAcceptanceCountsAndHidesQuotes(t *testing.T) {
 		t.Fatalf("the next review rechecks acceptance findings: %s", p)
 	}
 }
+
+// T4, replay of sandbox task #1031 (live check 2026-11-29): the owner asked for two items, then
+// wrote in the thread "exactly three items, not two"; the acceptance job saw only the task title
+// and escalated, saying the spec contradicts the owner. The acceptance prompt now carries the
+// owner's words with the rule that the latest wins.
+func TestAcceptanceSeesTheOwnersLaterWords(t *testing.T) {
+	r := newRig(t)
+	r.withVerifier()
+	r.say("task_created", "Add a list with two items")
+	r.say("owner_message", "exactly three items, not two")
+	r.toAcceptance()
+	var payload struct {
+		Inputs struct {
+			Mode string `json:"mode"`
+		} `json:"inputs"`
+		Prompt string `json:"prompt"`
+	}
+	if err := json.Unmarshal(r.verifierJob().Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Inputs.Mode != "acceptance" {
+		t.Fatalf("the last Verifier job is a %s job", payload.Inputs.Mode)
+	}
+	first, latest := strings.Index(payload.Prompt, "two items"), strings.Index(payload.Prompt, "exactly three items, not two")
+	if first < 0 || latest < first || !strings.Contains(payload.Prompt, "judge against the latest") {
+		t.Fatalf("the acceptance prompt lacks the owner's words, oldest first, and the rule: %s", payload.Prompt)
+	}
+}

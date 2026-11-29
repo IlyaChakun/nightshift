@@ -128,6 +128,10 @@ type Task struct {
 	NeedsHumanReview bool
 	// BudgetExhausted is true once iterations, tokens or hours are used up.
 	BudgetExhausted bool
+	// StoppedIn and StoppedBy are the state an escalated task left and the event that moved it,
+	// so Continue resumes the step that stopped (see continueTo).
+	StoppedIn State
+	StoppedBy Event
 }
 
 // ErrNotAllowed means the event does not apply in the task's state.
@@ -250,8 +254,28 @@ func Next(t Task, e Event) (State, error) {
 		return Escalated, nil
 	case e == Accepted && t.NeedsHumanReview:
 		return HumanReview, nil
+	case e == Continue:
+		return continueTo(t), nil
 	}
 	return to, nil
+}
+
+// continueTo is where Continue takes an escalated task. When the Verifier asked for a person, or
+// its job failed, in review or acceptance, the Verifier runs again on the same head: Builder has
+// nothing to change (live check 2026-11-29: Builder "changed nothing" and the task escalated
+// again). Acceptance resumes at preview, which brings the preview up again if it went away.
+// Every other stop goes back to Builder.
+func continueTo(t Task) State {
+	if t.StoppedBy != Escalate && t.StoppedBy != JobFailed {
+		return Building
+	}
+	switch t.StoppedIn { //nolint:exhaustive // only the Verifier's own steps resume
+	case Review:
+		return Review
+	case Acceptance:
+		return Preview
+	}
+	return Building
 }
 
 // Apply returns the task after the event: the new state and the updated return counter.

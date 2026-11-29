@@ -9,4 +9,6 @@ Plan: `docs/plan/phase-5/README.md`, item N14; source: the owner's report of 202
 
 Expect: steps 2 to 4 as written; a task that escalates gets the "Decision needed" card and no stall note (regression of 2026-11-29 on tag .5); after a restart of `nightshift` a task gets a new status message (the slot is kept in memory). Not proven on fakes: Slack's `chat.update` on the status message and how the lines render.
 
+Run on tag .5: The status message (steps 2 and 3) passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here). Not run: the stall note. Found: the final status ticks "Ждёт Approve человека" when no approval was asked (fix in the thread that owns the status message).
+
 Status: pending

@@ -1,8 +1,9 @@
 // Package journey judges whether a task moved the way its owner expects: it reached a pull
 // request in time, it never sat idle on the factory's turn, it did not repeat one failure, every
-// owner message got an answer, and the chat thread named the pull request. The checks read a
-// task's history only; they decide nothing and move nothing. The pre-upgrade scenario run and
-// the replay tests of real defects share them (docs/plan/journeys/README.md).
+// owner message got an answer, the chat thread named the pull request, and Continue after the
+// Verifier stopped the task did not send it to Builder. The checks read a task's history only;
+// they decide nothing and move nothing. The pre-upgrade scenario run and the replay tests of real
+// defects share them (docs/plan/journeys/README.md).
 package journey
 
 import (
@@ -73,6 +74,7 @@ const (
 	RuleLoop       = "loop"
 	RuleUnanswered = "unanswered"
 	RulePRInThread = "pr_in_thread"
+	RuleRebuild    = "rebuild_after_verifier"
 )
 
 // Finding is one defect in a task's history.
@@ -92,6 +94,30 @@ func Check(h History, now time.Time, l Limits) []Finding {
 	out = append(out, loop(h, l)...)
 	out = append(out, unanswered(h, now, l)...)
 	out = append(out, prInThread(h, now, l)...)
+	out = append(out, rebuildAfterVerifier(h)...)
+	return out
+}
+
+// rebuildAfterVerifier: Continue after the Verifier stopped the task in review or acceptance
+// sent it to Builder, which has nothing to change on the same head (sandbox task #1033, live
+// check 2026-11-29). Continue should run the Verifier again.
+func rebuildAfterVerifier(h History) []Finding {
+	var out []Finding
+	var stop Event
+	for _, e := range h.Events {
+		if e.Kind != "task.moved" {
+			continue
+		}
+		if e.To == string(flow.Escalated) {
+			stop = e
+			continue
+		}
+		verifier := (stop.From == string(flow.Review) || stop.From == string(flow.Acceptance)) &&
+			(stop.Move == string(flow.Escalate) || stop.Move == string(flow.JobFailed))
+		if e.Move == string(flow.Continue) && e.To == string(flow.Building) && verifier {
+			out = append(out, Finding{RuleRebuild, fmt.Sprintf("Continue at %s sent the task to Builder after the Verifier stopped it in %s", e.At.UTC().Format("15:04"), stop.From)})
+		}
+	}
 	return out
 }
 

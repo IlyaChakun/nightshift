@@ -1,0 +1,29 @@
+# A task that moves as the owner expects: every message answered, the pull request within the
+# bound and named in the thread. No finding.
+now: 90
+state: human_review
+pr: 3
+events:
+  - { at: 0, kind: task_created, text: "Add a greeting script" }
+  - { at: 0.1, kind: task.moved, from: idea, to: grilling, move: lead_started }
+  - { at: 1, kind: lead.reply, text: "Should it print the date too?" }
+  - { at: 2, kind: owner_message, text: "No, just the greeting" }
+  - { at: 3, kind: lead.reply, text: "Spec: one script that prints the greeting." }
+  - { at: 3, kind: task.moved, from: grilling, to: spec, move: docs_drafted }
+  - { at: 4, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 4.1, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 6, kind: task.moved, from: building, to: checks, move: pr_opened }
+  - { at: 7, kind: task.moved, from: checks, to: review, move: all_green }
+  - { at: 9, kind: task.moved, from: review, to: preview, move: verifier_ok }
+  - { at: 10, kind: task.moved, from: preview, to: acceptance, move: env_up }
+  - { at: 11, kind: task.moved, from: acceptance, to: human_review, move: accepted }
+jobs:
+  - { id: 1, role: lead, state: done, created: 0.1, finished: 1 }
+  - { id: 2, role: lead, state: done, created: 2.1, finished: 3 }
+  - { id: 3, role: builder, state: done, created: 4.2, finished: 5.9 }
+  - { id: 4, role: verifier, state: done, created: 7.1, finished: 8.9 }
+cards:
+  - { at: 1, text: "Should it print the date too?" }
+  - { at: 3, text: "Spec: one script that prints the greeting." }
+  - { at: 6.1, text: "#7 Add a greeting script: pull request #3 is open, checks run." }
+want: []

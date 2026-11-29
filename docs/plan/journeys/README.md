@@ -1,0 +1,23 @@
+# Stream — Real-life journeys before each upgrade
+
+Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-11-29 ("давай делай" on the coordinator's proposal): unit and scenario tests check each part alone, while the defects of the first real tenant came from the joins and from real data. A 180 KB patch ending in a blank context line never applied and its task sat in `building` with no word in Slack; an owner question got no answer; the thread never named the pull request.
+
+Done when: every item below is merged with its test, `deploy/upgrade.sh` runs the journeys before it tags a release, and one upgrade on the owner's Mac ran them green (live check `docs/live-checks/J2-journeys-before-upgrade.md`).
+
+## Status
+
+- Last done: J1, the journey checks and the replays of the two defective tasks of 2026-11-29.
+- Next: J2, the live journeys on the sandbox tenant inside `deploy/upgrade.sh`.
+- Open: J3 waits for the patch fix of the thread on stuck tasks (it owns `internal/execution/gitops/gitops.go` and the conductor).
+
+## Rules for this stream
+
+- Live journeys cost model tokens: they run before a stable upgrade, never on a pull request.
+- A real defect of a live run becomes a synthetic replay in `testdata/journeys/` in the PR that fixes it or, when another thread fixes it, in this stream. No real tenant data in the repository.
+- The checks only read a task's history; they never move a task.
+
+## Items
+
+- [x] J1. `test(journey): the task moves as its owner expects` — `internal/observability/journey` checks a task's history: a pull request within the bound after approval, never idle on the factory's turn, no repeated failure or Builder loop, every owner message answered, the pull request named in the thread; replays in `testdata/journeys/` of the stuck large-doc task and the unanswered PR-link question
+- [ ] J2. `feat(deploy): journeys before each upgrade` — `nightshift journey run` on the development stack's sandbox tenant: a large document that ends in a blank line, an owner question in the thread, an Edit on the spec; each task is judged by J1's checks; `deploy/upgrade.sh` fails on a finding; runbook and live check
+- [ ] J3. `test(gitops): patches survive the round trip` — Diff in the worker, apply in nightshift, for a trailing blank context line, trailing whitespace, no final newline, CRLF, a 200 KB file, a binary file, a rename and a mode change

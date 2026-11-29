@@ -5,6 +5,7 @@ Observability plane (ADR 0026, design file `docs/design/11-observability.md`): w
 | Package | Owns |
 |---|---|
 | `summary` | the morning summary, the digest, `/ns status`, repository health and one task's timeline |
+| `journey` | whether a task moved as its owner expects: pull request in time, never idle, no loop, every message answered |
 
 ## Rules
 

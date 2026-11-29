@@ -1,0 +1,137 @@
+package journey_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ilyachakun/nightshift/internal/observability/journey"
+)
+
+const journeyDir = "../../../testdata/journeys"
+
+// replay is a history in testdata/journeys: times are minutes after a fixed start.
+type replay struct {
+	Now    float64
+	State  string
+	PR     int
+	Events []struct {
+		At                         float64
+		Kind, From, To, Move, Text string
+	}
+	Jobs []struct {
+		ID                int64
+		Role, State       string
+		Created, Finished float64
+	}
+	Cards []struct {
+		At   float64
+		Text string
+	}
+	Want []string
+}
+
+var start = time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC)
+
+func at(minutes float64) time.Time { return start.Add(time.Duration(minutes * float64(time.Minute))) }
+
+func (r replay) history() journey.History {
+	h := journey.History{State: r.State, PR: r.PR}
+	for _, e := range r.Events {
+		h.Events = append(h.Events, journey.Event{At: at(e.At), Kind: e.Kind, From: e.From, To: e.To, Move: e.Move, Text: e.Text})
+	}
+	for _, j := range r.Jobs {
+		job := journey.Job{ID: j.ID, Role: j.Role, State: j.State, Created: at(j.Created)}
+		if j.Finished > 0 {
+			job.Finished = at(j.Finished)
+		}
+		h.Jobs = append(h.Jobs, job)
+	}
+	for _, c := range r.Cards {
+		h.Cards = append(h.Cards, journey.Card{At: at(c.At), Text: c.Text})
+	}
+	return h
+}
+
+// TestReplays checks every history in testdata/journeys: each real defect of a live run becomes
+// one there, with the findings it must raise.
+func TestReplays(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob(filepath.Join(journeyDir, "*.yaml"))
+	if err != nil || len(files) < 5 {
+		t.Fatalf("replays: %v %v", files, err)
+	}
+	for _, file := range files {
+		t.Run(strings.TrimSuffix(filepath.Base(file), ".yaml"), func(t *testing.T) {
+			t.Parallel()
+			raw, err := os.ReadFile(file) //nolint:gosec // G304: a path from a glob of the replay directory
+			if err != nil {
+				t.Fatal(err)
+			}
+			var r replay
+			if err := yaml.Unmarshal(raw, &r); err != nil {
+				t.Fatal(err)
+			}
+			found := journey.Check(r.history(), at(r.Now), journey.DefaultLimits())
+			var rules []string
+			for _, f := range found {
+				rules = append(rules, f.Rule)
+			}
+			if !slices.Equal(rules, r.Want) && (len(rules) > 0 || len(r.Want) > 0) {
+				t.Errorf("findings %v, want %v:\n%v", rules, r.Want, found)
+			}
+		})
+	}
+}
+
+func TestAPullRequestNumberIsMatchedWhole(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "checks", PR: 3,
+		Events: []journey.Event{{At: at(0), Kind: "task.moved", Move: "pr_opened"}},
+		Cards:  []journey.Card{{At: at(1), Text: "pull request #30 is open"}}}
+	found := journey.Check(h, at(30), journey.DefaultLimits())
+	if len(found) != 1 || found[0].Rule != journey.RulePRInThread {
+		t.Fatalf("#30 must not count as #3: %v", found)
+	}
+	h.Cards = append(h.Cards, journey.Card{At: at(2), Text: "https://github.com/example-owner/example-solo/pull/3"})
+	if found := journey.Check(h, at(30), journey.DefaultLimits()); len(found) != 0 {
+		t.Fatalf("a link to the pull request names it: %v", found)
+	}
+}
+
+func TestACanceledTaskOwesNoPullRequest(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "canceled",
+		Events: []journey.Event{{At: at(0), Kind: "task.moved", Move: "approve"}}}
+	if found := journey.Check(h, at(120), journey.DefaultLimits()); len(found) != 0 {
+		t.Fatalf("a canceled task is not late: %v", found)
+	}
+}
+
+func TestALatePullRequestIsAFindingEvenOnceOpened(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "released",
+		Events: []journey.Event{
+			{At: at(0), Kind: "task.moved", Move: "approve"},
+			{At: at(50), Kind: "task.moved", Move: "pr_opened"},
+		}}
+	found := journey.Check(h, at(60), journey.DefaultLimits())
+	if len(found) != 1 || found[0].Rule != journey.RuleToPR || !strings.Contains(found[0].Detail, "50m0s") {
+		t.Fatalf("got %v", found)
+	}
+}
+
+func TestAnOwnerTurnIsNeverStalled(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"spec", "human_review", "escalated", "released"} {
+		h := journey.History{State: state, Events: []journey.Event{{At: at(0), Kind: "task.moved"}}}
+		if found := journey.Check(h, at(600), journey.DefaultLimits()); len(found) != 0 {
+			t.Errorf("%s waits for a person, not the factory: %v", state, found)
+		}
+	}
+}

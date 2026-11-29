@@ -14,6 +14,8 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
 // decisionCards are the "Decision needed" cards queued for the rig's task.
@@ -328,5 +330,38 @@ func TestAReplyToAFinishedTaskIsRefused(t *testing.T) {
 	}
 	if after, _ := r.q.ListTaskEvents(ctx, taskID(r.task.ID)); len(after) != len(before) {
 		t.Fatal("the refused reply was stored")
+	}
+}
+
+// Regression (MCP door review 2026-11-29): Revisit was a chat button only. The door sends an
+// escalated task's spec back to Lead with the owner's note, which wakes Lead.
+func TestTheDoorsRevisitAnEscalatedTask(t *testing.T) {
+	r := escalationRig(t, "en")
+	ctx := t.Context()
+	card := r.escalateByFailedJob()
+	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	if err := d.Revisit(ctx, r.tenant, r.task.ID, card.Version, "", "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("a Revisit without a note: %v", err)
+	}
+	if err := d.Edit(ctx, r.tenant, r.task.ID, card.Version, "smaller", "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("an Edit of an escalated task: %v", err)
+	}
+	if err := d.Revisit(ctx, r.tenant, r.task.ID, card.Version, "Split the export in two", "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	if r.task.State != string(flow.Grilling) {
+		t.Fatalf("Revisit left the task in %s", r.task.State)
+	}
+	events, _ := r.q.ListTaskEvents(ctx, taskID(r.task.ID))
+	last := events[len(events)-1]
+	if last.Kind != "owner_message" || last.Actor != "mcp-remote:U1" || !strings.Contains(string(last.Payload), "Split the export in two") {
+		t.Fatalf("the note is not the task's last event: %s %s %s", last.Kind, last.Actor, last.Payload)
+	}
+	r.c.Roles["lead"] = config.Role{Name: "lead", OutputSchema: "schemas/lead-reply.json"}
+	r.c.Router.Chains["lead"] = []string{"fake"}
+	r.advance() // the note wakes Lead
+	if jobs, err := r.q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: r.task.ID, Role: "lead"}); err != nil || len(jobs) == 0 || jobs[len(jobs)-1].State != "queued" {
+		t.Fatalf("no Lead job after the revisit note: %+v %v", jobs, err)
 	}
 }

@@ -6,9 +6,9 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I10 (#518): decisions from claude.ai on a Slack tenant (inbox, `continue`, `cancel`, refused replies); I11 and I12: what happened (`recent`, full timeline) and health tasks without the code host. I8 ran on the Mac on factory-stable-2026-11-29.3.
-- Next: live check [I10–I11](../../live-checks/I10-door-decisions.md) on a tag with them; rerun I8 steps 3 and 5 on a tag with #516.
-- Not verified live: I10–I12, the path check and the tunnel retry (#516), the Codex desktop app.
+- Last done: I13: the remaining card buttons (`edit`, `reject`, `revisit`), server instructions and sharper tool descriptions; I10–I12 before it. I8 ran on the Mac on factory-stable-2026-11-29.3.
+- Next: live check [I10–I11, I13](../../live-checks/I10-door-decisions.md) on a tag with them; rerun I8 steps 3 and 5 on a tag with #516.
+- Not verified live: I10–I13, whether claude.ai shows server instructions to its model, the path check and the tunnel retry (#516), the Codex desktop app.
 
 ## Items
 
@@ -39,3 +39,8 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
 - [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR opens only on failing CI that
   nightshift read and passes in; unread or unreadable CI waits for a later run (gap 7, after C7 in #511); T1, T3.
   Built; live check: [onboarding](../../live-checks/onboarding-new-tenant.md) step 5
+- [ ] I13. `feat(door): every card button and a workflow for agents` — tools `edit` and `revisit` (the owner's
+  note goes to Lead and wakes it) and `reject` (optional reason), with the chat buttons' checks and the card
+  version; MCP server instructions with the workflow and the owner's-words rule; each description says when
+  to use the tool, what it returns and what it refuses; names kept (owner's ask 2026-11-29); T1, T3. Built;
+  [live check pending](../../live-checks/I10-door-decisions.md) (steps 8–10)

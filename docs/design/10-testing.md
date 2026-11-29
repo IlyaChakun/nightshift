@@ -31,7 +31,7 @@ A `fake` scenario (`testdata/scenarios/*.yaml`) lists the steps: `chat`, `agent`
 |---|---|---|
 | **E1. A role on frozen inputs** | one role on saved artifacts (Verifier on diffs with planted bugs, an L4 rubric on a weak PRD); precision and recall | cents per case |
 | **E2. A role on a task** | a role solves a polygon task end to end, graded by hidden tests | the most expensive |
-| **E3. The whole factory** | Lead, Builder, Verifier on twins, idea to verdict | weekly |
+| **E3. The whole factory** | Lead, Builder, Verifier on twins, idea to verdict; before each stable upgrade, typical tasks on the real development stack judged by the journey checks (a pull request in time, never idle, no loop, every owner message answered) | weekly; journeys per upgrade |
 | **E4. Production** | every real task: escapes, returns, the owner's comments, rollbacks, cost | $0, the data is in the book |
 
 **Judge calibration.** The owner labels 20–30 examples 👍/👎 in chat; below 80% agreement a judge only warns. Weekly, Verifier in audit mode reads 3 failed eval transcripts: agent or grader at fault?

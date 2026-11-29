@@ -36,5 +36,6 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
 - [ ] I11. `feat(door): what happened` — `task_timeline` with the task's state, PR number and, with `full`, whole
   texts; a `recent` tool for the tasks of the last days, finished ones too; `counters` adds `cache_read_tokens`
   (gaps 4, 6, 8); T1, T3. Built; [live check pending](../../live-checks/I10-door-decisions.md) (step 7)
-- [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR never asks the agent to read or
-  comment on the PR; nightshift passes the PR state in (gap 7, after C7 in #511)
+- [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR opens only on failing CI that
+  nightshift read and passes in; unread or unreadable CI waits for a later run (gap 7, after C7 in #511); T1, T3.
+  Built; live check: [onboarding](../../live-checks/onboarding-new-tenant.md) step 5

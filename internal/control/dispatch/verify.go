@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -355,8 +356,11 @@ func (c *Conductor) protectedFindings(ctx context.Context, task bookdb.BookTask,
 	}
 	var paths []string
 	for _, f := range found {
-		if f.Severity == "block" && f.Path.String != "" {
-			paths = append(paths, f.Path.String)
+		// A finding names a file in its own spelling ("./a.go", "dir/"); the guard counts any
+		// path that is not clean as protected, so compare the clean form.
+		p := path.Clean(strings.TrimPrefix(f.Path.String, "./"))
+		if f.Severity == "block" && f.Path.String != "" && p != "." && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "../") {
+			paths = append(paths, p)
 		}
 	}
 	if len(paths) == 0 {

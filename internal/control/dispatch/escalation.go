@@ -226,7 +226,7 @@ func (c *Conductor) prLine(ctx context.Context, q *bookdb.Queries, task bookdb.B
 }
 
 // stillDraft says whether the task's pull request is still the draft the factory opened: it
-// stopped before human review and was never marked ready on its head (owner, 2026-11-29: an
+// stopped before human review and was never marked ready (owner, 2026-11-29: an
 // escalated task's pull request stayed a draft and the card did not say so).
 func (c *Conductor) stillDraft(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask, from flow.State) (bool, error) {
 	// After acceptance the pull request may be marked ready without a recorded event.
@@ -237,5 +237,6 @@ func (c *Conductor) stillDraft(ctx context.Context, q *bookdb.Queries, task book
 	if err != nil {
 		return false, fmt.Errorf("conductor: events of task %d: %w", task.ID, err)
 	}
-	return !markedReady(events, task.HeadSha.String), nil
+	// Nothing turns a pull request back into a draft, so one mark for any head is enough.
+	return !slices.ContainsFunc(events, func(e bookdb.BookEvent) bool { return e.Kind == eventReviewReady }), nil
 }

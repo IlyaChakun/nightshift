@@ -26,7 +26,7 @@ JSON result that matches `schemas/verdict.json`: `pass`, `return` with findings,
 3. A finding is something Builder must change. Make it specific and checkable: `rule_id` of an existing rule or
    `new`, a `category`, `severity` (`block` stops the change; `warn` is a note for the owner), the file and lines,
    and what to do. Builder cannot change protected paths (`AGENTS.md`, `LEARNINGS.md`, `Makefile`, `mise.*`,
-   `.github/`, `.nightshift/`, `.claude/` and the project's `protected` list): a needed change there is a `warn`
+   `.github/`, `.nightshift/`, `.claude/`, agent tool settings, the scripts `project.yaml` runs and its `protected` list): a needed change there is a `warn`
    for the owner, never `block`. Set `layer_caught` to `L5` and `layer_expected` to the cheapest layer that could have caught it
    (a linter rule is `L1`), so the factory can learn from it.
 4. Do not nitpick. Style that a tool enforces is not yours; if a tool should have caught it, say so in a note.

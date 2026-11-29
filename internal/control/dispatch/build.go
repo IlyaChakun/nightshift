@@ -128,23 +128,7 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	head, err := c.push(ctx, task, job, patch, res.Summary)
 	var protected = errors.Is(err, policy.ErrProtected)
 	if protected {
-		if _, aerr := q.AddFinding(ctx, bookdb.AddFindingParams{
-			Tenant: task.Tenant, TaskID: task.ID, JobID: pgtype.Int8{Int64: job.ID, Valid: true},
-			RuleID: "constitution.protected", Category: "security", Severity: "block", LayerCaught: "L1",
-			Message: err.Error() + ". Protected paths are changed only by Lead or learn in a separate PR.", Fingerprint: "constitution:" + job.Tenant,
-		}); aerr != nil {
-			return fmt.Errorf("conductor: %w", aerr)
-		}
-		again := c.rejectedBefore(ctx, task, err.Error())
-		c.appendEvent(ctx, task, eventPatchRejected, err.Error())
-		if again {
-			// The same protected paths twice: another round spends the budget on the same wall
-			// (live check 2026-11-29, a task whose every patch touched AGENTS.md).
-			c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
-			return c.escalate(ctx, t, task, job, flow.Escalate, "Builder keeps changing protected paths, which only the owner or Lead may change ("+
-				strings.TrimPrefix(err.Error(), policy.ErrProtected.Error()+": ")+"); revisit the spec without that change, or cancel")
-		}
-		return c.sendBack(ctx, t, task, job, res.Handoff, "the patch touches protected paths")
+		return c.rejectProtected(ctx, q, t, task, job, res.Handoff, err)
 	}
 	c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
 	if errors.Is(err, trustedgit.ErrPatchDoesNotApply) {
@@ -201,18 +185,50 @@ func (c *Conductor) consumeDone(ctx context.Context, task bookdb.BookTask) error
 	return nil
 }
 
-// rejectedBefore reports whether the task already had a patch rejected with this note.
-func (c *Conductor) rejectedBefore(ctx context.Context, task bookdb.BookTask, note string) bool {
+// rejectProtected records a patch that touched protected paths and decides what follows.
+func (c *Conductor) rejectProtected(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, err error) error {
+	// A retried tick never gets here twice for one job: the finding below blocks it earlier, in
+	// consume, as a failed check.
+	again := c.rejections(ctx, task, err.Error()) > 0
+	if _, aerr := q.AddFinding(ctx, bookdb.AddFindingParams{
+		Tenant: task.Tenant, TaskID: task.ID, JobID: pgtype.Int8{Int64: job.ID, Valid: true},
+		RuleID: "constitution.protected", Category: "security", Severity: "block", LayerCaught: "L1",
+		Message: err.Error() + ". Protected paths are changed only by Lead or learn in a separate PR.", Fingerprint: "constitution:" + job.Tenant,
+	}); aerr != nil {
+		return fmt.Errorf("conductor: %w", aerr)
+	}
+	c.appendEvent(ctx, task, eventPatchRejected, err.Error())
+	return c.afterProtected(ctx, t, task, job, handoff, err, again)
+}
+
+// afterProtected sends a patch that touched protected paths back to Builder, or escalates when
+// the same paths were rejected before: another round spends the budget on the same wall (live
+// check 2026-11-29, a task whose every patch touched AGENTS.md).
+func (c *Conductor) afterProtected(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, err error, again bool) error {
+	if !again {
+		return c.sendBack(ctx, t, task, job, handoff, "the patch touches protected paths")
+	}
+	c.storeHandoff(ctx, task, job.ID, "builder", handoff)
+	return c.escalate(ctx, t, task, job, flow.Escalate, "Builder keeps changing protected paths, which only the owner or Lead may change ("+
+		strings.TrimPrefix(err.Error(), policy.ErrProtected.Error()+": ")+"); revisit the spec without that change, or cancel")
+}
+
+// rejections counts the task's patches rejected with this note.
+func (c *Conductor) rejections(ctx context.Context, task bookdb.BookTask, note string) int {
 	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
-		return false
+		return 0
 	}
-	return slices.ContainsFunc(events, func(e bookdb.BookEvent) bool {
+	n := 0
+	for _, e := range events {
 		var p struct {
 			Note string `json:"note"`
 		}
-		return e.Kind == eventPatchRejected && json.Unmarshal(e.Payload, &p) == nil && p.Note == note
-	})
+		if e.Kind == eventPatchRejected && json.Unmarshal(e.Payload, &p) == nil && p.Note == note {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *Conductor) appendEvent(ctx context.Context, task bookdb.BookTask, kind, note string) {

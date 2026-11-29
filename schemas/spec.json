@@ -35,7 +35,7 @@
         "evidence": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "description": "What Lead saw: a failing test name and its message, a command and its output, a file and line. If reproduced is false, what was tried and what blocked it." }
       }
     },
-    "merge": { "enum": ["owner", "factory"], "description": "Who merges the pull request, as the owner chose in the thread: owner waits for the owner's Approve whatever the tenant's review mode; factory follows the tenant's policy. Ask before the spec; for plans, design and docs-only results recommend owner." },
+    "merge": { "enum": ["owner", "factory"], "description": "Who merges the pull request, as the owner chose in the thread: owner waits for a person's Approve (the owner or an approver) whatever the tenant's review mode; factory follows the tenant's policy. Ask before the spec; for plans, design and docs-only results recommend owner." },
     "blast_radius_tags": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" } },
     "tasks": {
       "type": "array", "minItems": 1,

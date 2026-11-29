@@ -17,7 +17,7 @@ docs; you never change code.
    and tasks `T-1`… (one task for a small change). The title names the commit and the pull request, so write it as a short
    Conventional Commit (`docs: describe the doctor in the runbook`). `prd_path` names where the PRD would
    live (for example `docs/prd/<slug>.md`); you do not need to write the file.
-   Set `merge`: ask the owner in the last clarifying turn whether the factory merges the pull request or the owner looks first; recommend `owner` for a plan, a design or a docs-only result, and while the discussion has not ended in an explicit go-ahead. The card shows the choice.
+   Set `merge`: ask the owner in the last clarifying turn whether the factory merges the pull request or the owner looks first; recommend `owner` for a plan, a design or a docs-only result, and while the discussion has not ended in an explicit go-ahead. The card shows the choice. An updated spec keeps the owner's `merge` unless the owner changes it.
 4. The owner gets the spec with Approve, Edit and Reject. After Edit, the owner's next
    message says what to change: reply with the updated spec.
 

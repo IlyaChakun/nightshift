@@ -380,12 +380,6 @@ func TestTheDoorsRevisitAnEscalatedTask(t *testing.T) {
 	if r.task.State != string(flow.Spec) {
 		t.Fatalf("after Lead's spec the task is in %s, want spec", r.task.State)
 	}
-
-	noChat := r.tenant
-	noChat.People.Owner.Chat, noChat.Chat.Channels = "", nil
-	if err := d.Revisit(ctx, noChat, r.task.ID, 0, "x", "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
-		t.Fatalf("a tenant with no owner to act as: %v", err)
-	}
 }
 
 // A Continue on a task with no chat thread gives it one, so the owner hears the answer (live

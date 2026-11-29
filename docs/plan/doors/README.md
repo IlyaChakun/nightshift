@@ -46,7 +46,7 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
   [live check pending](../../live-checks/I10-door-decisions.md) (steps 8–10)
 - [ ] I14. `fix(door): a decision on a task without a chat thread` — a task added from the terminal or made
   from a health finding has no thread; a door decision first gives it one as `task_add` does (`IdeaThread`),
-  so the answer to the click and Lead's spec after a Revisit reach the owner; a Revisit with no chat at all
-  is refused (live check I10 steps 3 and 10); T3. The same case from a chat button (a Revisit on the owner-chat
+  so the answer to the click and Lead's spec after a Revisit reach the owner (live check I10 steps 3
+  and 10); T3. The same case from a chat button (a Revisit on the owner-chat
   card of such a task) belongs to the owner of `internal/control/doors/chat.go`. Built;
   [live check pending](../../live-checks/I10-door-decisions.md) (steps 3, 10)

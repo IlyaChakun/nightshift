@@ -213,6 +213,7 @@ services:
     environment:
       HOME: /tmp
       NIGHTSHIFT_TUNNEL_URL: "${NIGHTSHIFT_TUNNEL_URL:-}"
+      NIGHTSHIFT_TUNNEL_RETRY: "${NIGHTSHIFT_TUNNEL_RETRY:-30}"   # first wait when the domain is online elsewhere; doubles to 1 h
       NIGHTSHIFT_MCP_UPSTREAM: "${NIGHTSHIFT_MCP_UPSTREAM:-nightshift-door:8765}"   # the port of the tenants' mcp.remote.listen
     depends_on: [nightshift]
     restart: unless-stopped

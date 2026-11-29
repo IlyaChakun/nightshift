@@ -1,10 +1,15 @@
 package deploy_test
 
 import (
+	"bufio"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -89,7 +94,92 @@ func TestTunnelScriptKeepsTheTokenOffTheCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	if strings.Contains(s, "--authtoken") || !strings.Contains(s, "cat /run/secrets/ngrok_authtoken") {
+	if strings.Contains(s, "--authtoken") || !strings.Contains(s, "/run/secrets/ngrok_authtoken}") || !strings.Contains(s, `NGROK_AUTHTOKEN=$(cat "$secret")`) {
 		t.Error("tunnel/start.sh must read the authtoken from the secret into NGROK_AUTHTOKEN")
+	}
+}
+
+// fakeTunnel runs tunnel/start.sh with a fake ngrok that prints line and exits 1, and returns the
+// running command, its combined output and the file that counts the ngrok starts.
+func fakeTunnel(t *testing.T, line string) (*exec.Cmd, *bufio.Scanner, string) {
+	t.Helper()
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	ngrok := "#!/bin/sh\necho x >> " + calls + "\necho '" + line + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "ngrok"), []byte(ngrok), 0o700); err != nil { //nolint:gosec // the fake ngrok must be executable
+		t.Fatal(err)
+	}
+	secret := filepath.Join(dir, "token")
+	if err := os.WriteFile(secret, []byte("not-a-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "tunnel/start.sh")
+	cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "TMPDIR=" + dir, "NIGHTSHIFT_TUNNEL_SECRET=" + secret,
+		"NIGHTSHIFT_TUNNEL_URL=https://example.ngrok-free.dev", "NIGHTSHIFT_TUNNEL_RETRY=60"}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stdout, cmd.Stderr = w, w
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // so cleanup ends the script's children too
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.Close()
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = r.Close() })
+	return cmd, bufio.NewScanner(r), calls
+}
+
+// TestTunnelSaysPlainlyWhenTheDomainIsHeldElsewhere: an "endpoint already online" error is said in
+// plain words and waits for the retry instead of restart-looping; a stop ends the wait cleanly.
+func TestTunnelSaysPlainlyWhenTheDomainIsHeldElsewhere(t *testing.T) {
+	t.Parallel()
+	cmd, out, calls := fakeTunnel(t, "ERROR: failed to start tunnel: The endpoint is already online. ERR_NGROK_334")
+	found := make(chan bool, 1)
+	go func() {
+		for out.Scan() {
+			if strings.Contains(out.Text(), "already online from another ngrok agent") {
+				found <- true
+				return
+			}
+		}
+		found <- false
+	}()
+	select {
+	case ok := <-found:
+		if !ok {
+			t.Fatal("no plain message about the domain held elsewhere")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no plain message within 10s")
+	}
+	if n, _ := os.ReadFile(filepath.Clean(calls)); strings.Count(string(n), "x") != 1 {
+		t.Fatalf("ngrok started %d times, want once before the retry", strings.Count(string(n), "x"))
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("a stop during the wait must exit 0: %v", err)
+	}
+}
+
+// TestTunnelExitsOnOtherFailures: any other ngrok failure exits non-zero, so Docker restarts it.
+func TestTunnelExitsOnOtherFailures(t *testing.T) {
+	t.Parallel()
+	cmd, out, _ := fakeTunnel(t, "ERROR: dial tcp: connection refused")
+	go func() {
+		for out.Scan() {
+		}
+	}()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("another failure must exit non-zero")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("start.sh did not exit on another failure")
 	}
 }

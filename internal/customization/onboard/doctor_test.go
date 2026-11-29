@@ -18,6 +18,8 @@ capabilities: { merge_train: true }
 blast_radius: .nightshift/blast-radius.yaml
 `
 
+const blastRules = "levels:\n  low:\n    paths: [\"**/*.md\"]\n"
+
 func byName(rs []onboard.Result, name string) (onboard.Result, bool) {
 	for _, r := range rs {
 		if r.Name == name {
@@ -50,7 +52,7 @@ func doctor(repo fstest.MapFS, missingTool string, missingSecret string, chat st
 func TestDoctorPassesAConnectedProject(t *testing.T) {
 	t.Parallel()
 	repo := fstest.MapFS{
-		".nightshift/project.yaml": file(validProject), "AGENTS.md": file("x"), ".golangci.yml": file("x"),
+		".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), "AGENTS.md": file("x"), ".golangci.yml": file("x"),
 		"mise.toml": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"),
 	}
 	rs := doctor(repo, "", "", "chat-app").Run()
@@ -66,7 +68,7 @@ func TestDoctorPassesAConnectedProject(t *testing.T) {
 
 func TestDoctorFailsOnWhatBlocksAndWarnsOnWhatIsMissing(t *testing.T) {
 	t.Parallel()
-	repo := fstest.MapFS{".nightshift/project.yaml": file(validProject)}
+	repo := fstest.MapFS{".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules)}
 	rs := doctor(repo, "go", "chat_app_token", "chat-app").Run()
 	for _, name := range []string{"tool go", "secret chat_app_token"} {
 		if r, ok := byName(rs, name); !ok || r.Status != onboard.Fail {
@@ -107,7 +109,7 @@ func TestDoctorFailsWithoutAValidProjectFile(t *testing.T) {
 func TestDoctorAcceptsAPinnedToolchainAndWarnsOnAStackWithoutAPack(t *testing.T) {
 	t.Parallel()
 	project := "name: demo\nstack: [rust]\nverify: make verify\ncapabilities: { merge_train: true }\nblast_radius: x\n"
-	repo := fstest.MapFS{".nightshift/project.yaml": file(project), "mise.toml": file("[tools]\nrust = \"1.90\"\n")}
+	repo := fstest.MapFS{".nightshift/project.yaml": file(project), "x": file(blastRules), "mise.toml": file("[tools]\nrust = \"1.90\"\n")}
 	d := doctor(repo, "cargo", "", "chat-app") // the worker has no cargo, and needs none: mise installs it
 	d.Packs = stack.Packs{"go": {Name: "go"}}
 	rs := d.Run()
@@ -125,7 +127,7 @@ func TestDoctorAcceptsAPinnedToolchainAndWarnsOnAStackWithoutAPack(t *testing.T)
 	if rs := doctor(repo, "mise", "", "chat-app").Run(); !onboard.Failed(rs) {
 		t.Fatalf("a pinned toolchain without mise passed:\n%s", onboard.Format(rs))
 	}
-	bare := fstest.MapFS{".nightshift/project.yaml": file(validProject)}
+	bare := fstest.MapFS{".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules)}
 	rs = doctor(bare, "go", "", "chat-app").Run()
 	if r, _ := byName(rs, "tool go"); r.Status != onboard.Fail || !strings.Contains(r.Fix, "mise.toml") {
 		t.Fatalf("tool go: %+v", r)
@@ -138,6 +140,8 @@ func TestDoctorCountsAProjectPackAndRefusesABrokenOne(t *testing.T) {
 	repo := fstest.MapFS{
 		".nightshift/project.yaml":          file("name: demo\nstack: [lang]\nverify: make verify\ncapabilities: { merge_train: true }\nblast_radius: .nightshift/blast-radius.yaml\n"),
 		".nightshift/stacks/lang/pack.yaml": file("name: lang\ndetect: [lang.cfg]\ntoolchain: [make]\ntools: []\n"),
+		".nightshift/blast-radius.yaml":     file(blastRules),
+		".github/workflows/ci.yml":          file("x"),
 		"mise.toml":                         file("x"),
 	}
 	d := doctor(repo, "", "", "inbox")
@@ -165,5 +169,28 @@ func TestDoctorWarnsWhenAProjectPackReplacesAFactoryPack(t *testing.T) {
 	d.Packs = stack.Packs{"go": {Name: "go"}}
 	if r, ok := byName(d.Run(), "stack pack go"); !ok || r.Status != onboard.Warn {
 		t.Fatalf("a replaced factory pack must be a warning: %+v", r)
+	}
+}
+
+// Regression (onboarding of a new tenant, 2026-11-29): a project file whose blast radius file
+// is missing passed the doctor, and so did a repository without CI, where every task waits in
+// checks forever.
+func TestDoctorFailsWithoutBlastRadiusFileOrCI(t *testing.T) {
+	t.Parallel()
+	base := fstest.MapFS{".nightshift/project.yaml": file(validProject), "mise.toml": file("x")}
+	if r, _ := byName(doctor(base, "", "", "inbox").Run(), "project.yaml"); r.Status != onboard.Fail || !strings.Contains(r.Detail, "blast_radius") {
+		t.Fatalf("missing blast radius file: %+v", r)
+	}
+	base[".nightshift/blast-radius.yaml"] = file(blastRules)
+	if r, _ := byName(doctor(base, "", "", "inbox").Run(), "CI"); r.Status != onboard.Fail {
+		t.Fatalf("no CI: %+v", r)
+	}
+	base[".nightshift/project.yaml"] = file(validProject + "tests: { ci: buildkite }\n")
+	if r, _ := byName(doctor(base, "", "", "inbox").Run(), "CI"); r.Status != onboard.Warn {
+		t.Fatalf("an external CI: %+v", r)
+	}
+	base[".github/workflows/ci.yml"] = file("x")
+	if rs := doctor(base, "", "", "inbox").Run(); onboard.Failed(rs) {
+		t.Fatalf("a complete project failed:\n%s", onboard.Format(rs))
 	}
 }

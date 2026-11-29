@@ -1,0 +1,12 @@
+# Onboarding a new tenant
+
+`nightshift tenant init` without `--discover` validates the interview's drafts, puts `tenant.yaml` in place and opens the onboarding pull request with the blast radius file, `AGENTS.md`, `LEARNINGS.md` and, for a repository without CI, a workflow draft a person commits. `tenant doctor` fails on a missing blast radius file or missing CI. Checked on twins only: `TestOnboardANewTenantEndToEnd` (a repository with only a README, the GitHub twin, the doctor on the pushed branch) and the `onboard` package tests.
+
+On the owner's Mac, with a new repository that has only a README and the factory's App installed on it:
+
+1. `nightshift tenant init <name> --discover --repo-dir <checkout>`, then the `onboard-tenant` skill on `tenants/<name>/onboarding/`.
+2. `nightshift tenant init <name> --repo-dir <checkout> --open-pr <owner>/<repo>`: exit 0, one draft PR with `.nightshift/project.yaml`, `.nightshift/blast-radius.yaml`, `AGENTS.md`, `LEARNINGS.md`; its text carries the CI workflow.
+3. Commit the workflow, merge the PR, restart `nightshift`; `nightshift tenant doctor <name> --repo-dir <checkout of main>`: no FAIL line.
+4. Queue one small task: it reaches a pull request whose CI reports, and no health task is opened before the owner asks for work.
+
+Status: pending

@@ -53,3 +53,23 @@ func TestChecklistPathsAreInTheWorker(t *testing.T) {
 		t.Errorf("the worker stage of the Dockerfile must copy standards to %s", jobsapi.StandardsDir)
 	}
 }
+
+// TestEveryProjectGetsTheBaseRules: a project with no stack pack still gets the rules every
+// project follows (AGENTS.md, documents, notes, the quality bar), each with its page.
+func TestEveryProjectGetsTheBaseRules(t *testing.T) {
+	lines, err := standards.Checklist(os.DirFS("../../standards"), nil, jobsapi.StandardsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"all.agents-md", "all.docs", "all.notes", "all.quality"} {
+		found := false
+		for _, l := range lines {
+			if strings.Contains(l, "("+id+"), details: "+jobsapi.StandardsDir+"/industry/all/") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no checklist line for %s in %q", id, lines)
+		}
+	}
+}

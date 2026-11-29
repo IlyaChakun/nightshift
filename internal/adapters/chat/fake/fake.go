@@ -13,18 +13,20 @@ import (
 
 // Chat implements chatapi.Chat in memory.
 type Chat struct {
-	mu     sync.Mutex
-	posted []chatapi.Card
-	events chan chatapi.ChatEvent
-	gone   chan struct{}
-	once   sync.Once
-	next   int
-	reacts []Reaction
+	mu      sync.Mutex
+	posted  []chatapi.Card
+	events  chan chatapi.ChatEvent
+	gone    chan struct{}
+	once    sync.Once
+	next    int
+	reacts  []Reaction
+	settled []chatapi.Settle
 }
 
 var (
 	_ chatapi.Chat    = (*Chat)(nil)
 	_ chatapi.Reactor = (*Chat)(nil)
+	_ chatapi.Settler = (*Chat)(nil)
 )
 
 // Reaction is an emoji the twin was asked to put on a message.
@@ -95,6 +97,21 @@ func (c *Chat) React(_ context.Context, msg chatapi.MessageRef, emoji string) er
 	defer c.mu.Unlock()
 	c.reacts = append(c.reacts, Reaction{Msg: msg, Emoji: emoji})
 	return nil
+}
+
+// Settle records that a card was marked as decided.
+func (c *Chat) Settle(_ context.Context, s chatapi.Settle) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.settled = append(c.settled, s)
+	return nil
+}
+
+// Settled returns a copy of every settled card so far.
+func (c *Chat) Settled() []chatapi.Settle {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]chatapi.Settle(nil), c.settled...)
 }
 
 // Reactions returns a copy of every reaction so far.

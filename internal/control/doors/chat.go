@@ -300,7 +300,16 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 	if ru {
 		msg = text[1]
 	}
-	card, err := json.Marshal(chatapi.Card{Tenant: t.Name, TaskID: ev.TaskID, Version: int(task.Version) + 1, Kind: chatapi.CardBlocker, Text: msg, Thread: ref})
+	reply := chatapi.Card{Tenant: t.Name, TaskID: ev.TaskID, Version: int(task.Version) + 1, Kind: chatapi.CardBlocker, Text: msg, Thread: ref}
+	if ev.MessageID != "" {
+		// The clicked card shows the choice and loses its buttons (owner, 2026-11-29).
+		note := "Chosen"
+		if ru {
+			note = "Выбрано"
+		}
+		reply.Settles = &chatapi.Settle{Card: chatapi.MessageRef{Channel: ev.Thread.Channel, ID: ev.MessageID}, Note: note, Action: ev.Action, User: ev.User}
+	}
+	card, err := json.Marshal(reply)
 	if err != nil {
 		return fmt.Errorf("inbox: %w", err)
 	}

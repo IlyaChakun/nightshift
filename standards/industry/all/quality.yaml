@@ -1,0 +1,9 @@
+id: all.quality
+title: verify runs a formatter, a linter, a type checker where the language has one, and the tests for every language in the repository, and fails on any finding
+applies_to: { paths: ["**"] }
+enforcement: guidance
+tool: null
+rubric: null
+severity: warn
+status: active
+source: https://google.github.io/eng-practices/review/reviewer/standard.html

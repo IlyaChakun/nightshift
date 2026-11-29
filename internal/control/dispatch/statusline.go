@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
@@ -45,63 +48,135 @@ func stepOf(s flow.State) int {
 	return -1
 }
 
+// statusMark is how the current step of a status message reads.
+type statusMark int
+
+const (
+	markWorking statusMark = iota // ✱ the factory works on it
+	markPaused                    // ⏸ it waits for the owner's decision
+	markManual                    // ⚠ the change is merged, but its release failed and needs a hand
+)
+
 // statusText renders the status message: done steps, the current one with the time it started,
 // and the ones still ahead.
-func statusText(taskID int64, step int, since time.Time, ru bool) string {
+// human says whether the step "Waiting for a person's Approve" shows: a task that went past it
+// without a person's review leaves it out (live on 2026-11-29: a factory-merged task ticked it).
+func statusText(taskID int64, step int, since time.Time, ru bool, mark statusMark, human bool) string {
 	var b strings.Builder
-	if ru {
-		fmt.Fprintf(&b, "*Статус задачи #%d*\n", taskID)
-	} else {
-		fmt.Fprintf(&b, "*Status of task #%d*\n", taskID)
+	b.WriteString(statusHead(taskID, ru))
+	at := ""
+	if !since.IsZero() {
+		at = since.Format("15:04")
 	}
 	for i, st := range statusSteps {
+		if !human && st.states[0] == flow.HumanReview {
+			continue
+		}
 		line := st.en
 		if ru {
 			line = st.ru
 		}
-		switch {
-		case i < step || i == len(statusSteps)-1 && i == step:
-			b.WriteString("✓ " + line)
-		case i == step:
-			b.WriteString("✱ *" + line + "*")
-			if !since.IsZero() {
-				if ru {
-					b.WriteString(" (с " + since.Format("15:04") + ")")
-				} else {
-					b.WriteString(" (since " + since.Format("15:04") + ")")
-				}
-			}
-		default:
-			b.WriteString("○ " + line)
-		}
+		b.WriteString(stepLine(i, step, line, at, ru, mark))
 		b.WriteString("\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// stepLine is one step of the status message: i is the step, step the task's current one.
+func stepLine(i, step int, line, at string, ru bool, mark statusMark) string {
+	switch {
+	case i == step && mark == markPaused:
+		return pausedLine(line, at, ru)
+	case i == step && mark == markManual:
+		return manualLine(line, at, ru)
+	case i < step || i == len(statusSteps)-1 && i == step:
+		return "✓ " + line
+	case i == step && at == "":
+		return "✱ *" + line + "*"
+	case i == step && ru:
+		return "✱ *" + line + "* (с " + at + ")"
+	case i == step:
+		return "✱ *" + line + "* (since " + at + ")"
+	}
+	return "○ " + line
+}
+
+func statusHead(taskID int64, ru bool) string {
+	if ru {
+		return fmt.Sprintf("*Статус задачи #%d*\n", taskID)
+	}
+	return fmt.Sprintf("*Status of task #%d*\n", taskID)
+}
+
+// pausedLine is the step where an escalated task waits for the owner's decision.
+func pausedLine(step, at string, ru bool) string {
+	if ru {
+		return "⏸ *Ждёт вашего решения* (шаг «" + step + "», с " + at + ")"
+	}
+	return "⏸ *Waits for your decision* (at \"" + step + "\", since " + at + ")"
+}
+
+// manualLine is the step of a merged change whose release failed with nothing to roll back to:
+// no button helps, a person fixes it by hand.
+func manualLine(step, at string, ru bool) string {
+	if ru {
+		return "⚠ *Смержено, но релиз не прошёл: нужна ручная правка* (шаг «" + step + "», с " + at + ")"
+	}
+	return "⚠ *Merged, but the release failed: it needs a manual fix* (at \"" + step + "\", since " + at + ")"
+}
+
+// closedText is the last status of an approved task that left the steps: canceled, or sent back
+// to Lead for the spec.
+func closedText(taskID int64, state flow.State, at string, ru bool) string {
+	line := map[bool]map[flow.State]string{
+		false: {flow.Canceled: "✕ *Canceled* (" + at + ")", flow.Grilling: "↩ *Back with Lead for the spec* (since " + at + ")"},
+		true:  {flow.Canceled: "✕ *Отменена* (" + at + ")", flow.Grilling: "↩ *Спека снова у Lead* (с " + at + ")"},
+	}[ru][state]
+	return statusHead(taskID, ru) + line
+}
+
 // showStatus queues the task's status message for its current state, once per task version, into
 // its chat thread; the chat edits one message in place (Card.Slot). Best effort: a failure logs.
 func (c *Conductor) showStatus(ctx context.Context, t config.Tenant, task bookdb.BookTask) {
-	step := stepOf(flow.State(task.State))
-	if step < 0 || c.Outbox == nil {
+	c.showStatusFrom(ctx, bookdb.New(c.Pool), t, task, escalation{})
+}
+
+// ShowStatus is showStatus for a move made outside the conductor, such as the owner's Cancel in
+// chat or a door: the status message then says the task ended.
+func ShowStatus(ctx context.Context, pool *pgxpool.Pool, ob *outbox.Outbox, t config.Tenant, task bookdb.BookTask) {
+	c := &Conductor{Pool: pool, Outbox: ob, ChatLanguage: t.Language.Chat}
+	c.showStatus(ctx, t, task)
+}
+
+// showStatusFrom is showStatus for a task that may have escalated as esc says: the status then
+// shows the step it escalated from as waiting for the owner (owner, 2026-11-29: an escalated task
+// still read "Builder writes the code"). It queues with q, so the status goes with q's
+// transaction when there is one.
+func (c *Conductor) showStatusFrom(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, esc escalation) {
+	state := flow.State(task.State)
+	step, mark := statusPlace(state, esc)
+	closed := step < 0 && (state == flow.Canceled || state == flow.Grilling)
+	if step < 0 && !closed || c.Outbox == nil {
 		return
 	}
 	ref, err := ThreadOf(task)
 	if err != nil {
 		return
 	}
-	q := bookdb.New(c.Pool)
+	approved, reviewed := statusHistory(ctx, q, task)
+	if closed && !approved {
+		return // a task that never left the spec has no status message to close
+	}
 	key := fmt.Sprintf("status:%d:%d", task.ID, task.Version)
 	if queued, err := q.OutboxKeyQueued(ctx, key); err != nil || queued {
 		return
 	}
-	since := task.UpdatedAt.Time
-	if loc, lerr := time.LoadLocation(t.Schedule.Timezone); lerr == nil && t.Schedule.Timezone != "" {
-		since = since.In(loc)
-	} else {
-		since = since.UTC()
+	since := localTime(t, task.UpdatedAt.Time)
+	ru := c.russian(ctx, task)
+	text := statusText(task.ID, step, since, ru, mark, reviewed || step <= stepOf(flow.HumanReview))
+	if closed {
+		text = closedText(task.ID, state, since.Format("15:04"), ru)
 	}
-	text := statusText(task.ID, step, since, c.russian(ctx, task))
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: task.Tenant, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
 		Kind: chatapi.CardBlocker, Text: text, Thread: ref, Slot: fmt.Sprintf("status:%d", task.ID),
@@ -112,6 +187,48 @@ func (c *Conductor) showStatus(ctx context.Context, t config.Tenant, task bookdb
 	if err := c.Outbox.Enqueue(ctx, q, task.Tenant, task.ID, outbox.ChatTarget, key, card); err != nil {
 		c.log().WarnContext(ctx, "status message not queued", "task", task.ID, "error", err)
 	}
+}
+
+// statusPlace is the step a status message shows for a task in state, escalated as esc says, and
+// how that step reads.
+func statusPlace(state flow.State, esc escalation) (int, statusMark) {
+	if state != flow.Escalated {
+		return stepOf(state), markWorking
+	}
+	if esc.From == flow.Merging && esc.Event == flow.InfraFailed {
+		return stepOf(esc.From), markManual
+	}
+	return stepOf(esc.From), markPaused
+}
+
+// localTime is at in the tenant's time zone, or UTC without one.
+func localTime(t config.Tenant, at time.Time) time.Time {
+	if loc, err := time.LoadLocation(t.Schedule.Timezone); err == nil && t.Schedule.Timezone != "" {
+		return at.In(loc)
+	}
+	return at.UTC()
+}
+
+// statusHistory reads whether the task ever was at a status step, which is when its status
+// message starts (a task of a multi-task spec starts queued, with no approval of its own), and
+// whether it ever waited for a person's review. It reads with q, the caller's transaction.
+func statusHistory(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask) (approved, reviewed bool) {
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return false, false
+	}
+	for _, e := range events {
+		var p struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		if e.Kind != "task.moved" || json.Unmarshal(e.Payload, &p) != nil {
+			continue
+		}
+		approved = approved || stepOf(flow.State(p.From)) >= 0 || stepOf(flow.State(p.To)) >= 0
+		reviewed = reviewed || p.To == string(flow.HumanReview)
+	}
+	return approved, reviewed
 }
 
 // stallCheckTimeout bounds the stall check, which runs after a step that may have used up its own

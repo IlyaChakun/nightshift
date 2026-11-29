@@ -1,0 +1,9 @@
+id: all.notes
+title: A lesson from a task (a wrong assumption, a surprise, a fix that failed first) goes into LEARNINGS.md in the same pull request
+applies_to: { paths: ["**"] }
+enforcement: guidance
+tool: null
+rubric: null
+severity: warn
+status: active
+source: https://martinfowler.com/articles/ship-show-ask.html

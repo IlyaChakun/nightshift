@@ -170,6 +170,9 @@ func checkDraft(r Reply) error {
 	if r.Draft == "" {
 		return nil
 	}
+	if strings.TrimSpace(r.Draft) == "" {
+		return errors.New("lead reply: the draft is empty; leave it out or write the plan so far")
+	}
 	if r.SpecReady || r.DuplicateOf > 0 {
 		return errors.New("lead reply: a draft belongs to a clarifying message, not to a spec or a duplicate")
 	}

@@ -6,7 +6,7 @@ Done when: raw idea → spec → tasks without a terminal; 3 duplicates get a li
 
 ## Status
 
-- Last done: N10, Lead answers first and shows a running draft; N9, the instant chat reply says who answers. Before it: Q1a, Q2, M5, the tracker approval boundary.
+- Last done: N10, Lead answers first and shows a running draft; N9, no text ack while Lead talks. Before it: Q1a, Q2, M5, the tracker approval boundary.
 - Next: the [tracker acceptance check](../live-checks.md#tracker-projection) needs a real adapter and a test project. Q1b remains open for [funded runs](Q1a-monthly-credit-pools.md).
 - Open: L3a scheduling passed with a fake Lead on Postgres and needs a real Lead run. M4 tenant isolation, S1 on Codex, voice, support and tracker checks remain open. The owner deferred Slack. Preview acceptance belongs to phase 6 P5.
 
@@ -45,7 +45,7 @@ Phase 5 Lead work; each starts after the phase 5 thread's open PRs on `roles/` a
 - [x] N5. `feat(lead): coverage check` — code check that each number, name and negation the owner wrote is in the spec; a miss goes back once (`docs/research/safety-nets.md`); T1.
 - [x] N6. `feat(lead): independent reading` — role `reader` sees only the owner's messages and lists what "done" means; what the spec lacks goes on the spec card. Off without a `reader` chain; T1, T4 on the fake harness. Switch it on only if planted-misreading cases show a benefit on a real run (not measured).
 - [x] N8. `feat(lead): problem reports` — skill `support`, spec field `report`, buttons Create task and Not needed, two eval cases. Open: a live reproduction.
-- [ ] N9. `fix(chat): the instant reply says who answers` — an owner message in a Lead thread gets "Lead will read this and answer here" (or "reads this next" while a Lead job is open), on a spec card "press Edit", on an escalated task "Revisit", later "no answer here"; a bare "Added to task" stays only before Lead starts (market-brain task, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N9-chat-ack-says-who-answers.md)
+- [ ] N9. `fix(chat): no text ack while Lead talks` — an owner message in a Lead thread gets only the 👀 reaction and then Lead's answer (owner, 2026-11-29); a text reply comes only where a button is needed (Edit on a spec card, Revisit on an escalated task) or nobody will answer; T1, T3. Built; [live check pending](../../live-checks/N9-chat-ack-says-who-answers.md)
 - [ ] N10. `feat(lead): answer first, show the draft` — Lead answers the owner's questions before its own (rule 9, eval case `answer-before-asking`); a clarifying card carries `draft` (decided, proposed, open; at most 8 lines, 100 words); a spec card lists criteria, non-goals and tasks one per line under bold labels with a divider before the spec; Slack formatting in `text` and `draft`; rule 8 keeps one-task edits out of `memory` (owner, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N10-lead-answers-and-draft.md)
 - [x] L5. `feat(summary): Lead run record` — model and effort asked and the model run (`usage.model`) in the S2 timeline; pins are S3.
 

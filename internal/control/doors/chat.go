@@ -134,14 +134,13 @@ func (in *Inbox) taskFor(ctx context.Context, q *bookdb.Queries, t config.Tenant
 }
 
 func (in *Inbox) reply(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, kind string, ev chatapi.ChatEvent) error {
-	ack, err := ackOf(ctx, q, task, kind == "task_created")
-	if err != nil {
-		return err
+	a := ackOf(flow.State(task.State), kind == "task_created")
+	if a == ackNone {
+		return nil // the 👀 reaction says it arrived; Lead's own reply is the answer
 	}
-	text := replyText(ack, task.ID, chatapi.WantsRussian(t.Language.Chat, ev.Text))
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: t.Name, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
-		Kind: chatapi.CardBlocker, Text: text, Thread: ev.Thread,
+		Kind: chatapi.CardBlocker, Text: replyText(a, task.ID, chatapi.WantsRussian(t.Language.Chat, ev.Text)), Thread: ev.Thread,
 	})
 	if err != nil {
 		return fmt.Errorf("inbox: card: %w", err)
@@ -154,63 +153,42 @@ func (in *Inbox) reply(ctx context.Context, q *bookdb.Queries, t config.Tenant, 
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, key, card)
 }
 
-// ack is what the bot's instant reply to an owner message promises.
+// ack is what the bot's instant reply to an owner message says, if anything.
 type ack int
 
 const (
-	ackCreated    ack = iota // a new task: Lead will draft a spec
-	ackSaved                 // a task Lead has not started: the message joins the task, and Lead reads it with the rest
-	ackLead                  // Lead is talking about the task: it reads the message and answers in the thread
-	ackLeadBusy              // a Lead job of the task is open: Lead reads this next, or Edit on a spec it sends
+	ackNone       ack = iota // Lead reads the message with the thread: no text, the 👀 reaction is the receipt
+	ackCreated               // a new task: its number, and that Lead will draft a spec
 	ackOnSpec                // the spec waits for a decision: Lead reads the message only after Edit
 	ackOnDecision            // an escalated task waits on its Decision card: Revisit sends the message to Lead
 	ackRecorded              // Lead is not on the task: the message is kept on the task, nobody answers it now
 )
 
-// ackOf says what happens to an owner message, so the instant reply never stands in for Lead's
-// answer: in a task Lead is talking about, Lead answers; on a card, a button sends it to Lead.
-func ackOf(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask, created bool) (ack, error) {
+// ackOf says what the instant reply to an owner message says. While Lead talks about the task it
+// says nothing (owner, 2026-11-29: a text such as "Added to task" read as the answer); it speaks
+// only when the owner must press a button for Lead to see the message, or when nobody will answer.
+func ackOf(state flow.State, created bool) ack {
 	if created {
-		return ackCreated, nil
+		return ackCreated
 	}
-	switch flow.State(task.State) { //nolint:exhaustive // every other state only records the message
-	case flow.Idea:
-		// A tenant without a Lead role keeps its tasks here, so promise no answer.
-		return ackSaved, nil
-	case flow.Grilling, flow.DocChecks: // Lead's next job reads the whole thread
-		jobs, err := q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: task.ID, Role: "lead"})
-		if err != nil {
-			return ackLead, fmt.Errorf("inbox: lead jobs of task %d: %w", task.ID, err)
-		}
-		// A job that is queued, running or done with its reply not posted yet started before this message.
-		if n := len(jobs); n > 0 && !jobs[n-1].ConsumedAt.Valid && (jobs[n-1].State == "queued" || jobs[n-1].State == "running" || jobs[n-1].State == "done") {
-			return ackLeadBusy, nil
-		}
-		return ackLead, nil
+	switch state { //nolint:exhaustive // every other state only records the message
+	case flow.Idea, flow.Grilling, flow.DocChecks: // Lead's next job reads the whole thread
+		return ackNone
 	case flow.Spec:
-		return ackOnSpec, nil
+		return ackOnSpec
 	case flow.Escalated:
-		return ackOnDecision, nil
+		return ackOnDecision
 	}
-	return ackRecorded, nil
+	return ackRecorded
 }
 
 // replyText is the bot's instant answer to an owner message: short, in the language of the
-// message, no echo of the task text, and it says what happens next and who answers.
+// message, no echo of the task text, and it says what the owner can do.
 func replyText(a ack, taskID int64, ru bool) string {
 	texts := map[ack][2]string{
 		ackCreated: {
 			"Got it, this is task #%d. Lead will draft a spec and post it here for your OK.",
 			"Принял, это задача #%d. Lead подготовит спеку и пришлёт её сюда на согласование.",
-		},
-		ackSaved: {"Added to task #%d.", "Учёл в задаче #%d."},
-		ackLead: {
-			"Task #%d: Lead will read this and answer here.",
-			"Задача #%d: Lead прочитает и ответит здесь.",
-		},
-		ackLeadBusy: {
-			"Task #%d: Lead is busy on this task and reads this next. If a spec card comes first, press Edit to send this to Lead.",
-			"Задача #%d: Lead сейчас занят этой задачей и прочитает это следом. Если раньше придёт спека, нажми Edit, чтобы передать это Lead.",
 		},
 		ackOnSpec: {
 			"Saved on task #%d. The spec waits for your decision: press Edit to send this to Lead for an answer or a new spec.",

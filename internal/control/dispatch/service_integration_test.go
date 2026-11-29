@@ -101,9 +101,13 @@ func TestServiceAnswersOwnerInThread(t *testing.T) {
 	defer stop()
 	chat.Inject(message("U0OWNER", "100.1", "100.2", "also a footer"))
 	chat.Inject(message("U0OWNER", "100.1", "100.2", "also a footer")) // a redelivery
-	got = waitPosted(t, chat, 2)
-	if got[1].Text != "Added to task #1." || got[1].Thread.ID != "100.1" {
-		t.Fatalf("reply after restart: %+v", got[1])
+	// While Lead talks about the task a follow-up gets the 👀 reaction and no text (owner, 2026-11-29).
+	deadline := time.Now().Add(5 * time.Second)
+	for len(chat.Reactions()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if r := chat.Reactions(); len(r) < 2 || r[len(r)-1].Msg != (chatapi.MessageRef{Channel: "C1", ID: "100.2"}) {
+		t.Fatalf("reactions after restart: %+v (want eyes on the follow-up)", r)
 	}
 
 	tasks, err := bookdb.New(pool).ListTasksByState(t.Context(), bookdb.ListTasksByStateParams{Tenant: "example-solo", State: "idea"})
@@ -123,8 +127,8 @@ func TestServiceAnswersOwnerInThread(t *testing.T) {
 			t.Fatalf("answered a stranger: %+v", c)
 		}
 	}
-	if n := len(chat.Posted()); n != 2 {
-		t.Fatalf("want 2 replies, got %d: %+v", n, chat.Posted())
+	if n := len(chat.Posted()); n != 1 {
+		t.Fatalf("want 1 reply (the follow-up gets none), got %d: %+v", n, chat.Posted())
 	}
 }
 

@@ -7,6 +7,6 @@ Plan: `docs/plan/phase-5/README.md`, item N10; source: the owner's dialog of 202
 3. Answer two more turns: the draft grows and keeps what was decided.
 4. When the spec card comes, it is one Slack message: the text, a divider, then the title, "Критерии приёмки" with one criterion per line, "Вне задачи" as a list, and the basis line.
 
-Expect: no criterion runs into the next one, and no owner question is left unanswered. Not proven on fakes: how a real Lead uses `draft`, and how Slack renders `*bold*`, bullets and the divider.
+Expect: no criterion runs into the next one, and no owner question is left unanswered. Not proven on fakes: how a real Lead uses `draft`, whether answers to several questions fit the 60-word `text` without send-backs, and how Slack renders `*bold*`, bullets and the divider.
 
 Status: pending

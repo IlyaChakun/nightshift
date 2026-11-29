@@ -2,6 +2,8 @@ package journeyrun_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ type factory struct {
 	card   *doors.Pending
 	did    []string
 	script func(f *factory) // one factory step per poll
+	refuse []error          // errors the next Approve calls return, in order
 }
 
 func (f *factory) AddIdea(_ context.Context, _ config.Tenant, _, text, _ string) (bookdb.BookTask, error) {
@@ -45,6 +48,12 @@ func (f *factory) Reply(_ context.Context, _ config.Tenant, _ int64, text, _ str
 }
 
 func (f *factory) Approve(context.Context, config.Tenant, int64, int, string) error {
+	if len(f.refuse) > 0 {
+		err := f.refuse[0]
+		f.refuse = f.refuse[1:]
+		f.did = append(f.did, "approve refused")
+		return err
+	}
 	f.did = append(f.did, "approve")
 	f.card = nil
 	f.move("queued", "approve")
@@ -227,5 +236,65 @@ func TestEveryJourneyNamesItsTag(t *testing.T) {
 		if idea := j.Idea("abc1234"); !strings.HasPrefix(idea, journeyrun.TitlePrefix+j.Name+" abc1234") {
 			t.Errorf("%s: %q must start with its prefix, name and tag, so a later run finds it", j.Name, idea)
 		}
+	}
+}
+
+// Regression (review of #534): a card replaced between the inbox and the click is refused by the
+// door; the run reads the inbox again on the next poll instead of giving up the whole run.
+func TestARefusedClickIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	f := newFactory(healthy)
+	f.refuse = []error{fmt.Errorf("%w: the card was replaced", doors.ErrDoor)}
+	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
+	if err != nil || res[0].State != "released" || len(res[0].Findings) != 0 {
+		t.Fatalf("got %+v, %v; the owner did %q", res, err, f.did)
+	}
+}
+
+// Regression (review of #534): any other error ends the run, and the task is canceled so it
+// holds no slot.
+func TestAFailedClickCancelsTheTask(t *testing.T) {
+	t.Parallel()
+	f := newFactory(healthy)
+	f.refuse = []error{errors.New("connection reset")}
+	if _, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1]); err == nil || f.did[len(f.did)-1] != "cancel" {
+		t.Fatalf("err %v; the owner did %q", err, f.did)
+	}
+}
+
+// Regression (review of #534): when Lead's first reply is already the spec, a message would wait
+// for the next Edit, so the question goes back to Lead as the Edit's note.
+func TestTheAskIsAnEditOnceTheSpecWaits(t *testing.T) {
+	t.Parallel()
+	f := newFactory(func(f *factory) {
+		if f.h.State == "grilling" && !hasKind(f.h, "lead.reply") {
+			f.spec()
+			return
+		}
+		healthy(f)
+	})
+	j := journeyrun.Journey{Name: "ask", Idea: func(string) string { return "x" }, Ask: "Will you post the link?"}
+	res, err := f.runner().Run(t.Context(), "t", []journeyrun.Journey{j})
+	if err != nil || res[0].State != "released" {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if got := strings.Join(f.did, "|"); got != "idea|edit: Will you post the link?|approve" {
+		t.Fatalf("the owner did %q", got)
+	}
+}
+
+// Regression (review of #534): a task that waits for a person's review is a finding and is
+// canceled, like the upgrade's sandbox task, so it holds no slot for the next journey.
+func TestATaskInHumanReviewIsAFinding(t *testing.T) {
+	t.Parallel()
+	f := newFactory(func(f *factory) {
+		healthy(f)
+		if f.h.State == "checks" {
+			f.move("human_review", "accepted")
+		}
+	})
+	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
+	if err != nil || len(res[0].Findings) != 1 || res[0].Findings[0].Rule != "state" || f.did[len(f.did)-1] != "cancel" {
+		t.Fatalf("got %+v, %v; the owner did %q", res, err, f.did)
 	}
 }

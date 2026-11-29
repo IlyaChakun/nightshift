@@ -123,16 +123,18 @@ func (r *Runner) Run(ctx context.Context, tag string, js []Journey) ([]Result, e
 	return out, nil
 }
 
-// rests says the factory has nothing left to do for the run: the task ended, or it waits for a
-// person's review or merge.
-func rests(s flow.State) bool {
-	return s.Ended() || s == flow.HumanReview || s == flow.Ready || s == flow.HandedOff
+// rests says the task ended: the sandbox releases on its own, like the upgrade's sandbox task.
+func rests(s flow.State) bool { return s.Ended() }
+
+// fails says the task stopped where a typical task must not; human_review means it waits for a
+// person although the run told Lead to merge on green.
+func fails(s flow.State) bool {
+	return s == flow.Escalated || s == flow.Canceled || s == flow.Rejected || s == flow.Blocked || s == flow.HumanReview
 }
 
-// fails says the task stopped where a typical task must not.
-func fails(s flow.State) bool {
-	return s == flow.Escalated || s == flow.Canceled || s == flow.Rejected || s == flow.Blocked
-}
+// early says the task has not left Lead's questions yet, so an owner message reaches Lead now;
+// in spec it waits for the next Edit (doors, ackOnSpec).
+func early(s flow.State) bool { return s == flow.Idea || s == flow.Grilling || s == flow.DocChecks }
 
 func (r *Runner) one(ctx context.Context, j Journey, tag string) (Result, error) {
 	task, err := r.Door.AddIdea(ctx, r.Tenant, "", j.Idea(tag), Source)
@@ -144,6 +146,7 @@ func (r *Runner) one(ctx context.Context, j Journey, tag string) (Result, error)
 	h, stopped, err := r.await(ctx, task.ID, j)
 	res.State = h.State
 	if err != nil {
+		_, _ = r.stop(context.WithoutCancel(ctx), res, flow.State(h.State)) // never leave it holding a slot
 		return res, err
 	}
 	if len(stopped) > 0 {
@@ -185,13 +188,15 @@ func (r *Runner) await(ctx context.Context, taskID int64, j Journey) (journey.Hi
 		case rests(state):
 			return h, nil, nil
 		}
-		if found := early(journey.Check(h, r.Now(), r.Limits)); len(found) > 0 {
+		if found := final(journey.Check(h, r.Now(), r.Limits)); len(found) > 0 {
 			return h, found, nil
 		}
 		if !r.Now().Before(deadline) {
 			return h, []journey.Finding{{Rule: "timeout", Detail: fmt.Sprintf("still in %s after %s", h.State, r.Timeout)}}, nil
 		}
-		if err := r.act(ctx, taskID, j, h, &p); err != nil {
+		// A refused door call (a card replaced in between, a task that moved) is tried again on
+		// the next poll with a fresh inbox.
+		if err := r.act(ctx, taskID, j, h, &p); err != nil && !errors.Is(err, doors.ErrDoor) {
 			return h, nil, err
 		}
 		if err := r.Sleep(ctx, r.Poll); err != nil {
@@ -201,34 +206,64 @@ func (r *Runner) await(ctx context.Context, taskID int64, j Journey) (journey.Hi
 }
 
 // act sends the journey's own question once Lead has replied, or else answers the waiting card.
+// While Lead still asks, the question is a message; once the spec waits, it goes back to Lead as
+// the note of an Edit, so Lead answers it either way.
 func (r *Runner) act(ctx context.Context, taskID int64, j Journey, h journey.History, p *progress) error {
-	if j.Ask != "" && !p.asked && has(h, "lead.reply") {
+	if j.Ask != "" && !p.asked && has(h, "lead.reply") && early(flow.State(h.State)) {
 		p.asked = true
 		return r.Door.Reply(ctx, r.Tenant, taskID, j.Ask, Source)
+	}
+	if j.Ask != "" && !p.asked && flow.State(h.State) == flow.Spec {
+		return r.editOnce(ctx, taskID, j.Ask, &p.asked)
 	}
 	return r.answer(ctx, taskID, j, &p.edited)
 }
 
-// answer acts on the card that waits for the owner, if any.
-func (r *Runner) answer(ctx context.Context, taskID int64, j Journey, edited *bool) error {
-	cards, err := r.Door.Inbox(ctx, r.Tenant)
-	if err != nil {
+// editOnce sends the waiting spec card back to Lead with the note, once.
+func (r *Runner) editOnce(ctx context.Context, taskID int64, note string, done *bool) error {
+	card, ok, err := r.waiting(ctx, taskID)
+	if err != nil || !ok {
 		return err
 	}
+	if err := r.Door.Edit(ctx, r.Tenant, taskID, card.Version, note, Source); err != nil {
+		return err
+	}
+	*done = true
+	return nil
+}
+
+// waiting is the task's card that waits for the owner, if any.
+func (r *Runner) waiting(ctx context.Context, taskID int64) (doors.Pending, bool, error) {
+	cards, err := r.Door.Inbox(ctx, r.Tenant)
+	if err != nil {
+		return doors.Pending{}, false, err
+	}
 	for _, c := range cards {
-		if c.TaskID != taskID {
-			continue
+		if c.TaskID == taskID {
+			return c, true, nil
 		}
-		switch {
-		case slices.ContainsFunc(c.Buttons, func(b chatapi.Button) bool { return b.Action == "approve" }):
-			if j.EditNote != "" && !*edited {
-				*edited = true
-				return r.Door.Edit(ctx, r.Tenant, taskID, c.Version, j.EditNote, Source)
+	}
+	return doors.Pending{}, false, nil
+}
+
+// answer acts on the card that waits for the owner, if any.
+func (r *Runner) answer(ctx context.Context, taskID int64, j Journey, edited *bool) error {
+	c, ok, err := r.waiting(ctx, taskID)
+	if err != nil || !ok {
+		return err
+	}
+	switch {
+	case slices.ContainsFunc(c.Buttons, func(b chatapi.Button) bool { return b.Action == "approve" }):
+		if j.EditNote != "" && !*edited {
+			if err := r.Door.Edit(ctx, r.Tenant, taskID, c.Version, j.EditNote, Source); err != nil {
+				return err
 			}
-			return r.Door.Approve(ctx, r.Tenant, taskID, c.Version, Source)
-		case c.Kind == chatapi.CardQuestion || len(c.Buttons) == 0:
-			return r.Door.Reply(ctx, r.Tenant, taskID, Answer, Source)
+			*edited = true
+			return nil
 		}
+		return r.Door.Approve(ctx, r.Tenant, taskID, c.Version, Source)
+	case c.Kind == chatapi.CardQuestion || len(c.Buttons) == 0:
+		return r.Door.Reply(ctx, r.Tenant, taskID, Answer, Source)
 	}
 	return nil
 }
@@ -245,8 +280,8 @@ func (r *Runner) stop(ctx context.Context, res Result, state flow.State) (Result
 	return res, nil
 }
 
-// early keeps the findings that cannot heal by waiting longer.
-func early(found []journey.Finding) []journey.Finding {
+// final keeps the findings that cannot heal by waiting longer.
+func final(found []journey.Finding) []journey.Finding {
 	var out []journey.Finding
 	for _, f := range found {
 		if f.Rule == journey.RuleLoop || f.Rule == journey.RuleStalled || f.Rule == journey.RuleToPR || f.Rule == journey.RuleUnanswered {

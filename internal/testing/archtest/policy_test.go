@@ -74,6 +74,7 @@ var planes = map[string]plane{
 	"internal/customization/stack":                      custom,
 	"schemas":                                           custom,
 	"internal/testing/evals":                            testPlane,
+	"internal/testing/journeyrun":                       testPlane,
 	"internal/testing/testutil/...":                     testPlane,
 	"internal/execution/harness/fake":                   testPlane,
 	"internal/execution/harness/harnesstest":            testPlane,

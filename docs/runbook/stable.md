@@ -122,7 +122,7 @@ deploy/upgrade.sh --check-only     # check origin/main, change nothing
 deploy/upgrade.sh                  # check origin/main, then tag it and upgrade
 ```
 
-It takes an optional `main` commit. In order it: waits for `ci-ok` (it stops when a newer push cancelled every `verify` run: name a newer commit); runs the [drill](backup-and-secrets.md#drill-do-the-backups-and-the-isolation-really-work); stops the stable worker once idle; builds the development stack from the commit (this checkout's `.env`, secrets and a copy of `deploy/config` whose check tenant releases in quiet hours); runs both doctors, installs the pinned tools from an empty directory, downloads a module through `modcache`, cancels earlier unfinished sandbox tasks, takes a new one of `example-solo` (`NIGHTSHIFT_CHECK_TENANT`) to `released`, runs the off-site copy and the restore test, reads the logs, stops the development stack, and only if all passed tags `factory-stable-<date>[.N]`, pushes the tag and runs `scripts/stable.sh up`.
+It takes an optional `main` commit. In order it: waits for `ci-ok` (it stops when a newer push cancelled every `verify` run: name a newer commit); runs the [drill](backup-and-secrets.md#drill-do-the-backups-and-the-isolation-really-work); stops the stable worker once idle; builds the development stack from the commit (this checkout's `.env`, secrets and a copy of `deploy/config` whose check tenant releases in quiet hours); runs both doctors, installs the pinned tools from an empty directory, downloads a module through `modcache`, cancels earlier unfinished sandbox and journey tasks, takes a new one of `example-solo` (`NIGHTSHIFT_CHECK_TENANT`) to `released`, runs the [journeys](#journeys), runs the off-site copy and the restore test, reads the logs, stops the development stack, and only if all passed tags `factory-stable-<date>[.N]`, pushes the tag and runs `scripts/stable.sh up`.
 
 If startup fails, a service fails while settling, release logs show errors or state cannot be read, the upgrade restarts the previous tag, checks the running core and worker against it and still exits unsuccessfully. If recovery cannot be confirmed or the upgrade was interrupted after activation, run the printed `scripts/stable.sh up <previous-tag>`. The candidate tag stays in Git.
 
@@ -132,6 +132,18 @@ It needs `docker`, `gh` signed in for this repository, and a development stack t
 sandbox tenant. The annotated tag carries your git committer email: with GitHub's email privacy
 on, set `GIT_COMMITTER_EMAIL` to your `noreply` address. Book migrations only add, so an older
 release reads a newer book.
+
+### Journeys
+
+`nightshift eval journeys --tenant example-solo --tag <short commit>` runs three typical tasks one after another on the development stack, as the owner would, with real models: `large-doc` (a ~250 KB ledger file, then on every later run a line inserted before its final blank line), `owner-question` (an owner question after Lead's first reply, sent as the note of an Edit when the spec already waits) and `spec-edit` (Edit on the first spec, then Approve). The run answers each Lead question with "Do as you recommend. Merge it yourself once every check passes."
+
+Each task must reach `released`. It is judged by `internal/observability/journey`: a pull request within 45 minutes of approval, no 15 minutes idle in a slot state with no job open, no repeated failure or more than 6 Builder jobs, a Lead reply within 10 minutes of each owner message, and the pull request named in the thread ("Builder opened pull request #N"). An escalated task, one waiting in `human_review`, a finding that cannot heal or 45 minutes from the idea without `released` ends the journey and cancels its task; any finding fails the upgrade before the tag, and the output names the task and the rule. Read a task with `nightshift status --task <n>` on the development stack.
+
+They spend model tokens (an estimate: three small tasks), so only the upgrade runs them, never a pull request. The stable worker stays paused while they run, so the stable instance takes no task for up to about 2.5 hours (an estimate: three journeys at their 45-minute bound plus waits). To run them alone on a running development stack:
+
+```sh
+(cd deploy && docker compose exec -T nightshift nightshift eval journeys --tenant example-solo --tag manual)
+```
 
 ## Upgrade the factory
 

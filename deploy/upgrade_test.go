@@ -70,6 +70,7 @@ case "$*" in
 "inspect "*) echo "$NIGHTSHIFT_STABLE_HOME/releases/$(cat "$NIGHTSHIFT_STABLE_HOME/running")/deploy/docker-compose.yml" ;;
 *"task add"*) echo 'queued task #7 in example/app: x' ;;
 *"SELECT state"*) echo "$TASK_STATE" ;;
+*"eval journeys"*) echo "journey large-doc: task #8 in released: ok"; exit "${JOURNEYS_EXIT:-0}" ;;
 esac
 `)
 	for _, args := range [][]string{
@@ -583,5 +584,42 @@ esac
 	}
 	if !strings.Contains(calls, "state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected', 'ready', 'merging')") {
 		t.Errorf("the query must leave ended tasks out:\n%s", calls)
+	}
+}
+
+// The journeys run on the sandbox tenant after its task released, named by the commit, and a
+// finding stops the upgrade before anything is tagged.
+func TestTheJourneysRunBeforeTheTagAndStopItOnAFinding(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	out, calls, err := r.run("--check-only")
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	short := strings.TrimSpace(r.git("rev-parse", "--short=7", "origin/main"))
+	journeys := strings.Index(calls, "nightshift eval journeys --tenant example-solo --tag "+short)
+	if journeys < 0 || journeys < strings.Index(calls, "SELECT state") || journeys > strings.Index(calls, "restore-test.sh") {
+		t.Fatalf("the journeys must run after the sandbox task and before the backup checks:\n%s", calls)
+	}
+	r = newUpgradeRepo(t)
+	out, calls, err = r.runWith("JOURNEYS_EXIT=1")
+	if err == nil || !strings.Contains(out, "the journeys on example-solo found defects") {
+		t.Fatalf("a finding must stop the upgrade: %v\n%s", err, out)
+	}
+	if strings.Contains(calls, "stable up") || strings.TrimSpace(r.git("tag")) != "" {
+		t.Errorf("a failed journey upgraded:\n%s", calls)
+	}
+}
+
+// A run cancels the journey tasks an earlier run left unfinished, like the earlier sandbox tasks.
+func TestEarlierJourneyTasksAreCanceledToo(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	_, calls, err := r.run("--check-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(calls, "title LIKE 'journey %'") {
+		t.Errorf("the query must find earlier journey tasks:\n%s", calls)
 	}
 }

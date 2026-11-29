@@ -54,6 +54,7 @@ mkdir -p "$dir/tenants"          # optional: tenants/<name>/github_token, owned 
 chmod 0700 "$dir/tenants"
 own "$ns_uid" "$dir/tenants"
 put mcp_token "$ns_uid" "$(rand)"   # used only when a tenant turns the remote MCP door on
+put ngrok_authtoken "$ns_uid" ""   # tunnel profile: paste the ngrok authtoken (docs/runbook.md)
 put deployer_token "$ns_uid" "$(rand)"   # the deployer reads it as root with DAC_READ_SEARCH
 put restic_password 0 "$(rand)"
 put restic_repository 0 "/offsite/nightshift"

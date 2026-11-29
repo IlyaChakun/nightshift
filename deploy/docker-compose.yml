@@ -192,6 +192,25 @@ services:
     networks: [deploy]
     restart: unless-stopped
 
+  tunnel:                                   # tunnel profile: the remote MCP door through ngrok (decision 17); no port opens
+    image: ngrok/ngrok:3.39.13-alpine@sha256:a51a7637a70be573615b01852af0419c4ab9dc857601b3d61ea2a082be3ec0d3
+    profiles: [tunnel]
+    network_mode: "service:nightshift"      # shares nightshift's loopback, where the door listens; its way out is nightshift's internet network
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    user: "10001"                           # owns ngrok_authtoken, as nightshift does
+    entrypoint: ["/bin/sh", "/etc/tunnel/start.sh"]
+    volumes: ["./tunnel/start.sh:/etc/tunnel/start.sh:ro"]
+    secrets: [ngrok_authtoken]
+    environment:
+      HOME: /tmp
+      NIGHTSHIFT_TUNNEL_URL: "${NIGHTSHIFT_TUNNEL_URL:-}"
+      NIGHTSHIFT_MCP_UPSTREAM: "${NIGHTSHIFT_MCP_UPSTREAM:-127.0.0.1:8765}"   # mcp.remote.listen of the tenants
+    depends_on: [nightshift]
+    restart: unless-stopped
+
   grafana-login:                            # obs profile: one shot that gives grafana_ro its login
     build: { context: .., target: nightshift }
     <<: *hardened
@@ -259,7 +278,8 @@ secrets:                                    # deploy/init-secrets.sh creates the
   github_token: { file: ./secrets/github_token }       # empty until you paste one; nightshift only
   github_app_id: { file: ./secrets/github_app_id }     # the GitHub App, preferred over the token; nightshift only
   github_app_key: { file: ./secrets/github_app_key }
-  mcp_token: { file: ./secrets/mcp_token }
+  mcp_token: { file: ./secrets/mcp_token }             # one tenant's door; with several, tenants/<name>/mcp_token each
+  ngrok_authtoken: { file: ./secrets/ngrok_authtoken } # tunnel profile only; empty until you paste one
   deployer_token: { file: ./secrets/deployer_token }   # nightshift and the deployer only
   restic_repository: { file: ./secrets/restic_repository }
   restic_password: { file: ./secrets/restic_password }

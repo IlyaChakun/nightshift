@@ -6,7 +6,7 @@ The compose stack of one instance, its egress allowlists, backups and the upgrad
 
 | Path | What |
 |---|---|
-| `docker-compose.yml` | every service, network and secret; profiles `deploy` (the deployer) and `obs` (Grafana) |
+| `docker-compose.yml` | every service, network and secret; profiles `deploy` (the deployer), `obs` (Grafana) and `tunnel` (ngrok for the remote door) |
 | `egress-acl.yaml` | the worker's HTTPS allowlist (`egress`) |
 | `egress-preview-acl.yaml` | the worker's plain http, previews only (`egress-preview`, ADR 0028) |
 | `egress-install-acl.yaml`, `egress-ci-acl.yaml` | tool hosts for `toolchain`; hosts for the CI runner |
@@ -14,6 +14,7 @@ The compose stack of one instance, its egress allowlists, backups and the upgrad
 | `init-secrets.sh` | creates missing secrets, keeps the rest |
 | `upgrade.sh`, `legacy-home.sh` | check a commit on a development stack, then move the stable instance to it |
 | `backup/`, `postgres/`, `grafana/` | dumps and restic, the book's roles, dashboards |
+| `tunnel/start.sh` | the ngrok agent of the `tunnel` profile (remote MCP door) |
 
 ## Rules
 

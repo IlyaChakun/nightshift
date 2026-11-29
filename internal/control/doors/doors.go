@@ -334,6 +334,9 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 	if card == 0 {
 		card = int(task.Version)
 	}
+	if err := d.giveThread(ctx, t, task, action); err != nil {
+		return err
+	}
 	if card != int(task.Version) {
 		return fmt.Errorf("%w: task %d waits on card %d, not %d; read the inbox again", ErrDoor, taskID, task.Version, card)
 	}
@@ -350,6 +353,30 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 		return fmt.Errorf("%w: task %d is in %s, where %s does not apply", ErrDoor, taskID, task.State, action)
 	}
 	return err
+}
+
+// giveThread gives a task without a chat thread one before a door decision, so the answer to the
+// click and Lead's cards after a Revisit reach the owner (live check I10, 2026-11-29: a revisited
+// terminal task stayed in grilling, Lead's spec had nowhere to go). Without any chat to start a
+// thread in, a Revisit is refused, since Lead could not answer; other decisions go on and the
+// book is their record.
+func (d *Doors) giveThread(ctx context.Context, t config.Tenant, task bookdb.BookTask, action string) error {
+	if task.ThreadRef.Valid {
+		return nil
+	}
+	ref, err := IdeaThread(t)
+	if err != nil {
+		if action == "revisit" {
+			return fmt.Errorf("%w: task %d has no chat thread for Lead to answer in: %w", ErrDoor, task.ID, err)
+		}
+		return nil // the decision does not need a thread, only its reply does
+	}
+	if _, err := bookdb.New(d.Pool).GiveTaskThread(ctx, bookdb.GiveTaskThreadParams{
+		ThreadRef: pgtype.Text{String: ref, Valid: true}, Tenant: t.Name, ID: task.ID,
+	}); err != nil {
+		return fmt.Errorf("doors: %w", err)
+	}
+	return nil
 }
 
 // ownerOf is the chat id the doors act as. It is the one the tenant names for its owner, so

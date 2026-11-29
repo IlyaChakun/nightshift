@@ -50,6 +50,13 @@ SELECT * FROM book.tasks WHERE tenant = @tenant AND thread_ref = @thread_ref ORD
 UPDATE book.tasks SET thread_ref = @thread_ref
 WHERE tenant = @tenant AND id = @id AND thread_ref = @pending;
 
+-- GiveTaskThread gives a task without a chat thread (one added from the terminal or made from a
+-- health finding) the reference a door idea gets (doors.IdeaThread), when the owner decides on it
+-- through a door: the reply and Lead's next cards need a thread, and the first card adopts it.
+-- name: GiveTaskThread :execrows
+UPDATE book.tasks SET thread_ref = @thread_ref
+WHERE tenant = @tenant AND id = @id AND thread_ref IS NULL;
+
 -- name: SetTaskPR :exec
 UPDATE book.tasks SET pr_number = @pr_number WHERE id = @id;
 

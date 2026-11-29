@@ -83,8 +83,9 @@ NIGHTSHIFT_MARKET_BRAIN_TOKEN="$(cat <checkout>/deploy/secrets/tenants/market-br
   -c mcp_servers.nightshift-market-brain.bearer_token_env_var=NIGHTSHIFT_MARKET_BRAIN_TOKEN
 ```
 
-A project-level `.codex/config.toml` with `[mcp_servers]` is **unverified**: Codex's source has
-project trust, but its config docs could not be read from the cloud session.
+A project can instead hold the servers in its own `.codex/config.toml` (same `[mcp_servers.<id>]`
+keys) once Codex trusts that folder: [Codex MCP docs](https://learn.chatgpt.com/docs/extend/mcp.md),
+read 2026-11-29 by the Mac thread, **not run**.
 
 **Unverified:** the Codex desktop app and IDE extension, which likely do not read the shell's environment.
 

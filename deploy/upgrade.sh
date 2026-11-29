@@ -93,9 +93,6 @@ export_commit() {
   git -C "$repo" archive "$commit" | tar -x -C "$1"
 }
 
-# verifier_provider fails early when the check tenant names no verifier provider. Without one the
-# factory fails closed: the sandbox task stops in human_review with verifier_unavailable, and the
-# check would wait for a release that never comes (docs/runbook.md, "Quiet hours and review waits").
 # tenant_file <config dir>: the check tenant's tenant.yaml in that config directory.
 tenant_file() {
   local dir
@@ -105,6 +102,9 @@ tenant_file() {
   echo "${dir%/}/$tenant/tenant.yaml"
 }
 
+# verifier_provider fails early when the check tenant names no verifier provider. Without one the
+# factory fails closed: the sandbox task stops in human_review with verifier_unavailable, and the
+# check would wait for a release that never comes (docs/runbook.md, "Quiet hours and review waits").
 verifier_provider() {
   local file
   file=$(tenant_file "$repo/deploy/config")
@@ -135,18 +135,22 @@ verifier_provider() {
 copy_config() {
   local file
   check_config=$work/config
-  cp -R "$repo/deploy/config" "$check_config" || die "cannot copy deploy/config"
+  # -L: a symlinked config, tenants directory or file is copied, never written through.
+  cp -RLp "$repo/deploy/config" "$check_config" || die "cannot copy deploy/config"
   file=$(tenant_file "$check_config")
-  if grep -q 'releases_in_quiet_hours:' "$file"; then
-    sed -E 's/releases_in_quiet_hours:[[:space:]]*[A-Za-z]+/releases_in_quiet_hours: true/' "$file" >"$file.check"
+  [[ $(cd "$(dirname "$file")" && pwd -P) == "$(cd "$work" && pwd -P)"/* && ! -L $file ]] ||
+    die "the check copy of $tenant's tenant.yaml is not inside $work; nothing was changed"
+  if grep -Eq '^[^#]*releases_in_quiet_hours:' "$file"; then # a key, not a comment
+    sed -E 's/^([^#]*)releases_in_quiet_hours:[[:space:]]*[A-Za-z~]*/\1releases_in_quiet_hours: true/' "$file" >"$file.check"
   else
-    # schedule: { ... }, schedule: {}, a "schedule:" block (the key takes its children's indent), or none.
+    # schedule: { ... }, {}, ~ or null, a "schedule:" block (the key takes its children's indent), or none.
     awk '
       { line = $0; sub(/\r$/, "", line); sub(/(^|[ \t])#.*/, "", line) }
       pending && line ~ /[^ \t]/ {
         ind = substr(line, 1, match(line, /[^ \t]/) - 1)
         print (ind == "" ? "  " : ind) "releases_in_quiet_hours: true"; pending = 0; done = 1
       }
+      !done && line ~ /^schedule:[ \t]*(~|null|Null|NULL)[ \t]*$/ { $0 = "schedule: { releases_in_quiet_hours: true }"; done = 1 }
       !done && line ~ /^schedule:[ \t]*\{[ \t]*\}[ \t]*$/ { sub(/\{[ \t]*\}/, "{ releases_in_quiet_hours: true }"); done = 1 }
       !done && line ~ /^schedule:[ \t]*\{/ { sub(/\{/, "{ releases_in_quiet_hours: true,"); done = 1 }
       !done && line ~ /^schedule:[ \t]*$/ { pending = 1 }
@@ -286,7 +290,6 @@ check() {
   pause_stable
   step "development stack at ${commit:0:7}"
   export_commit "$work/dev"
-  copy_config # the check tenant releases in quiet hours, on this stack only
 
   ln -sfn "$repo/deploy/secrets" "$work/dev/deploy/secrets"
   fill_secrets "$work/dev/deploy" "${commit:0:7}"
@@ -409,6 +412,7 @@ main() {
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT
   trap 'exit 130' INT TERM HUP
+  copy_config # before anything starts: the check tenant releases in quiet hours, on the development stack only
 
   check
   if ((only)); then

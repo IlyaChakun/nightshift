@@ -11,7 +11,7 @@ Merged work that still needs a real-stack check is reported as "merged, live che
 
 ## Pending
 
-Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md).
+Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md).
 
 ### Deployer on a real Docker engine
 
@@ -26,13 +26,6 @@ Individual checks added 2026-11-29: [`V4-door-task-slack-thread.md`](../live-che
 - Run: `deploy/upgrade.sh` on the stable instance, with its one-shot services present.
 - Expect: the upgrade ends green; a service that exited non-zero still fails it.
 - Status: pending. Partly run 2026-11-26: the upgrade to `factory-stable-2026-11-26.4` (cc74a5f) ended green with its one-shot services present (`~/nightshift-evals/2026-11-26/upgrade-cc74a5f.log`). Run again 2026-11-28 on a4dc6b8: `grafana-login` exited 0 and the upgrade passed (`~/nightshift-evals/2026-11-28/V1-oneshots.txt`). Not run: a service that exits non-zero.
-
-### `deploy/upgrade.sh` inside the check tenant's quiet hours
-
-- What: the development stack's copy of `deploy/config` lets the check tenant release in quiet hours (#498); the run of 2026-11-29 08:45 UTC failed with "sandbox task #72 is still in 'merging' after 600s" in a 22:00-09:00 window.
-- Run: `deploy/upgrade.sh --check-only` inside the check tenant's quiet hours.
-- Expect: the log line `upgrade: check tenant example-solo may release in quiet hours on the development stack only`, the sandbox task `released`, and the owner's `tenant.yaml` unchanged (`git diff --no-index` against a copy taken before).
-- Status: pending.
 
 ### Quiet hours hold a release
 

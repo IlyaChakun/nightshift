@@ -481,27 +481,13 @@ func TestTheCheckTenantMayReleaseInQuietHoursOnTheDevelopmentStackOnly(t *testin
 		"set false":   "schedule:\n  quiet_hours: \"22:00-09:00\"\n  releases_in_quiet_hours: false\n",
 		"none":        "",
 		"crlf":        "schedule:\r\n  quiet_hours: \"22:00-09:00\"\r\n",
+		"comment":     "schedule: { quiet_hours: \"22:00-09:00\" } # releases_in_quiet_hours: false is the default\n",
+		"null":        "schedule: ~\n",
+		"no value":    "schedule:\n  quiet_hours: \"22:00-09:00\"\n  releases_in_quiet_hours:\n",
+		"symlink":     "schedule: { quiet_hours: \"22:00-09:00\" }\n",
 	} {
-		r := newUpgradeRepo(t)
 		owner := head + schedule
-		r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", owner)
-		// The stand-in copies the tenant file the development stack mounts when it starts.
-		seen := filepath.Join(t.TempDir(), "tenant.yaml")
-		r.write(r.bin, "docker", `#!/bin/sh
-echo "docker $*" >>"$CALLS"
-case "$*" in
-*" up -d "*) cp "$NIGHTSHIFT_CONFIG/tenants/example-solo/tenant.yaml" "`+seen+`" ;;
-*"task add"*) echo 'queued task #7 in example/app: x' ;;
-*"SELECT state"*) echo "$TASK_STATE" ;;
-esac
-`)
-		if out, _, err := r.run("--check-only"); err != nil {
-			t.Fatalf("%s: %v: %s", name, err, out)
-		}
-		got, err := os.ReadFile(seen) //nolint:gosec // G304: a file of the test's own temporary directory
-		if err != nil {
-			t.Fatalf("%s: the development stack did not start on a config copy: %v", name, err)
-		}
+		got, ownerFile := checkStackTenant(t, name, owner)
 		var doc struct {
 			Name      string         `yaml:"name"`
 			Providers map[string]any `yaml:"providers"`
@@ -524,8 +510,46 @@ esac
 		if strings.Contains(schedule, "review") && doc.Review["mode"] == nil {
 			t.Errorf("%s: the copy lost a key after the schedule:\n%s", name, got)
 		}
-		if mine, _ := os.ReadFile(filepath.Join(r.dir, "deploy/config/tenants/example-solo/tenant.yaml")); string(mine) != owner {
+		if mine, _ := os.ReadFile(ownerFile); string(mine) != owner { //nolint:gosec // G304: the test's own file
 			t.Errorf("%s: the owner's tenant.yaml changed:\n%s", name, mine)
 		}
 	}
+}
+
+// checkStackTenant runs the check with owner as the check tenant's tenant.yaml ("symlink": with
+// deploy/config a link to another folder) and returns the file the development stack mounted and
+// the path of the owner's file.
+func checkStackTenant(t *testing.T, name, owner string) (mounted []byte, ownerFile string) {
+	t.Helper()
+	r := newUpgradeRepo(t)
+	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", owner)
+	ownerFile = filepath.Join(r.dir, "deploy/config/tenants/example-solo/tenant.yaml")
+	if name == "symlink" { // the owner's own folder: never written through
+		target := filepath.Join(t.TempDir(), "config")
+		if err := os.Rename(filepath.Join(r.dir, "deploy/config"), target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(r.dir, "deploy/config")); err != nil {
+			t.Fatal(err)
+		}
+		ownerFile = filepath.Join(target, "tenants/example-solo/tenant.yaml")
+	}
+	// The stand-in copies the tenant file the development stack mounts when it starts.
+	seen := filepath.Join(t.TempDir(), "tenant.yaml")
+	r.write(r.bin, "docker", `#!/bin/sh
+echo "docker $*" >>"$CALLS"
+case "$*" in
+*" up -d "*) cp "$NIGHTSHIFT_CONFIG/tenants/example-solo/tenant.yaml" "`+seen+`" ;;
+*"task add"*) echo 'queued task #7 in example/app: x' ;;
+*"SELECT state"*) echo "$TASK_STATE" ;;
+esac
+`)
+	if out, _, err := r.run("--check-only"); err != nil {
+		t.Fatalf("%s: %v: %s", name, err, out)
+	}
+	mounted, err := os.ReadFile(seen) //nolint:gosec // G304: a file of the test's own temporary directory
+	if err != nil {
+		t.Fatalf("%s: the development stack did not start on a config copy: %v", name, err)
+	}
+	return mounted, ownerFile
 }

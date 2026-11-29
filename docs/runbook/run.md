@@ -122,11 +122,7 @@ deployed instance has its own URL and skips steps 1 and 3.
    `nightshift`, run this step again. "already online from another ngrok agent" means another agent
    of your ngrok account holds the domain (another project or machine): stop it or use another
    account; the tunnel retries, backing off to once an hour. Do not enable ngrok OAuth; the bearer token is the login.
-4. In claude.ai, add a custom connector per tenant: URL `https://<name>.ngrok-free.app/mcp/<tenant>`
-   (claude.ai refuses two connectors with one URL; the token must be that tenant's, or the door answers 401), request
-   header `Authorization: Bearer <that tenant's mcp_token>`: pick "No sign-in" (the form suggests "Sign in
-   now"), then Request headers > Add header. Enable it only in that tenant's project.
-   For Codex set `url` and `bearer_token_env_var` in its MCP config.
+4. Add one connector per tenant in claude.ai or Codex: [`connectors.md`](connectors.md).
 5. Ask the connector for `status`. It also offers `inbox`, `task_add`, `reply`, `approve`, and the read tools
    `task_timeline`, `digest` (the last delivered morning digest) and `counters` (last 24 hours). Every
    decision made this way records the actor `mcp-remote`.

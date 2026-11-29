@@ -167,6 +167,13 @@ Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-chec
 - Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Needs a Business or Enterprise workspace token; on a Plus or Pro plan it waits for [S4b](phase-5/S4b-codex-plan-login.md).
 - Status: pending
 
+### Codex as a door client
+
+- What: Codex reaches one tenant through the remote door (`docs/runbook/connectors.md`).
+- Run: the steps of the Codex section of `connectors.md`, in Codex CLI, then the Codex desktop app.
+- Expect: `status` lists only that tenant's tasks; a tenant's token on another tenant's path answers 401 (on a release with #516).
+- Status: CLI passed 2026-11-29 (codex-cli 0.172.0, both tenants, `~/nightshift-evals/2026-11-29/I8-door.txt`; persistent `codex mcp add` form confirmed by the owner). Pending: the desktop app, the 401 on a release with #516.
+
 ### Review reminder without a chat thread
 
 - What: a reminder for a task that has no chat thread goes to the chat named by `people.owner.chat` and is recorded only once it is queued; the SLA notice takes the same route (#376, `internal/control/dispatch/reviewwait.go`). Checked on the fake code host and local Postgres only.

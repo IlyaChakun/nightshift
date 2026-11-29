@@ -135,10 +135,10 @@ exit code is 3 when anything is an error.
 
 `capacity.tasks` in `tenant.yaml` bounds how many of the tenant's tasks the factory starts: while that
 many are in work, a new task stays `queued` (`nightshift status` shows it) until one is accepted or waits
-for a person. A task sent back to work by a review, a rollback or a merge-train conflict continues at once. Without it there is no limit.
-`capacity.previews` bounds the previews that run at once; a task due for one waits in `preview`. Unset means no limit, `0` no previews. The 10-minute sweep removes a preview once its task ends, returns to work, is blocked or escalated, or has waited `capacity.preview_hours` (default 24) since acceptance.
+for a person. A task sent back by a review, rollback or train conflict continues at once. Unset: no limit.
+`capacity.previews` bounds running previews; a task due for one waits in `preview`. Unset: no limit; `0`: none. The sweep (every 10 minutes, every minute while a task waits in `preview`) removes a preview once its task ends, returns to work, is blocked or escalated, or waited `capacity.preview_hours` (default 24) since acceptance.
 `budget.weight` (default 1) is the tenant's share of the workers: a free worker takes the oldest job of
-the tenant with the fewest running jobs per weight, so a tenant with weight 2 gets about twice as many.
+the tenant with the fewest running jobs per weight: weight 2 gets about twice as many.
 Each tenant is advanced by its own loop. A repository belongs to one tenant: the instance does not start
 when two tenants list the same one in `repos`, and `nightshift config validate` reports it. To move a
 repository to another tenant, first finish or cancel the old tenant's tasks on it.
@@ -674,7 +674,7 @@ deploy/upgrade.sh --check-only     # check origin/main, change nothing
 deploy/upgrade.sh                  # check origin/main, then tag it and upgrade
 ```
 
-It takes an optional `main` commit. In order it: waits for `ci-ok` (it stops when a newer push cancelled every `verify` run: name a newer commit); runs the [drill](#drill-do-the-backups-and-the-isolation-really-work); stops the stable worker once idle; builds the development stack from the commit (this checkout's `.env`, secrets and a copy of `deploy/config` whose check tenant releases in quiet hours); runs both doctors, installs the pinned tools from an empty directory, downloads a module through `modcache`, takes a sandbox task of `example-solo` (`NIGHTSHIFT_CHECK_TENANT`) to `released`, runs the off-site copy and the restore test, reads the logs, stops the development stack, and only if all passed tags `factory-stable-<date>[.N]`, pushes the tag and runs `scripts/stable.sh up`.
+It takes an optional `main` commit. In order it: waits for `ci-ok` (it stops when a newer push cancelled every `verify` run: name a newer commit); runs the [drill](#drill-do-the-backups-and-the-isolation-really-work); stops the stable worker once idle; builds the development stack from the commit (this checkout's `.env`, secrets and a copy of `deploy/config` whose check tenant releases in quiet hours); runs both doctors, installs the pinned tools from an empty directory, downloads a module through `modcache`, cancels earlier unfinished sandbox tasks, takes a new one of `example-solo` (`NIGHTSHIFT_CHECK_TENANT`) to `released`, runs the off-site copy and the restore test, reads the logs, stops the development stack, and only if all passed tags `factory-stable-<date>[.N]`, pushes the tag and runs `scripts/stable.sh up`.
 
 If startup fails, a service fails while settling, release logs show errors or state cannot be read, the upgrade restarts the previous tag, checks the running core and worker against it and still exits unsuccessfully. If recovery cannot be confirmed or the upgrade was interrupted after activation, run the printed `scripts/stable.sh up <previous-tag>`. The candidate tag stays in Git.
 

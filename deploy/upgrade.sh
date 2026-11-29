@@ -249,8 +249,25 @@ module_download() {
     curl -fsS --max-time 60 -o /dev/null http://modcache:3000/sumdb/sum.golang.org/supported'
 }
 
+# cancel_old_checks cancels the sandbox tasks of earlier checks that have not ended: one that
+# waits (for quiet hours, a review, a slot) still holds its preview, and with capacity.previews: 1
+# the new task would wait for that slot (2026-11-29 09:15 UTC: 600 s behind an older check task).
+# A canceled task's preview goes at the next sweep, which runs every minute while a task waits for
+# a slot. A task the factory will not cancel is named, and the check goes on.
+cancel_old_checks() {
+  local old id
+  old=$(book dev "SELECT id FROM book.tasks WHERE tenant = '$tenant' AND title LIKE 'feat: add live-%.sh that prints exactly: live check %'
+    AND state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected') ORDER BY id") ||
+    die "cannot read the earlier sandbox tasks"
+  for id in $old; do
+    dev exec -T nightshift nightshift cancel --tenant "$tenant" "$id" ||
+      echo "upgrade: earlier sandbox task #$id was not canceled; the new one may wait for its preview slot" >&2
+  done
+}
+
 sandbox_task() {
   local short=${commit:0:7} name added id state="" waited=0
+  cancel_old_checks
   name=live-$short-$(date +%H%M%S)
   added=$(dev exec -T nightshift nightshift task add "$tenant" "feat: add $name.sh that prints exactly: live check $short") ||
     die "cannot add the sandbox task"

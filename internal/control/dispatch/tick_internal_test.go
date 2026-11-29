@@ -83,15 +83,21 @@ func TestThePreviewSweepRunsOncePerInterval(t *testing.T) {
 	tk := &Ticker{Log: slog.New(slog.DiscardHandler), For: func(config.Tenant) *Conductor { calls++; return &Conductor{} }}
 	a, b := config.Tenant{Name: "example-solo"}, config.Tenant{Name: "example-team"}
 	for range 3 {
-		tk.teardownPreviews(t.Context(), a)
+		tk.teardownPreviews(t.Context(), a, false)
 	}
-	tk.teardownPreviews(t.Context(), b)
+	tk.teardownPreviews(t.Context(), b, false)
 	if calls != 2 {
 		t.Errorf("the sweep ran %d times, want once per tenant", calls)
 	}
 	tk.swept[a.Name] = time.Now().Add(-teardownEvery)
-	tk.teardownPreviews(t.Context(), a)
+	tk.teardownPreviews(t.Context(), a, false)
 	if calls != 3 {
 		t.Errorf("the sweep did not run again after the interval: %d", calls)
+	}
+	// While a task may wait for a slot, a minute is enough.
+	tk.swept[a.Name] = time.Now().Add(-teardownEveryWaiting)
+	tk.teardownPreviews(t.Context(), a, true)
+	if calls != 4 {
+		t.Errorf("the sweep did not run a minute later while a task waits: %d", calls)
 	}
 }

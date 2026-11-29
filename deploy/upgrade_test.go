@@ -553,3 +553,35 @@ esac
 	}
 	return mounted, ownerFile
 }
+
+// Regression (Mac upgrade, 2026-11-29 09:15 UTC): the sandbox task waited 600 s for the only
+// preview slot, held by the task of an earlier check. Earlier check tasks that have not ended are
+// canceled before the new one is added; one the factory refuses to cancel does not stop the check.
+func TestEarlierCheckTasksAreCanceledBeforeTheNewOne(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	r.write(r.bin, "docker", `#!/bin/sh
+echo "docker $*" >>"$CALLS"
+case "$*" in
+*"SELECT id FROM book.tasks"*) printf '5\n6\n' ;;
+*"nightshift cancel --tenant example-solo 6"*) echo "nightshift cancel: task 6 is in merging and cannot be canceled" >&2; exit 1 ;;
+*"task add"*) echo 'queued task #7 in example/app: x' ;;
+*"SELECT state"*) echo "$TASK_STATE" ;;
+esac
+`)
+	out, calls, err := r.run("--check-only")
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	cancel5 := strings.Index(calls, "nightshift cancel --tenant example-solo 5")
+	add := strings.Index(calls, "task add")
+	if cancel5 < 0 || !strings.Contains(calls, "nightshift cancel --tenant example-solo 6") || add < cancel5 {
+		t.Errorf("earlier check tasks were not canceled before the new one:\n%s", calls)
+	}
+	if !strings.Contains(out, "earlier sandbox task #6 was not canceled") {
+		t.Errorf("a refused cancel is not named:\n%s", out)
+	}
+	if !strings.Contains(calls, "state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected')") {
+		t.Errorf("the query must leave ended tasks out:\n%s", calls)
+	}
+}

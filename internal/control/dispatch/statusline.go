@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,10 +38,8 @@ var statusSteps = []statusStep{
 // stepOf is the index of the task's step, or -1 for a state the status message does not show.
 func stepOf(s flow.State) int {
 	for i, st := range statusSteps {
-		for _, x := range st.states {
-			if x == s {
-				return i
-			}
+		if slices.Contains(st.states, s) {
+			return i
 		}
 	}
 	return -1

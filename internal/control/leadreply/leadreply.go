@@ -24,6 +24,12 @@ type Basis struct {
 	Confidence string   `json:"confidence"`
 }
 
+// maxDraftWords and maxDraftLines bound the running draft on a clarifying card.
+const (
+	maxDraftWords = 100
+	maxDraftLines = 8
+)
+
 // maxUnderstoodWords bounds the "how I understood it" line of a card.
 const maxUnderstoodWords = 25
 
@@ -38,7 +44,9 @@ type Reply struct {
 	Basis *Basis `json:"basis"`
 	// Understood is Lead's reading of the task in its own words; the owner sees it on question and spec cards.
 	Understood string `json:"understood"`
-	SpecReady  bool   `json:"spec_ready"`
+	// Draft is the result taking shape while Lead clarifies: decided, proposed, open.
+	Draft     string `json:"draft"`
+	SpecReady bool   `json:"spec_ready"`
 	// DuplicateOf is the number of an earlier task that is the same request.
 	DuplicateOf int64 `json:"duplicate_of"`
 	// HiddenScenarios are the acceptance scenarios Builder must not see; only a finished spec carries them.
@@ -65,6 +73,9 @@ func Check(v *config.Validator, raw []byte) (Reply, error) {
 		return Reply{}, err
 	}
 	if err := checkUnderstood(r); err != nil {
+		return Reply{}, err
+	}
+	if err := checkDraft(r); err != nil {
 		return Reply{}, err
 	}
 	if err := checkBasis(r); err != nil {
@@ -150,6 +161,23 @@ func checkUnderstood(r Reply) error {
 		return errors.New("lead reply: a question, a decision or a spec carries `understood`: your reading of the task in one line")
 	case n > maxUnderstoodWords:
 		return fmt.Errorf("lead reply: `understood` is %d words, the limit is %d", n, maxUnderstoodWords)
+	}
+	return nil
+}
+
+// checkDraft bounds the running draft and keeps it off a spec, which carries the structure itself.
+func checkDraft(r Reply) error {
+	if r.Draft == "" {
+		return nil
+	}
+	if r.SpecReady || r.DuplicateOf > 0 {
+		return errors.New("lead reply: a draft belongs to a clarifying message, not to a spec or a duplicate")
+	}
+	if n := len(strings.Fields(r.Draft)); n > maxDraftWords {
+		return fmt.Errorf("lead reply: the draft is %d words, the limit is %d", n, maxDraftWords)
+	}
+	if n := len(strings.Split(strings.TrimSpace(r.Draft), "\n")); n > maxDraftLines {
+		return fmt.Errorf("lead reply: the draft is %d lines, the limit is %d", n, maxDraftLines)
 	}
 	return nil
 }

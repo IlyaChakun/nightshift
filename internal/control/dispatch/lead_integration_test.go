@@ -543,7 +543,7 @@ func TestSpecQuoteMustBeTheOwnersWords(t *testing.T) {
 	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if c := rec.last(); !strings.Contains(c.Text, `[owner: "add csv EXPORT"]`) || !strings.Contains(c.Text, "AC-2: given an empty report, when the owner exports it, then nothing downloads [Lead's addition]") {
+	if c := rec.last(); !strings.Contains(c.Text, `[owner: "add csv EXPORT"]`) || !strings.Contains(c.Text, "• AC-2: given an empty report, when the owner exports it, then nothing downloads [Lead's addition]") {
 		t.Fatalf("spec card: %s", c.Text)
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/routing"
+	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
@@ -138,6 +139,12 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return c.sendBack(ctx, t, task, job, res.Handoff, "the patch touches protected paths")
 	}
 	c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
+	if errors.Is(err, trustedgit.ErrPatchDoesNotApply) {
+		// The same patch on the same base fails every tick; a retry would only hold the
+		// tenant's slot. The owner sees why; Continue runs Builder again for a new patch.
+		c.appendEvent(ctx, task, eventPatchRejected, err.Error())
+		return c.escalate(ctx, t, task, job, flow.JobFailed, "the Builder's patch does not apply on its base commit, so no pull request was opened: "+bounded(err.Error(), 300))
+	}
 	if err != nil {
 		return err
 	}
@@ -149,6 +156,15 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return err
 	}
 	return c.consumeDone(ctx, task)
+}
+
+// bounded cuts s to at most n runes, so a long git message does not flood the owner's card.
+func bounded(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	return string(r[:n]) + "…"
 }
 
 // openBlockRules lists the rule ids of the open findings that block, each once, in order.

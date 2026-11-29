@@ -18,10 +18,12 @@ const (
 	SourceRemote = "mcp-remote"
 )
 
-// Door is one tenant's tools behind its own bearer token.
+// Door is one tenant's tools behind its own bearer token. Name, when set, is the path segment of
+// its own URL, `/mcp/<name>`.
 type Door struct {
 	Backend Backend
 	Token   string
+	Name    string
 }
 
 // RemoteHandler serves one tenant's tools over streamable HTTP; see RemoteMux.
@@ -33,7 +35,8 @@ func RemoteHandler(b Backend, token string, o Options) (http.Handler, error) {
 // local process. Several tenants may share one listener, and so one tunnel address: the bearer
 // token of a request picks the tenant, so a connector reaches only the tenant whose token it
 // holds. Every request needs `Authorization: Bearer <token>`; two doors with the same token are
-// refused. The caller picks the tools (Options.Allowed) and binds the listener to loopback; see
+// refused. A path `/mcp/<name>/...` must name the token's own door, so each tenant can have its own
+// URL (claude.ai refuses two connectors with one URL); a bare `/mcp` stays valid. The caller picks the tools (Options.Allowed) and binds the listener to loopback; see
 // ValidateListen.
 func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 	if len(doors) == 0 {
@@ -41,6 +44,7 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 	}
 	type route struct {
 		hash  [sha256.Size]byte
+		name  string
 		inner http.Handler
 	}
 	routes := make([]route, 0, len(doors))
@@ -55,24 +59,36 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 			}
 		}
 		srv := New(d.Backend, o)
-		routes = append(routes, route{hash: h, inner: mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)})
+		routes = append(routes, route{hash: h, name: d.Name, inner: mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
 		got := sha256.Sum256([]byte(strings.TrimPrefix(auth, "Bearer ")))
-		var inner http.Handler
-		for _, rt := range routes { // every route is compared, so the time does not tell which one matched
-			if subtle.ConstantTimeCompare(got[:], rt.hash[:]) == 1 {
-				inner = rt.inner
+		var match *route
+		for i := range routes { // every route is compared, so the time does not tell which one matched
+			if subtle.ConstantTimeCompare(got[:], routes[i].hash[:]) == 1 {
+				match = &routes[i]
 			}
 		}
-		if !strings.HasPrefix(auth, "Bearer ") || inner == nil {
+		if !strings.HasPrefix(auth, "Bearer ") || match == nil || !pathFits(r.URL.Path, match.name) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="nightshift"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		inner.ServeHTTP(w, r)
+		match.inner.ServeHTTP(w, r)
 	}), nil
+}
+
+// pathFits: a path that names a door under /mcp/ must name this one; any other path is left as
+// it was, so a single-tenant connector on /mcp keeps working. The answer for a wrong name is the
+// same 401 as for a wrong token, so the path does not tell which tenants exist.
+func pathFits(path, name string) bool {
+	rest, ok := strings.CutPrefix(path, "/mcp/")
+	if !ok {
+		return true
+	}
+	seg, _, _ := strings.Cut(rest, "/")
+	return seg == "" || seg == name
 }
 
 // minTokenLen keeps a guessable token out; `openssl rand -hex 32` gives 64.

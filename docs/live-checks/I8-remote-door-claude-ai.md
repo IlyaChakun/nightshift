@@ -4,7 +4,7 @@ Plan: `docs/plan/doors/README.md`, items I6 and I8; decisions 7 and 17. Runs on 
 
 1. Paste the ngrok authtoken into `deploy/secrets/ngrok_authtoken`; give two tenants `mcp.remote.listen: 127.0.0.1:8765` and each its own `tenants/<name>/mcp_token`; restart `nightshift`.
 2. `NIGHTSHIFT_TUNNEL_URL=https://<name>.ngrok-free.app docker compose --profile tunnel up -d tunnel`; the log shows the tunnel online.
-3. In claude.ai add one custom connector per tenant: URL `https://<name>.ngrok-free.app/mcp`, header `Authorization: Bearer <token>`. Ask each for `status`.
+3. In claude.ai add one custom connector per tenant: URL `https://<name>.ngrok-free.app/mcp/<tenant>`, "No sign-in", header `Authorization: Bearer <token>`. Ask each for `status`; one tenant's token on the other's path answers 401.
 4. Without a token, and with a wrong one, `curl -X POST` to the URL answers 401.
 5. Start a second agent on the same domain (or leave another project's agent running): the tunnel log says "already online from another ngrok agent" once per retry and `docker compose ps` shows no restart loop.
 6. Point Codex at the same URL with `bearer_token_env_var` and call `status`.

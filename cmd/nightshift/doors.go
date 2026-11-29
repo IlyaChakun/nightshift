@@ -456,7 +456,7 @@ func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger,
 		ds := make([]mcpdoor.Door, 0, len(l.tenants))
 		for i, t := range l.tenants {
 			names = append(names, t.Name)
-			ds = append(ds, mcpdoor.Door{Backend: mcpdoor.Doors{Doors: d, Tenant: t, Source: mcpdoor.SourceRemote}, Token: l.tokens[i]})
+			ds = append(ds, mcpdoor.Door{Backend: mcpdoor.Doors{Doors: d, Tenant: t, Source: mcpdoor.SourceRemote}, Token: l.tokens[i], Name: t.Name})
 		}
 		h, err := mcpdoor.RemoteMux(ds, mcpdoor.Options{Version: version})
 		if err != nil {

@@ -56,3 +56,28 @@ UNION
 SELECT t.repo, split_part(e.payload->>'note', ' ', 1)::int AS number
 FROM book.events e JOIN book.tasks t ON t.id = e.task_id
 WHERE e.tenant = @tenant AND e.kind IN ('revert.opened', 'pr.reverted') AND e.payload->>'note' ~ '^[0-9]{1,9}( |$)';
+
+-- LatestDigest is the newest morning digest delivered to the tenant's owner (key
+-- digest:<tenant>:<day>, or a resend), as the owner received it; the remote door reads it instead
+-- of asking the code host.
+-- name: LatestDigest :one
+SELECT coalesce(payload->>'text', '')::text AS text, created_at FROM book.outbox
+WHERE tenant = @tenant AND target = 'chat' AND status = 'sent'
+  AND (idempotency_key LIKE 'digest:%' OR idempotency_key LIKE 'digest-resend:%')
+ORDER BY id DESC
+LIMIT 1;
+
+-- UsageSince counts the tenant's work in the window: tasks created and ended, jobs ended, their
+-- tokens and cost, and the jobs that stopped on a model limit. The numbers behind Grafana.
+-- name: UsageSince :one
+SELECT
+  (SELECT count(*) FROM book.tasks t WHERE t.tenant = @tenant AND t.created_at >= @since)::bigint AS tasks_created,
+  (SELECT count(DISTINCT e.task_id) FROM book.events e
+   WHERE e.tenant = @tenant AND e.kind = 'task.moved' AND e.created_at >= @since
+     AND e.payload->>'to' IN ('released', 'merged_by_team', 'handed_off'))::bigint AS tasks_finished,
+  count(j.id)::bigint AS jobs,
+  coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+  coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost_usd,
+  (count(j.id) FILTER (WHERE j.exit_reason = 'rate_limit'))::bigint AS limit_hits
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = @tenant AND j.finished_at >= @since;

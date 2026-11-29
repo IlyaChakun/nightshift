@@ -4,21 +4,25 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/experience/mcpdoor"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
 )
 
 type backend struct {
 	replies  []string
 	approved []int64
 	cards    []int
+	since    time.Time
 	err      error
 }
 
@@ -43,6 +47,19 @@ func (b *backend) Approve(_ context.Context, task int64, card int) error {
 	b.approved = append(b.approved, task)
 	b.cards = append(b.cards, card)
 	return b.err
+}
+
+func (b *backend) Timeline(_ context.Context, task int64) ([]summary.Entry, error) {
+	return []summary.Entry{{At: time.Unix(0, 0).UTC(), Who: "lead", What: fmt.Sprintf("task #%d: grilling", task)}}, b.err
+}
+
+func (b *backend) Digest(context.Context) (summary.SentDigest, error) {
+	return summary.SentDigest{Text: "2 pull requests merged", At: time.Unix(0, 0).UTC()}, b.err
+}
+
+func (b *backend) Counters(_ context.Context, since time.Time) (summary.Counters, error) {
+	b.since = since
+	return summary.Counters{Since: since, Jobs: 4, Tokens: 1200, CostUSD: 0.5}, b.err
 }
 
 // connect plays a client over an in-memory transport.
@@ -83,7 +100,7 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "approve,inbox,reply,status,task_add" {
+	if strings.Join(names, ",") != "approve,counters,digest,inbox,reply,status,task_add,task_timeline" {
 		t.Fatalf("tools: %v", names)
 	}
 
@@ -151,5 +168,34 @@ func TestAllowedLimitsTheTools(t *testing.T) {
 	}
 	if _, err := call(t, cs, mcpdoor.ToolApprove, map[string]any{"task": 3}); err == nil {
 		t.Fatal("a tool that is not offered was called")
+	}
+}
+
+// TestReadToolsShowTheBook: the read tools pass the backend's answer through and ask for the
+// counters of the last 24 hours.
+func TestReadToolsShowTheBook(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	for _, tt := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{mcpdoor.ToolTimeline, map[string]any{"task": 7}, "task #7: grilling"},
+		{mcpdoor.ToolDigest, map[string]any{}, "2 pull requests merged"},
+		{mcpdoor.ToolCounters, map[string]any{}, `"tokens":1200`},
+	} {
+		res, err := call(t, cs, tt.tool, tt.args)
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", tt.tool, err, res)
+		}
+		raw, _ := json.Marshal(res.StructuredContent)
+		if !strings.Contains(string(raw), tt.want) {
+			t.Errorf("%s: %s, want %s", tt.tool, raw, tt.want)
+		}
+	}
+	if d := time.Since(b.since); d < 24*time.Hour || d > 25*time.Hour {
+		t.Errorf("counters window starts %v ago, want 24 hours", d)
 	}
 }

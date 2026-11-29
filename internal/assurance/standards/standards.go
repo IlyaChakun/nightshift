@@ -17,10 +17,15 @@ type entry struct {
 	Status string `yaml:"status"`
 }
 
-// Checklist returns one line for each active standard of the stacks, in path order. A
-// standard is `<set>/<stack>/<name>.yaml`; the line names the rule and, when a page with the
-// same name sits beside the file, points to it under dir, where the agent can read it.
+// EveryProject is the stack name of standards that apply to every project whatever its stacks:
+// its AGENTS.md, documents, notes and the quality bar of any language (`standards/industry/all/`).
+const EveryProject = "all"
+
+// Checklist returns one line for each active standard of the stacks and of EveryProject, in
+// path order. A standard is `<set>/<stack>/<name>.yaml`; the line names the rule and, when a page
+// with the same name sits beside the file, points to it under dir, where the agent can read it.
 func Checklist(fsys fs.FS, stacks []string, dir string) ([]string, error) {
+	stacks = append(slices.Clone(stacks), EveryProject)
 	var lines []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || path.Ext(p) != ".yaml" {

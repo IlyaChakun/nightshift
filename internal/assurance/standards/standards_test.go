@@ -19,12 +19,14 @@ func TestChecklistPicksActiveStandardsOfTheStacks(t *testing.T) {
 		"industry/python/ruff.yaml": {Data: []byte("id: py.ruff\ntitle: Ruff\nstatus: active\n")},
 		"industry/docs/adr.yaml":    {Data: []byte("id: docs.adr\ntitle: ADR\nstatus: active\n")},
 		"industry/go/notes.txt":     {Data: []byte("ignored")},
+		"industry/all/agents.yaml":  {Data: []byte("id: all.agents\ntitle: AGENTS.md\nstatus: active\n")},
 	}
 	got, err := standards.Checklist(fsys, []string{"go", "docs"}, "/standards")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"ADR (docs.adr)", "Go style (go.style), details: /standards/industry/go/style.md"}
+	// Standards of `all` reach every project, whatever its stacks.
+	want := []string{"AGENTS.md (all.agents)", "ADR (docs.adr)", "Go style (go.style), details: /standards/industry/go/style.md"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}

@@ -466,14 +466,21 @@ func builderPrompt(task bookdb.BookTask, open []bookdb.BookFindingState, spec, r
 }
 
 // projectContext reads the project's instruction files and the L0 checklist of its stacks
-// from .nightshift/project.yaml at the base commit. A project without the file gets neither.
+// from .nightshift/project.yaml at the base commit. A project without the file gets no
+// instructions and only the checklist of every project (standards.EveryProject).
 func (c *Conductor) projectContext(ctx context.Context, mirror, base string) (instructions, checklist []string, err error) {
 	doc, ok, err := c.Git.Show(ctx, mirror, base, ".nightshift/project.yaml")
 	if err != nil {
 		return nil, nil, fmt.Errorf("conductor: %w", err)
 	}
 	if !ok {
-		return nil, nil, nil
+		// No project.yaml yet (before the onboarding PR merges): the rules of every project still apply.
+		if c.Standards != nil {
+			if checklist, err = standards.Checklist(c.Standards, nil, jobsapi.StandardsDir); err != nil {
+				return nil, nil, fmt.Errorf("conductor: %w", err)
+			}
+		}
+		return nil, checklist, nil
 	}
 	var p struct {
 		Stack        []string `yaml:"stack"`

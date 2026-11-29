@@ -121,7 +121,7 @@ Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-chec
 ### Onboarding a new tenant
 
 - What: `tenant init` opens the onboarding PR, `tenant doctor` fails without a blast radius file or CI (tenants C6).
-- Run: the steps of [`onboarding-new-tenant.md`](../live-checks/onboarding-new-tenant.md) on a repository with only a README. Then [`C10-how-we-work.md`](../live-checks/C10-how-we-work.md) on the same tenant.
+- Run: the steps of [`onboarding-new-tenant.md`](../live-checks/onboarding-new-tenant.md) on a repository with only a README. Then [`C10-how-we-work.md`](../live-checks/C10-how-we-work.md) and [`C11-rules-for-every-project.md`](../live-checks/C11-rules-for-every-project.md) on the same tenant.
 - Expect: one draft PR, the doctor passes after the merge, the first task's CI reports.
 - Status: pending
 

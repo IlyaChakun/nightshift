@@ -214,12 +214,17 @@ func (d *Doors) Reply(ctx context.Context, t config.Tenant, taskID int64, text, 
 	if strings.TrimSpace(text) == "" {
 		return fmt.Errorf("%w: the reply is empty", ErrDoor)
 	}
+	return d.ownerMessage(ctx, q, t.Name, task.ID, text, source, owner)
+}
+
+// ownerMessage records the owner's words on a task, masked, as a chat message would be.
+func (d *Doors) ownerMessage(ctx context.Context, q *bookdb.Queries, tenant string, taskID int64, text, source, owner string) error {
 	payload, err := json.Marshal(map[string]string{"text": d.Outbox.Mask.String(text), "source": source})
 	if err != nil {
 		return fmt.Errorf("doors: %w", err)
 	}
 	if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{
-		Tenant: t.Name, TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: "owner_message", Actor: source + ":" + owner, Payload: payload,
+		Tenant: tenant, TaskID: pgtype.Int8{Int64: taskID, Valid: true}, Kind: "owner_message", Actor: source + ":" + owner, Payload: payload,
 	}); err != nil {
 		return fmt.Errorf("doors: %w", err)
 	}
@@ -267,6 +272,45 @@ func (d *Doors) Continue(ctx context.Context, t config.Tenant, taskID int64, car
 	return d.decide(ctx, t, taskID, "continue", card, source)
 }
 
+// Edit presses Edit on the spec card and gives Lead the owner's note: the task goes back to
+// grilling and Lead redrafts the spec from the note. The note is required, since Lead runs only
+// when the owner has written (in chat the owner answers "What should change?").
+func (d *Doors) Edit(ctx context.Context, t config.Tenant, taskID int64, card int, note, source string) error {
+	return d.decideWithNote(ctx, t, taskID, "edit", card, note, true, source)
+}
+
+// Reject presses Reject on the spec card: the task is closed. The reason is optional and is
+// kept on the task's history.
+func (d *Doors) Reject(ctx context.Context, t config.Tenant, taskID int64, card int, reason, source string) error {
+	return d.decideWithNote(ctx, t, taskID, "reject", card, reason, false, source)
+}
+
+// Revisit presses "Revisit the spec" on the Decision needed card of an escalated task: the spec
+// goes back to Lead with the owner's note, which is required for the same reason as Edit's.
+func (d *Doors) Revisit(ctx context.Context, t config.Tenant, taskID int64, card int, note, source string) error {
+	return d.decideWithNote(ctx, t, taskID, "revisit", card, note, true, source)
+}
+
+// decideWithNote presses a button and then records the owner's words, so a refused click stores
+// nothing and the note lands after the card it answers.
+func (d *Doors) decideWithNote(ctx context.Context, t config.Tenant, taskID int64, action string, card int, note string, required bool, source string) error {
+	note = strings.TrimSpace(note)
+	if required && note == "" {
+		return fmt.Errorf("%w: %s needs the owner's note on what Lead should change", ErrDoor, action)
+	}
+	owner, err := ownerOf(t)
+	if err != nil {
+		return err
+	}
+	if err := d.decide(ctx, t, taskID, action, card, source); err != nil {
+		return err
+	}
+	if note == "" {
+		return nil
+	}
+	return d.ownerMessage(ctx, bookdb.New(d.Pool), t.Name, taskID, note, source, owner)
+}
+
 func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, action string, card int, source string) error {
 	owner, err := ownerOf(t)
 	if err != nil {
@@ -277,9 +321,9 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 		return err
 	}
 	if !waitsForOwner(flow.State(task.State), action) {
-		what := "approval"
-		if action == "continue" {
-			what = "a decision to continue"
+		what := map[string]string{"continue": "a decision to continue", "revisit": "a decision to revisit the spec"}[action]
+		if what == "" {
+			what = "a decision on a spec"
 		}
 		return fmt.Errorf("%w: task %d is in %s, nothing waits for %s", ErrDoor, taskID, task.State, what)
 	}

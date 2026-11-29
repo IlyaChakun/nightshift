@@ -24,6 +24,7 @@ type backend struct {
 	cards    []int
 	resumed  []int64
 	canceled []int64
+	notes    []string // "edit 3 5 note": tool, task, card and text of a decision with words
 	since    time.Time
 	err      error
 }
@@ -54,6 +55,21 @@ func (b *backend) Approve(_ context.Context, task int64, card int) error {
 func (b *backend) Continue(_ context.Context, task int64, card int) error {
 	b.resumed = append(b.resumed, task)
 	b.cards = append(b.cards, card)
+	return b.err
+}
+
+func (b *backend) Edit(_ context.Context, task int64, card int, note string) error {
+	b.notes = append(b.notes, fmt.Sprintf("edit %d %d %s", task, card, note))
+	return b.err
+}
+
+func (b *backend) Reject(_ context.Context, task int64, card int, reason string) error {
+	b.notes = append(b.notes, fmt.Sprintf("reject %d %d %s", task, card, reason))
+	return b.err
+}
+
+func (b *backend) Revisit(_ context.Context, task int64, card int, note string) error {
+	b.notes = append(b.notes, fmt.Sprintf("revisit %d %d %s", task, card, note))
 	return b.err
 }
 
@@ -122,7 +138,7 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,inbox,recent,reply,status,task_add,task_timeline" {
+	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,edit,inbox,recent,reject,reply,revisit,status,task_add,task_timeline" {
 		t.Fatalf("tools: %v", names)
 	}
 
@@ -169,16 +185,68 @@ func TestDecisionToolsPassTheTaskAndCard(t *testing.T) {
 	}
 }
 
-// TestContinueNeedsACard: like an approval, a Continue names the card it read.
-func TestContinueNeedsACard(t *testing.T) {
+// TestTheOtherButtonsPassTheirWords: edit, reject and revisit reach the backend with the task,
+// the card and the owner's words.
+func TestTheOtherButtonsPassTheirWords(t *testing.T) {
 	t.Parallel()
 	b := &backend{}
 	cs := connect(t, b, mcpdoor.Options{})
-	if res, err := call(t, cs, mcpdoor.ToolContinue, map[string]any{"task": 3}); err == nil && !res.IsError {
-		t.Error("a continue without a card was accepted")
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{mcpdoor.ToolEdit, map[string]any{"task": 3, "card": 5, "note": "only visible columns"}},
+		{mcpdoor.ToolReject, map[string]any{"task": 4, "card": 2, "reason": "done elsewhere"}},
+		{mcpdoor.ToolReject, map[string]any{"task": 6, "card": 1}},
+		{mcpdoor.ToolRevisit, map[string]any{"task": 7, "card": 9, "note": "smaller scope"}},
+	} {
+		if res, err := call(t, cs, c.tool, c.args); err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", c.tool, err, res)
+		}
 	}
-	if len(b.resumed) != 0 {
-		t.Fatalf("the backend continued %v", b.resumed)
+	want := []string{"edit 3 5 only visible columns", "reject 4 2 done elsewhere", "reject 6 1 ", "revisit 7 9 smaller scope"}
+	if !slices.Equal(b.notes, want) {
+		t.Fatalf("backend saw %q, want %q", b.notes, want)
+	}
+}
+
+// TestEveryDecisionNeedsACard: like an approval, each decision names the card the owner read.
+func TestEveryDecisionNeedsACard(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	for _, tool := range []string{mcpdoor.ToolContinue, mcpdoor.ToolEdit, mcpdoor.ToolReject, mcpdoor.ToolRevisit} {
+		if res, err := call(t, cs, tool, map[string]any{"task": 3, "note": "x"}); err == nil && !res.IsError {
+			t.Errorf("%s without a card was accepted", tool)
+		}
+	}
+	if len(b.resumed) != 0 || len(b.notes) != 0 {
+		t.Fatalf("the backend acted: continue %v, others %v", b.resumed, b.notes)
+	}
+}
+
+// TestTheServerSaysHowToUseIt: a client gets the workflow and the owner's-words rule at
+// initialize, and the inbox description points at the rule too.
+func TestTheServerSaysHowToUseIt(t *testing.T) {
+	t.Parallel()
+	cs := connect(t, &backend{}, mcpdoor.Options{})
+	got := cs.InitializeResult().Instructions
+	for _, want := range []string{"inbox", "owner's own words", "version", mcpdoor.ToolRevisit} {
+		if !strings.Contains(got, want) {
+			t.Errorf("instructions miss %q:\n%s", want, got)
+		}
+	}
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Description == "" || len(strings.Fields(tool.Description)) > 70 {
+			t.Errorf("%s: a description of %d words, want 1 to 70", tool.Name, len(strings.Fields(tool.Description)))
+		}
+		if tool.Name == mcpdoor.ToolInbox && !strings.Contains(tool.Description, "owner") {
+			t.Errorf("inbox does not say to act on the owner's words: %s", tool.Description)
+		}
 	}
 }
 

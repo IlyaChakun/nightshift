@@ -11,8 +11,8 @@ Each connector is one tenant; there is no connector for the factory as a whole.
 
 | | Can | Cannot |
 |---|---|---|
-| Tools | `status`, `inbox` (Lead's questions, spec cards, Decision needed cards), `task_add`, `reply` (open tasks only), `approve` (a spec), `continue` and `cancel` (a stopped task), `task_timeline` (state, PR number, `full` for whole texts), `recent` (tasks of the last days, finished ones too), `digest`, `counters` | merge to prod, rollback, change settings, read code or transcripts |
-| Decisions | recorded with the actor `mcp-remote`; work still passes every gate | approve or continue on a card that was replaced (the card version is checked) |
+| Tools | `status`, `inbox` (Lead's questions, spec cards, Decision needed cards), `task_add`, `reply` (open tasks only), `approve`, `edit` (with a note) and `reject` (a spec), `continue`, `revisit` (with a note) and `cancel` (a stopped task), `task_timeline` (state, PR number, `full` for whole texts), `recent` (tasks of the last days, finished ones too), `digest`, `counters` | merge to prod, rollback, change settings, read code or transcripts |
+| Decisions | recorded with the actor `mcp-remote`; work still passes every gate | a decision on a card that was replaced (the card version is checked) |
 
 ## The factory tenant and a product tenant
 

@@ -24,6 +24,9 @@ type Backend interface {
 	Reply(ctx context.Context, task int64, text string) error
 	Approve(ctx context.Context, task int64, card int) error
 	Continue(ctx context.Context, task int64, card int) error
+	Edit(ctx context.Context, task int64, card int, note string) error
+	Reject(ctx context.Context, task int64, card int, reason string) error
+	Revisit(ctx context.Context, task int64, card int, note string) error
 	Cancel(ctx context.Context, task int64) error
 	Task(ctx context.Context, task int64) (summary.TaskLine, error)
 	Timeline(ctx context.Context, task int64) ([]summary.Entry, error)
@@ -39,8 +42,12 @@ const (
 	ToolInbox   = "inbox"
 	ToolReply   = "reply"
 	ToolApprove = "approve"
-	// Decisions on a task that stopped: the same as the Continue and Cancel buttons of its card.
+	// The other buttons of a spec card.
+	ToolEdit   = "edit"
+	ToolReject = "reject"
+	// Decisions on a task that stopped: the buttons of its Decision needed card.
 	ToolContinue = "continue"
+	ToolRevisit  = "revisit"
 	ToolCancel   = "cancel"
 	// Read tools: they show what the book holds and change nothing.
 	ToolTimeline = "task_timeline"
@@ -48,6 +55,18 @@ const (
 	ToolCounters = "counters"
 	ToolRecent   = "recent"
 )
+
+// Instructions tell a client's model how the tools fit together. MCP clients may pass them to
+// the model with the tool list; the inbox description repeats the one rule that matters most.
+const Instructions = `Nightshift runs coding tasks for one tenant. Lead turns an idea into a spec, Builder writes the code, gates check it, and the owner decides at a few points.
+
+Workflow: task_add starts a task. Then call inbox: it lists every card that waits for the owner, with its kind, text, buttons and version.
+- A question: answer it with reply, in the owner's words.
+- A spec card (buttons approve, edit, reject): approve starts Builder, edit sends the spec back to Lead with a note, reject closes the task.
+- A Decision needed card of an escalated task (continue, revisit, cancel_task): continue runs it again with a fresh budget, revisit sends the spec back to Lead with a note, cancel ends it.
+To follow up, use status (open tasks), recent (what changed, finished tasks too), task_timeline (one task's history and PR), digest and counters.
+
+Rules: call a decision tool (approve, edit, reject, continue, revisit, cancel) only on the owner's own words in this conversation, never on your own judgment. Pass the card's version exactly as inbox gave it; a card replaced since is refused, so read the inbox again and show the owner the new card. Merging to production, rollback and settings are not offered here.`
 
 // countersWindow is the window of the counters tool, as on the Grafana dashboard.
 const countersWindow = 24 * time.Hour
@@ -99,6 +118,18 @@ type continueIn struct {
 	Card int   `json:"card" jsonschema:"the version field of its Decision needed card, from inbox or status; a card replaced since is refused"`
 }
 
+type noteIn struct {
+	Task int64  `json:"task" jsonschema:"the task number"`
+	Card int    `json:"card" jsonschema:"the version field of the card the owner read, from inbox; a card replaced since is refused"`
+	Note string `json:"note" jsonschema:"what Lead should change, in the owner's words; required"`
+}
+
+type rejectIn struct {
+	Task   int64  `json:"task" jsonschema:"the task number whose spec card is waiting"`
+	Card   int    `json:"card" jsonschema:"the version field of the spec card the owner read, from inbox; a card replaced since is refused"`
+	Reason string `json:"reason,omitempty" jsonschema:"why the owner rejects it, in their words; kept on the task's history"`
+}
+
 type cancelIn struct {
 	Task int64 `json:"task" jsonschema:"the task number"`
 }
@@ -137,42 +168,41 @@ type timelineOut struct {
 
 // New builds the server with the tools of the doors.
 func New(b Backend, o Options) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "nightshift", Version: o.Version}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "nightshift", Version: o.Version}, &mcp.ServerOptions{Instructions: Instructions})
 	on := func(name string) bool { return o.Allowed == nil || o.Allowed[name] }
 	if on(ToolTaskAdd) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolTaskAdd, Description: "Start a task from an idea. Lead answers with a question or a spec; read it with inbox."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolTaskAdd, Description: "Start a task from the owner's idea. Returns the task number and title. Lead answers later with a question or a spec card: read it with inbox. Refuses an empty idea or a repository the tenant does not have."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in taskAddIn) (*mcp.CallToolResult, taskAddOut, error) {
 				id, title, err := b.AddIdea(ctx, in.Repo, in.Text)
 				return nil, taskAddOut{Task: id, Title: title}, err
 			})
 	}
 	if on(ToolStatus) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolStatus, Description: "List the open tasks and their states."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolStatus, Description: "List the open tasks: number, title, state and the version of the card they wait on. Finished tasks are not listed: use recent for those."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, statusOut, error) {
 				tasks, err := b.Status(ctx)
 				return nil, statusOut{Tasks: orEmpty(tasks)}, err
 			})
 	}
 	if on(ToolInbox) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolInbox, Description: "Show the cards that wait for the owner's answer: Lead's questions, spec cards with the spec text, and the Decision needed card of a stopped task."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolInbox, Description: "Start here. List the cards that wait for the owner: Lead's questions, spec cards with the whole spec, and the Decision needed card of an escalated task. Each card has its task, kind, text, buttons and version. Show the card to the owner and act only on their words; pass the version to the decision tool."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, inboxOut, error) {
 				cards, err := b.Inbox(ctx)
 				return nil, inboxOut{Cards: orEmpty(cards)}, err
 			})
 	}
 	if on(ToolReply) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolReply, Description: "Answer Lead's question in an open task's thread. Say what the owner said, in their words. A finished task refuses it."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolReply, Description: "Answer Lead's question, or add a note to an open task, in the owner's words. Lead reads it on its next run. Refuses an empty text and a finished task: add a new task instead."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, okOut, error) {
 				err := b.Reply(ctx, in.Task, in.Text)
 				return nil, okOut{OK: err == nil}, err
 			})
 	}
 	if on(ToolApprove) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolApprove, Description: "Approve the spec card of a task so Builder starts. Only when the owner said so."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolApprove, Description: "Press Approve on a spec card: Builder starts on the spec. Only when the owner said so. Refuses a task without a waiting spec and a card version other than the one waiting."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in approveIn) (*mcp.CallToolResult, okOut, error) {
-				if in.Card < 1 {
-					// 0 means "the card that waits now" to control; a remote caller must name what it read.
-					return nil, okOut{}, fmt.Errorf("approve needs the card version from inbox, got %d", in.Card)
+				if err := needCard(ToolApprove, in.Card); err != nil {
+					return nil, okOut{}, err
 				}
 				err := b.Approve(ctx, in.Task, in.Card)
 				return nil, okOut{OK: err == nil}, err
@@ -183,20 +213,60 @@ func New(b Backend, o Options) *mcp.Server {
 	return s
 }
 
-// addDecisionTools adds Continue and Cancel for a task that stopped and waits for the owner.
+// needCard refuses a decision without a card version: 0 means "the card that waits now" to
+// control, and a remote caller must name the card the owner read.
+func needCard(tool string, card int) error {
+	if card < 1 {
+		return fmt.Errorf("%s needs the card version from inbox, got %d", tool, card)
+	}
+	return nil
+}
+
+// addDecisionTools adds the other spec buttons, and Continue, Revisit and Cancel for a task that
+// stopped and waits for the owner.
 func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
+	if on(ToolEdit) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolEdit, Description: "Press Edit on a spec card: the spec goes back to Lead with the owner's note, and Lead answers with a new spec or a question in inbox. Only when the owner said so. Refuses an empty note, a task without a waiting spec and a replaced card."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in noteIn) (*mcp.CallToolResult, okOut, error) {
+				if err := needCard(ToolEdit, in.Card); err != nil {
+					return nil, okOut{}, err
+				}
+				err := b.Edit(ctx, in.Task, in.Card, in.Note)
+				return nil, okOut{OK: err == nil}, err
+			})
+	}
+	if on(ToolReject) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolReject, Description: "Press Reject on a spec card: the task is closed and nothing is built. Only when the owner said so. Refuses a task without a waiting spec and a replaced card."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in rejectIn) (*mcp.CallToolResult, okOut, error) {
+				if err := needCard(ToolReject, in.Card); err != nil {
+					return nil, okOut{}, err
+				}
+				err := b.Reject(ctx, in.Task, in.Card, in.Reason)
+				return nil, okOut{OK: err == nil}, err
+			})
+	}
 	if on(ToolContinue) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolContinue, Description: "Run an escalated task again with a fresh budget, as the Continue button of its Decision needed card. Only when the owner said so."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolContinue, Description: "Press Continue on the Decision needed card of an escalated task: Builder runs it again with a fresh budget. Only when the owner said so. Refuses a task that is not escalated and a replaced card."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in continueIn) (*mcp.CallToolResult, okOut, error) {
-				if in.Card < 1 {
-					return nil, okOut{}, fmt.Errorf("continue needs the card version from inbox or status, got %d", in.Card)
+				if err := needCard(ToolContinue, in.Card); err != nil {
+					return nil, okOut{}, err
 				}
 				err := b.Continue(ctx, in.Task, in.Card)
 				return nil, okOut{OK: err == nil}, err
 			})
 	}
+	if on(ToolRevisit) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolRevisit, Description: "Press Revisit the spec on the Decision needed card of an escalated task: the spec goes back to Lead with the owner's note. Only when the owner said so. Refuses an empty note, a task that is not escalated and a replaced card."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in noteIn) (*mcp.CallToolResult, okOut, error) {
+				if err := needCard(ToolRevisit, in.Card); err != nil {
+					return nil, okOut{}, err
+				}
+				err := b.Revisit(ctx, in.Task, in.Card, in.Note)
+				return nil, okOut{OK: err == nil}, err
+			})
+	}
 	if on(ToolCancel) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolCancel, Description: "Cancel a task that should not run any more and stop its jobs. A released task cannot be canceled. Only when the owner said so."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolCancel, Description: "Cancel a task that should not run any more, in any open state, and stop its jobs. Only when the owner said so. Refuses a released or already finished task."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in cancelIn) (*mcp.CallToolResult, okOut, error) {
 				err := b.Cancel(ctx, in.Task)
 				return nil, okOut{OK: err == nil}, err
@@ -208,7 +278,7 @@ func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
 // the counters of the last 24 hours. They never return a transcript, a token or raw rows.
 func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 	if on(ToolTimeline) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: its state and pull request number, its moves, its jobs with time, tokens and cost, and why a run stopped. Set full for the whole text of the owner's messages, Lead's replies, the spec and handoffs."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: state, repository and pull request number, its moves, its jobs with time, tokens and cost, and why a run stopped. Set full for the whole text of the owner's messages, Lead's replies, the spec and handoffs. Refuses another tenant's task."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in timelineIn) (*mcp.CallToolResult, timelineOut, error) {
 				out := timelineOut{Task: in.Task, Entries: []timelineEntry{}}
 				head, err := b.Task(ctx, in.Task)
@@ -228,7 +298,7 @@ func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 			})
 	}
 	if on(ToolRecent) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolRecent, Description: "List the tasks that changed in the last days, finished ones included: released, merged, canceled or escalated, with their pull request numbers. Newest first, at most 50."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolRecent, Description: "List the tasks that changed in the last days (default 7, at most 30), finished ones included: released, merged, canceled or escalated, with their pull request numbers. Newest first, at most 50. Use it to find a task whose number you do not know."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in recentIn) (*mcp.CallToolResult, recentOut, error) {
 				days := in.Days
 				if days <= 0 {
@@ -240,7 +310,7 @@ func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 			})
 	}
 	if on(ToolDigest) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolDigest, Description: "Show the last morning digest as the owner received it: what was merged and decided, and why."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolDigest, Description: "Show the last morning digest as the owner received it: what was merged and decided overnight, and why. Empty when none was sent yet."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, summary.SentDigest, error) {
 				d, err := b.Digest(ctx)
 				return nil, d, err
@@ -309,6 +379,21 @@ func (d Doors) Approve(ctx context.Context, task int64, card int) error {
 // Continue implements Backend.
 func (d Doors) Continue(ctx context.Context, task int64, card int) error {
 	return d.Doors.Continue(ctx, d.Tenant, task, card, d.Source)
+}
+
+// Edit implements Backend.
+func (d Doors) Edit(ctx context.Context, task int64, card int, note string) error {
+	return d.Doors.Edit(ctx, d.Tenant, task, card, note, d.Source)
+}
+
+// Reject implements Backend.
+func (d Doors) Reject(ctx context.Context, task int64, card int, reason string) error {
+	return d.Doors.Reject(ctx, d.Tenant, task, card, reason, d.Source)
+}
+
+// Revisit implements Backend.
+func (d Doors) Revisit(ctx context.Context, task int64, card int, note string) error {
+	return d.Doors.Revisit(ctx, d.Tenant, task, card, note, d.Source)
 }
 
 // Cancel implements Backend.

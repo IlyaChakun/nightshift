@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"sort"
@@ -303,33 +305,34 @@ type remoteListener struct {
 // planRemoteDoors groups the tenants that open the remote door by listen address, so tenants
 // on one address share one tunnel and the token picks the tenant. A tenant's token is its own
 // tenants/<name>/mcp_token; the instance's mcp_token serves only when a single tenant opens the
-// door, so one connector never reaches two tenants.
-func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) ([]remoteListener, error) {
+// door and has no file of its own, so one connector never reaches two tenants. A tenant whose
+// token is missing, unreadable or shared with another tenant keeps its door shut and is named in
+// skipped, as a tenant without a GitHub credential is; the other tenants' doors still open.
+func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) (out []remoteListener, skipped map[string]error, err error) {
 	var open []config.Tenant
 	for _, name := range slices.Sorted(maps.Keys(tenants)) {
 		if t := tenants[name]; t.MCP.Remote.Listen != "" {
 			open = append(open, t)
 		}
 	}
-	var out []remoteListener
+	skipped = map[string]error{}
 	byAddr := map[string]int{}
+	owner := map[string]string{} // token -> the tenant that holds it
 	for _, t := range open {
-		addr := t.MCP.Remote.Listen
-		if err := mcpdoor.ValidateListen(addr); err != nil {
-			return nil, fmt.Errorf("tenant %s: %w", t.Name, err)
-		}
-		ts, err := sec.Tenant(t.Name)
+		addr, err := canonicalListen(t.MCP.Remote.Listen)
 		if err != nil {
-			return nil, err
+			return nil, nil, fmt.Errorf("tenant %s: %w", t.Name, err)
 		}
-		token, err := ts.Read(secretMCPToken)
-		if err != nil && len(open) == 1 {
-			token, err = sec.Read(secretMCPToken)
-		}
+		token, err := remoteToken(t.Name, sec, len(open) == 1)
 		if err != nil {
-			return nil, fmt.Errorf("tenant %s: the remote MCP door needs tenants/%s/%s (or %s when only one tenant opens the door): %w",
-				t.Name, t.Name, secretMCPToken, secretMCPToken, err)
+			skipped[t.Name] = err
+			continue
 		}
+		if other, ok := owner[token]; ok {
+			skipped[t.Name] = fmt.Errorf("its %s is the same as tenant %s's; give each tenant its own", secretMCPToken, other)
+			continue
+		}
+		owner[token] = t.Name
 		i, ok := byAddr[addr]
 		if !ok {
 			i = len(out)
@@ -337,9 +340,41 @@ func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) ([]re
 			out = append(out, remoteListener{addr: addr})
 		}
 		out[i].tenants = append(out[i].tenants, t)
-		out[i].tokens = append(out[i].tokens, strings.TrimSpace(token))
+		out[i].tokens = append(out[i].tokens, token)
 	}
-	return out, nil
+	return out, skipped, nil
+}
+
+// remoteToken reads a tenant's door token. Only a missing tenant file falls back to the
+// instance's mcp_token, and only when alone: a file with a bad mode or no content is an error,
+// so a token the owner meant to set never yields silently to the shared one.
+func remoteToken(tenant string, sec config.Secrets, alone bool) (string, error) {
+	ts, err := sec.Tenant(tenant)
+	if err != nil {
+		return "", err
+	}
+	token, err := ts.Read(secretMCPToken)
+	if errors.Is(err, fs.ErrNotExist) && alone {
+		token, err = sec.Read(secretMCPToken)
+	}
+	if err != nil {
+		return "", fmt.Errorf("the remote MCP door needs tenants/%s/%s (or %s when only one tenant opens the door): %w",
+			tenant, secretMCPToken, secretMCPToken, err)
+	}
+	return strings.TrimSpace(token), nil
+}
+
+// canonicalListen checks a listen address and spells it one way, so `localhost:8765` and
+// `127.0.0.1:8765` are one listener and not two that race for the port.
+func canonicalListen(addr string) (string, error) {
+	if err := mcpdoor.ValidateListen(addr); err != nil {
+		return "", err
+	}
+	host, port, _ := net.SplitHostPort(addr)
+	if host == "localhost" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(net.ParseIP(host).String(), port), nil
 }
 
 // startRemoteDoors serves the remote MCP door of every tenant that names a listen address in
@@ -347,9 +382,12 @@ func planRemoteDoors(tenants map[string]config.Tenant, sec config.Secrets) ([]re
 // own token (planRemoteDoors).
 func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, ob *outbox.Outbox) error {
 	d := &doors.Doors{Pool: pool, Outbox: ob, Mover: &flow.Mover{Pool: pool}}
-	listeners, err := planRemoteDoors(inst.Tenants, sec)
+	listeners, skipped, err := planRemoteDoors(inst.Tenants, sec)
 	if err != nil {
 		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(skipped)) {
+		log.ErrorContext(ctx, "remote mcp door stays shut for this tenant", "tenant", name, "error", skipped[name])
 	}
 	for _, l := range listeners {
 		names := make([]string, 0, len(l.tenants))
@@ -362,9 +400,14 @@ func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger,
 		if err != nil {
 			return fmt.Errorf("tenants %s: %w", strings.Join(names, ", "), err)
 		}
-		srv := &http.Server{Addr: l.addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
+		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", l.addr)
+		if err != nil { // a port taken by another process shuts these doors, not the factory
+			log.ErrorContext(ctx, "remote mcp door cannot listen", "tenants", names, "addr", l.addr, "error", err)
+			continue
+		}
+		srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
 		wg.Go(func() {
-			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 				log.ErrorContext(ctx, "remote mcp door stopped", "tenants", names, "error", err)
 			}
 		})

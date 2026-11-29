@@ -211,22 +211,9 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		return nil //nolint:nilerr // a card without a task id is not ours
 	}
 	q := bookdb.New(in.Pool)
-	task, err := q.GetTask(ctx, id)
-	if err != nil || task.Tenant != t.Name {
-		in.log().WarnContext(ctx, "click ignored: not a task of this tenant", "action", ev.Action, "task", id, "error", err)
-		return nil // a foreign click is not an error
-	}
-	if !waitsForOwner(flow.State(task.State), ev.Action) {
-		in.log().WarnContext(ctx, "click ignored: the task does not wait for it", "action", ev.Action, "task", id, "state", task.State)
-		if ev.CardVersion != 0 {
-			// The task moved since the card was read, for example by another click: the card is stale.
-			return errStaleCard
-		}
-		return nil
-	}
-	if ev.CardVersion != 0 && ev.CardVersion != int(task.Version) {
-		in.log().WarnContext(ctx, "click ignored: stale card", "action", ev.Action, "task", id, "card", ev.CardVersion, "task_version", task.Version)
-		return errStaleCard
+	task, ok, err := in.clickTarget(ctx, q, t, ev, id)
+	if !ok {
+		return err
 	}
 	profile := flow.Solo
 	if t.Governance == "team" {
@@ -272,6 +259,29 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		return fmt.Errorf("inbox: %w", err)
 	}
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, "button:"+ev.TaskID+":"+ev.Action+":"+strconv.Itoa(int(task.Version)), card)
+}
+
+// clickTarget reads the task a click names. ok is false when the click changes nothing: a foreign
+// task is ignored, and a versioned click on a task that moved or got a new card is errStaleCard.
+func (in *Inbox) clickTarget(ctx context.Context, q *bookdb.Queries, t config.Tenant, ev chatapi.ChatEvent, id int64) (bookdb.BookTask, bool, error) {
+	task, err := q.GetTask(ctx, id)
+	if err != nil || task.Tenant != t.Name {
+		in.log().WarnContext(ctx, "click ignored: not a task of this tenant", "action", ev.Action, "task", id, "error", err)
+		return task, false, nil // a foreign click is not an error
+	}
+	if !waitsForOwner(flow.State(task.State), ev.Action) {
+		in.log().WarnContext(ctx, "click ignored: the task does not wait for it", "action", ev.Action, "task", id, "state", task.State)
+		if ev.CardVersion != 0 {
+			// The task moved since the card was read, for example by another click: the card is stale.
+			return task, false, errStaleCard
+		}
+		return task, false, nil
+	}
+	if ev.CardVersion != 0 && ev.CardVersion != int(task.Version) {
+		in.log().WarnContext(ctx, "click ignored: stale card", "action", ev.Action, "task", id, "card", ev.CardVersion, "task_version", task.Version)
+		return task, false, errStaleCard
+	}
+	return task, true, nil
 }
 
 // applyButton persists an approved schedule before the scheduler can see the queued tasks.

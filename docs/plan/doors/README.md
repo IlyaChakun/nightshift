@@ -6,9 +6,9 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I6 (#507), I7 (#508), I6b (#510); a URL per tenant `/mcp/<tenant>` and a tunnel that says plainly when its domain is held elsewhere (#516). I8 ran on the Mac on factory-stable-2026-11-29.3: claude.ai and Codex CLI reached both tenants.
-- Next: I11, I12; rerun I8 steps 3 and 5 on a tag with #516; live check I10.
-- Not verified live: the path check and the tunnel retry (#516), the Codex desktop app.
+- Last done: I10 (#518): decisions from claude.ai on a Slack tenant (inbox, `continue`, `cancel`, refused replies); I11 and I12: what happened (`recent`, full timeline) and health tasks without the code host. I8 ran on the Mac on factory-stable-2026-11-29.3.
+- Next: live check [I10–I11](../../live-checks/I10-door-decisions.md) on a tag with them; rerun I8 steps 3 and 5 on a tag with #516.
+- Not verified live: I10–I12, the path check and the tunnel retry (#516), the Codex desktop app.
 
 ## Items
 

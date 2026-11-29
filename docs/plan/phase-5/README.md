@@ -45,7 +45,7 @@ Phase 5 Lead work; each starts after the phase 5 thread's open PRs on `roles/` a
 - [x] N5. `feat(lead): coverage check` — code check that each number, name and negation the owner wrote is in the spec; a miss goes back once (`docs/research/safety-nets.md`); T1.
 - [x] N6. `feat(lead): independent reading` — role `reader` sees only the owner's messages and lists what "done" means; what the spec lacks goes on the spec card. Off without a `reader` chain; T1, T4 on the fake harness. Switch it on only if planted-misreading cases show a benefit on a real run (not measured).
 - [x] N8. `feat(lead): problem reports` — skill `support`, spec field `report`, buttons Create task and Not needed, two eval cases. Open: a live reproduction.
-- [ ] N9. `fix(chat): the instant reply says who answers` — an owner message in a Lead thread gets "Lead is reading this and will answer here" (or "answers right after" while a Lead job is open), on a spec card "press Edit", later "no answer here", never a bare "Added to task" that reads as the answer (market-brain task, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N9-chat-ack-says-who-answers.md)
+- [ ] N9. `fix(chat): the instant reply says who answers` — an owner message in a Lead thread gets "Lead will read this and answer here" (or "reads this next" while a Lead job is open), on a spec card "press Edit", on an escalated task "Revisit", later "no answer here"; a bare "Added to task" stays only before Lead starts (market-brain task, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N9-chat-ack-says-who-answers.md)
 - [x] L5. `feat(summary): Lead run record` — model and effort asked and the model run (`usage.model`) in the S2 timeline; pins are S3.
 
 ## Scope and open work

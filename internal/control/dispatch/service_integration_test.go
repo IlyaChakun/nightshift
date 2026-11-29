@@ -102,7 +102,7 @@ func TestServiceAnswersOwnerInThread(t *testing.T) {
 	chat.Inject(message("U0OWNER", "100.1", "100.2", "also a footer"))
 	chat.Inject(message("U0OWNER", "100.1", "100.2", "also a footer")) // a redelivery
 	got = waitPosted(t, chat, 2)
-	if got[1].Text != "Task #1: Lead is reading this and will answer here." || got[1].Thread.ID != "100.1" {
+	if got[1].Text != "Added to task #1." || got[1].Thread.ID != "100.1" {
 		t.Fatalf("reply after restart: %+v", got[1])
 	}
 

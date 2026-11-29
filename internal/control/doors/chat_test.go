@@ -35,12 +35,14 @@ func TestReplyText(t *testing.T) {
 		{"new, ru", ackCreated, "Тест 2: добавь в README раздел про запуск", "Принял, это задача #7. Lead подготовит спеку и пришлёт её сюда на согласование."},
 		{"new, en", ackCreated, "Add CSV export", "Got it, this is task #7. Lead will draft a spec and post it here for your OK."},
 		{"ru with english terms", ackCreated, "Сделай retry для webhook", "Принял, это задача #7. Lead подготовит спеку и пришлёт её сюда на согласование."},
-		{"Lead answers, ru", ackLead, "а разбит ли роадмап на фазы?", "Задача #7: Lead читает и ответит здесь."},
-		{"Lead answers, en", ackLead, "is the roadmap split into phases?", "Task #7: Lead is reading this and will answer here."},
-		{"Lead busy, ru", ackLeadBusy, "так а ответы будут?", "Задача #7: Lead дописывает ответ на прошлое сообщение и сразу после ответит на это."},
+		{"not started, ru", ackSaved, "ещё футер", "Учёл в задаче #7."},
+		{"Lead answers, ru", ackLead, "а разбит ли роадмап на фазы?", "Задача #7: Lead прочитает и ответит здесь."},
+		{"Lead answers, en", ackLead, "is the roadmap split into phases?", "Task #7: Lead will read this and answer here."},
+		{"Lead busy, ru", ackLeadBusy, "так а ответы будут?", "Задача #7: Lead сейчас занят этой задачей и прочитает это следом. Если раньше придёт спека, нажми Edit, чтобы передать это Lead."},
 		{"on a spec, en", ackOnSpec, "one more thing", "Saved on task #7. The spec waits for your decision: press Edit to send this to Lead for an answer or a new spec."},
-		{"past Lead, ru", ackRecorded, "ещё футер", "Записал в задачу #7. Задача уже ушла от Lead, поэтому ответа здесь не будет."},
-		{"empty defaults to en", ackRecorded, "", "Saved on task #7. The task is past Lead, so this message gets no answer here."},
+		{"escalated, en", ackOnDecision, "try fewer columns", "Saved on task #7. The task waits for your decision on its card: Revisit sends this to Lead."},
+		{"Lead not on it, ru", ackRecorded, "ещё футер", "Записал в задачу #7. Lead сейчас не работает над задачей, поэтому ответа здесь не будет."},
+		{"empty defaults to en", ackRecorded, "", "Saved on task #7. Lead is not working on the task now, so this gets no answer here."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,7 +54,7 @@ func TestReplyText(t *testing.T) {
 			if strings.Contains(got, tt.msg) && tt.msg != "" {
 				t.Errorf("reply echoes the message: %q", got)
 			}
-			if strings.HasPrefix(got, "Учёл") || strings.HasPrefix(got, "Added to") {
+			if tt.ack != ackSaved && (strings.HasPrefix(got, "Учёл") || strings.HasPrefix(got, "Added to")) {
 				t.Errorf("a bare ack reads as the answer: %q", got)
 			}
 		})

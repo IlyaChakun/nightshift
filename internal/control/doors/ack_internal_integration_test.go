@@ -8,9 +8,10 @@ import (
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
 )
 
-// Regression (market-brain task, 2026-11-29): an owner's follow-up with questions got "Noted in task"
-// as the only instant reply, which read as the answer while Lead was still writing it. The instant
-// reply now says who answers: Lead while it talks about the task, Edit on a spec card, nobody later.
+// Regression (a live tenant task, 2026-11-29): an owner's follow-up with questions got "Added to task #N"
+// ("Учёл в задаче") as the only instant reply, which read as the answer while Lead was still writing it.
+// The instant reply now says who answers: Lead while it talks about the task, a card button, or nobody.
+// Review of #522: no promise in idea (a tenant without Lead stays there), and Revisit on an escalated task.
 func TestAckSaysWhoAnswers(t *testing.T) {
 	pool := pgtest.Start(t).ServicePool(t)
 	ctx := t.Context()
@@ -29,7 +30,7 @@ func TestAckSaysWhoAnswers(t *testing.T) {
 	if got, _ := ackOf(ctx, q, task, true); got != ackCreated {
 		t.Fatalf("a new task: ack %d, want ackCreated", got)
 	}
-	want("idea", ackLead)
+	want("idea", ackSaved)
 	m := &flow.Mover{Pool: pool}
 	move := func(e flow.Event) {
 		t.Helper()
@@ -48,4 +49,9 @@ func TestAckSaysWhoAnswers(t *testing.T) {
 	want("spec", ackOnSpec)
 	move(flow.Approve)
 	want("after approve", ackRecorded)
+	move(flow.DepsClosed)
+	want("building", ackRecorded)
+	move(flow.Escalate)
+	want("escalated", ackOnDecision)
+
 }

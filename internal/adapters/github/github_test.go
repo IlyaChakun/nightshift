@@ -404,6 +404,9 @@ func TestErrorReasonIsPlain(t *testing.T) {
 	}{
 		{github.Error{Status: 403, Path: "/repos/example/app/code-scanning/alerts?state=open", Body: body}, "the token has no code-scanning access"},
 		{github.Error{Status: 403, Path: "/repos/example/app/pulls", Body: body}, "the token has no access"},
+		{github.Error{Status: 403, Path: "/repos/example/app/code-scanning/alerts", Body: `{"message":"Code scanning is not enabled for this repository."}`}, "code scanning is not enabled on this repository"},
+		{github.Error{Status: 403, Path: "/repos/example/app/code-scanning/alerts", Body: `{"message":"Advanced Security must be enabled for this repository to use code scanning."}`}, "code scanning is not enabled on this repository"},
+		{github.Error{Status: 403, Path: "/repos/example/app/code-scanning/alerts", Body: `{"message":"Forbidden"}`}, "code scanning is off, or the token cannot read it"},
 		{github.Error{Status: 403, Path: "/repos/example/app/pulls", Body: "API rate limit exceeded", RateLimited: true}, "GitHub rate limit hit, try later"},
 		{github.Error{Status: 404, Path: "/repos/example/app/code-scanning/alerts"}, "not found, or the token has no code-scanning access"},
 		{github.Error{Status: 401}, "GitHub refused the token"},

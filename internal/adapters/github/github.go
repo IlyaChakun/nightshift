@@ -145,6 +145,26 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("github: %s: status %d: %s", e.Path, e.Status, e.Body)
 }
 
+// Reason is the refusal in plain words for the owner, without the raw answer: the digest shows it
+// when a health signal cannot be read.
+func (e *Error) Reason() string {
+	what := "access"
+	if strings.Contains(e.Path, "/code-scanning/") {
+		what = "code-scanning access"
+	}
+	switch {
+	case e.RateLimited:
+		return "GitHub rate limit hit, try later"
+	case e.Status == http.StatusUnauthorized:
+		return "GitHub refused the token"
+	case e.Status == http.StatusForbidden:
+		return "the token has no " + what
+	case e.Status == http.StatusNotFound:
+		return "not found, or the token has no " + what
+	}
+	return fmt.Sprintf("GitHub answered status %d", e.Status)
+}
+
 func snippet(b []byte) string {
 	s := strings.TrimSpace(string(b))
 	if len(s) > 300 {

@@ -114,6 +114,43 @@ func (q *Queries) DecisionsSince(ctx context.Context, arg DecisionsSinceParams) 
 	return items, nil
 }
 
+const factoryPullRequests = `-- name: FactoryPullRequests :many
+SELECT repo, pr_number::int AS number FROM book.tasks
+WHERE book.tasks.tenant = $1 AND pr_number IS NOT NULL
+UNION
+SELECT t.repo, split_part(e.payload->>'note', ' ', 1)::int AS number
+FROM book.events e JOIN book.tasks t ON t.id = e.task_id
+WHERE e.tenant = $1 AND e.kind = 'revert.opened' AND e.payload->>'note' ~ '^[0-9]+ '
+`
+
+type FactoryPullRequestsRow struct {
+	Repo   string
+	Number int32
+}
+
+// FactoryPullRequests lists the pull requests the factory opened for the tenant's tasks: each
+// task's own, whatever its state now (a released task may have been rolled back since), and the
+// reverts it opened after a failed release (event `revert.opened`, note "<number> <commit>").
+func (q *Queries) FactoryPullRequests(ctx context.Context, tenant string) ([]FactoryPullRequestsRow, error) {
+	rows, err := q.db.Query(ctx, factoryPullRequests, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FactoryPullRequestsRow{}
+	for rows.Next() {
+		var i FactoryPullRequestsRow
+		if err := rows.Scan(&i.Repo, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mergeStats = `-- name: MergeStats :one
 WITH done AS (
     SELECT e.task_id, min(e.created_at) AS at FROM book.events e

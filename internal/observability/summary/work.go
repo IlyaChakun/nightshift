@@ -326,9 +326,10 @@ func (h *Health) verdict() string {
 	return "Main is green, no open alerts, nothing idle."
 }
 
-// Limits of the "Plan" block: how many plan files it names, and how long a name may be.
+// Limits of the "Plan" block: how many plan files it names, and how long a name may be. The cap
+// is above the open parts the plan has (ten on 2026-11-29), so a digest names each of them.
 const (
-	maxPlanFiles = 6
+	maxPlanFiles = 12
 	maxPlanName  = 60
 )
 

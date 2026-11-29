@@ -7,12 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/ilyachakun/nightshift/internal/adapters/chat/fake"
 	"github.com/ilyachakun/nightshift/internal/adapters/chat/inbox"
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
 // TestInboxDoorsRunTheLeadDialogWithoutSlack is the T4 scenario of ADR 0006: an idea, Lead's
@@ -21,6 +26,7 @@ func TestInboxDoorsRunTheLeadDialogWithoutSlack(t *testing.T) {
 	r, _ := leadRig(t)
 	ctx := t.Context()
 	r.tenant.Repos = []string{"example/app"}
+	r.tenant.Chat.Adapter = "inbox"
 	r.c.Outbox = &outbox.Outbox{
 		Pool: r.c.Pool, Mask: mask.NewMasker(),
 		Senders: map[string]outbox.Sender{outbox.ChatTarget: outbox.ChatSender{"example-solo": inbox.New(r.c.Pool)}},
@@ -107,6 +113,44 @@ func TestDoorsRefuseAnotherTenantsTaskAndAMissingOwner(t *testing.T) {
 	}
 	if _, err := d.AddIdea(t.Context(), r.tenant, "", "  ", "mcp"); err == nil {
 		t.Fatal("an empty idea started a task")
+	}
+}
+
+// Regression (live round 2026-11-29): an idea added through the MCP door on a chat app tenant sent
+// its cards to channel "inbox". They go to the planning channel, and the first card's thread
+// becomes the task's thread, so the next card and the owner's replies land there.
+func TestDoorIdeaOnAChatTenantPostsInItsPlanningChannel(t *testing.T) {
+	r, _ := leadRig(t)
+	ctx := t.Context()
+	r.tenant.Repos = []string{"example/app"}
+	r.tenant.Chat = config.Adapter{Adapter: "chat-app", Channels: map[string]string{"planning": "C1"}}
+	chat := fake.New()
+	r.c.Outbox = &outbox.Outbox{
+		Pool: r.c.Pool, Mask: mask.NewMasker(),
+		Senders: map[string]outbox.Sender{outbox.ChatTarget: outbox.ChatSender{"example-solo": doors.AdoptThreads(chat, r.q, nil)}},
+	}
+	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	task, err := d.AddIdea(ctx, r.tenant, "", "Add CSV export", "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.ThreadRef.String != "C1/" {
+		t.Fatalf("thread ref %q, want the planning channel", task.ThreadRef.String)
+	}
+	r.task = task
+	r.advance()
+	r.leadSays(`{"type":"question","understood":"The owner wants the change described in the task.","text":"Which columns?","options":[{"label":"All"},{"label":"Visible only"}],"recommended":0,"basis":{"checked":["docs/design.md section 7"],"confidence":"high"}}`)
+	r.advance()
+	if _, err := r.c.Outbox.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	posted := chat.Posted()
+	if len(posted) == 0 || posted[0].Thread.Channel != "C1" {
+		t.Fatalf("cards: %+v", posted)
+	}
+	got, err := r.q.GetTaskByThread(ctx, bookdb.GetTaskByThreadParams{Tenant: "example-solo", ThreadRef: pgtype.Text{String: "C1/" + posted[0].Thread.ID, Valid: true}})
+	if err != nil || got.ID != task.ID {
+		t.Fatalf("the owner's reply in the card's thread finds task %d, %v; want %d", got.ID, err, task.ID)
 	}
 }
 

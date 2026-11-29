@@ -44,6 +44,12 @@ RETURNING *;
 -- name: GetTaskByThread :one
 SELECT * FROM book.tasks WHERE tenant = @tenant AND thread_ref = @thread_ref ORDER BY id LIMIT 1;
 
+-- AdoptTaskThread records the thread that a task's first card started, while the task still
+-- holds the channel-only reference it was created with (doors.IdeaThread).
+-- name: AdoptTaskThread :execrows
+UPDATE book.tasks SET thread_ref = @thread_ref
+WHERE tenant = @tenant AND id = @id AND thread_ref = @pending;
+
 -- name: SetTaskPR :exec
 UPDATE book.tasks SET pr_number = @pr_number WHERE id = @id;
 

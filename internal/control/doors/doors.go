@@ -110,7 +110,9 @@ func pendingCard(task bookdb.BookTask, events []bookdb.BookEvent) (Pending, bool
 	return Pending{}, false
 }
 
-// AddIdea starts a task from an idea in the tenant's inbox thread; Lead takes it from there.
+// AddIdea starts a task from an idea; Lead takes it from there. On an inbox tenant the task gets a
+// new inbox thread; on a chat app tenant its first card starts a thread in the planning channel
+// (see IdeaThread).
 func (d *Doors) AddIdea(ctx context.Context, t config.Tenant, repo, text, source string) (bookdb.BookTask, error) {
 	var none bookdb.BookTask
 	owner, err := ownerOf(t)
@@ -131,9 +133,9 @@ func (d *Doors) AddIdea(ctx context.Context, t config.Tenant, repo, text, source
 	if !slices.ContainsFunc(t.Repos, func(r string) bool { return config.RepoName(r) == repo }) {
 		return none, fmt.Errorf("%w: tenant %s has no repository %q", ErrDoor, t.Name, repo)
 	}
-	var token [8]byte
-	if _, err := rand.Read(token[:]); err != nil {
-		return none, fmt.Errorf("doors: %w", err)
+	ref, err := IdeaThread(t)
+	if err != nil {
+		return none, err
 	}
 	masked := d.Outbox.Mask.String(text)
 	tx, err := d.Pool.Begin(ctx)
@@ -144,7 +146,7 @@ func (d *Doors) AddIdea(ctx context.Context, t config.Tenant, repo, text, source
 	q := bookdb.New(tx)
 	task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{
 		Tenant: t.Name, Repo: repo, Title: chatapi.Title(masked),
-		ThreadRef: pgtype.Text{String: chatapi.InboxChannel + "/" + hex.EncodeToString(token[:]), Valid: true},
+		ThreadRef: pgtype.Text{String: ref, Valid: true},
 	})
 	if err != nil {
 		return none, fmt.Errorf("doors: %w", err)
@@ -162,6 +164,28 @@ func (d *Doors) AddIdea(ctx context.Context, t config.Tenant, repo, text, source
 		return none, fmt.Errorf("doors: %w", err)
 	}
 	return task, nil
+}
+
+// IdeaThread is the thread reference of a task added through a door. An inbox tenant gets a new
+// inbox thread. A chat app tenant gets its planning channel (design file 02-control, "Channels and
+// messages"), or the owner's chat without one, with no message yet: the first card starts the
+// thread there, and AdoptThreads records it on the task, so the owner's replies find the task.
+func IdeaThread(t config.Tenant) (string, error) {
+	if t.Chat.Adapter == "inbox" {
+		var token [8]byte
+		if _, err := rand.Read(token[:]); err != nil {
+			return "", fmt.Errorf("doors: %w", err)
+		}
+		return chatapi.InboxChannel + "/" + hex.EncodeToString(token[:]), nil
+	}
+	channel := t.Chat.Channels["planning"]
+	if channel == "" {
+		channel = t.People.Owner.Chat
+	}
+	if channel == "" {
+		return "", fmt.Errorf("%w: tenant %s has no chat.channels.planning or people.owner.chat", ErrDoor, t.Name)
+	}
+	return channel + "/", nil
 }
 
 // Reply answers the task's thread, for example Lead's question.

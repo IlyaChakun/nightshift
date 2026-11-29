@@ -63,7 +63,51 @@ func wrap(repo string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("%s: %w", repo, err)
+	return repoError{repo: repo, err: err}
+}
+
+// repoError is a health signal one repository could not give.
+type repoError struct {
+	repo string
+	err  error
+}
+
+func (e repoError) Error() string { return e.repo + ": " + e.err.Error() }
+func (e repoError) Unwrap() error { return e.err }
+
+// maxReason bounds a reason that has no plain form, so a raw answer cannot fill the digest.
+const maxReason = 120
+
+// plainReason is a health error as one plain line per repository for the owner: the source's own
+// short reason when it has one (a `Reason() string` method, such as no access), else the first
+// line of the error, cut to maxReason. The full error stays in the log.
+func plainReason(err error) string {
+	var parts []string
+	var walk func(error)
+	walk = func(e error) {
+		if j, ok := e.(interface{ Unwrap() []error }); ok {
+			for _, x := range j.Unwrap() {
+				walk(x)
+			}
+			return
+		}
+		prefix := ""
+		if r, ok := errors.AsType[repoError](e); ok {
+			prefix, e = r.repo+": ", r.err
+		}
+		var plain interface{ Reason() string }
+		if errors.As(e, &plain) {
+			parts = append(parts, prefix+plain.Reason())
+			return
+		}
+		line, _, _ := strings.Cut(e.Error(), "\n")
+		if r := []rune(line); len(r) > maxReason {
+			line = string(r[:maxReason]) + "..."
+		}
+		parts = append(parts, prefix+line)
+	}
+	walk(err)
+	return strings.Join(parts, "; ")
 }
 
 // block renders the health part for the digest; empty without a source.
@@ -80,7 +124,7 @@ func (h *Health) Format() string {
 	b.WriteString("*Factory health*\n")
 	switch {
 	case h.MainErr != nil:
-		fmt.Fprintf(&b, "• main: unknown (%v)\n", h.MainErr)
+		fmt.Fprintf(&b, "• main: unknown (%s)\n", plainReason(h.MainErr))
 	case len(h.MainFailed) > 0:
 		fmt.Fprintf(&b, "• main is RED: %s\n", strings.Join(h.MainFailed, ", "))
 	default:
@@ -89,7 +133,7 @@ func (h *Health) Format() string {
 	h.formatAlerts(&b)
 	switch {
 	case h.PRsErr != nil:
-		fmt.Fprintf(&b, "• open pull requests: unknown (%v)\n", h.PRsErr)
+		fmt.Fprintf(&b, "• open pull requests: unknown (%s)\n", plainReason(h.PRsErr))
 	case len(h.Idle) == 0:
 		b.WriteString("• pull requests: none idle for 24 hours\n")
 	default:
@@ -107,7 +151,7 @@ func (h *Health) Format() string {
 
 func (h *Health) formatAlerts(b *strings.Builder) {
 	if h.AlertsErr != nil {
-		fmt.Fprintf(b, "• code-scanning alerts: unknown (%v)\n", h.AlertsErr)
+		fmt.Fprintf(b, "• code-scanning alerts: unknown (%s)\n", plainReason(h.AlertsErr))
 		return
 	}
 	if len(h.Alerts) == 0 {

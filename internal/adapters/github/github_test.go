@@ -392,3 +392,25 @@ func TestHandOverCallsRepeatWithoutError(t *testing.T) {
 		t.Errorf("status = %q, want pending", got)
 	}
 }
+
+// Regression (live round 2026-11-29): the digest showed GitHub's raw 403 answer for code scanning.
+// Reason says it in plain words, without the answer's body.
+func TestErrorReasonIsPlain(t *testing.T) {
+	t.Parallel()
+	body := `{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com"}`
+	for _, tc := range []struct {
+		err  github.Error
+		want string
+	}{
+		{github.Error{Status: 403, Path: "/repos/example/app/code-scanning/alerts?state=open", Body: body}, "the token has no code-scanning access"},
+		{github.Error{Status: 403, Path: "/repos/example/app/pulls", Body: body}, "the token has no access"},
+		{github.Error{Status: 403, Path: "/repos/example/app/pulls", Body: "API rate limit exceeded", RateLimited: true}, "GitHub rate limit hit, try later"},
+		{github.Error{Status: 404, Path: "/repos/example/app/code-scanning/alerts"}, "not found, or the token has no code-scanning access"},
+		{github.Error{Status: 401}, "GitHub refused the token"},
+		{github.Error{Status: 502, Body: "<html>"}, "GitHub answered status 502"},
+	} {
+		if got := tc.err.Reason(); got != tc.want {
+			t.Errorf("%d %s: %q, want %q", tc.err.Status, tc.err.Path, got, tc.want)
+		}
+	}
+}

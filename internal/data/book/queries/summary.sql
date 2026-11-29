@@ -42,3 +42,14 @@ WHERE e.tenant = @tenant AND e.kind = 'task.moved' AND e.created_at >= @since
   AND e.payload->>'event' IN ('approve', 'reject', 'request_changes', 'merge', 'hand_off', 'team_merged',
                               'pr_closed', 'merged_outside', 'closed_outside', 'cancel', 'block_decided', 'budget_exhausted', 'job_failed', 'escalate', 'rollback')
 ORDER BY e.id;
+
+-- FactoryPullRequests lists the pull requests the factory opened for the tenant's tasks: each
+-- task's own, whatever its state now (a released task may have been rolled back since), and the
+-- reverts it opened after a failed release (event `revert.opened`, note "<number> <commit>").
+-- name: FactoryPullRequests :many
+SELECT repo, pr_number::int AS number FROM book.tasks
+WHERE book.tasks.tenant = @tenant AND pr_number IS NOT NULL
+UNION
+SELECT t.repo, split_part(e.payload->>'note', ' ', 1)::int AS number
+FROM book.events e JOIN book.tasks t ON t.id = e.task_id
+WHERE e.tenant = @tenant AND e.kind = 'revert.opened' AND e.payload->>'note' ~ '^[0-9]+ ';

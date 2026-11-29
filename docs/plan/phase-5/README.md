@@ -6,7 +6,7 @@ Done when: raw idea → spec → tasks without a terminal; 3 duplicates get a li
 
 ## Status
 
-- Last done: N12, a pressed button shows the choice on the card; N11, the owner chooses who merges; N10, Lead answers first and shows a running draft; N9, no text ack while Lead talks. Before it: Q1a, Q2, M5, the tracker approval boundary.
+- Last done: N13, the task thread hears of the pull request and the merge; N12, a pressed button shows the choice on the card; N11, the owner chooses who merges; N10, Lead answers first and shows a running draft; N9, no text ack while Lead talks. Before it: Q1a, Q2, M5, the tracker approval boundary.
 - Next: the [tracker acceptance check](../live-checks.md#tracker-projection) needs a real adapter and a test project. Q1b remains open for [funded runs](Q1a-monthly-credit-pools.md).
 - Open: L3a scheduling passed with a fake Lead on Postgres and needs a real Lead run. M4 tenant isolation, S1 on Codex, voice, support and tracker checks remain open. The owner deferred Slack. Preview acceptance belongs to phase 6 P5.
 
@@ -49,6 +49,7 @@ Phase 5 Lead work; each starts after the phase 5 thread's open PRs on `roles/` a
 - [ ] N10. `feat(lead): answer first, show the draft` — Lead answers the owner's questions before its own (rule 9, eval case `answer-before-asking`); a clarifying card carries `draft` (decided, proposed, open; at most 8 lines, 100 words); a spec card lists criteria, non-goals and tasks one per line under bold labels with a divider before the spec; Slack formatting in `text` and `draft`; rule 8 keeps one-task edits out of `memory` (owner, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N10-lead-answers-and-draft.md)
 - [ ] N11. `feat(gate): the owner chooses who merges` — spec field `merge` (`owner` or `factory`), asked by Lead in the thread and shown on the spec card; `owner` holds the pull request for the owner's Approve in every review mode and blocks the SLA approval; Lead recommends `owner` for plans, designs and docs-only results (owner, 2026-11-29); T1, T3. Built; [live check pending](../../live-checks/N11-owner-chooses-who-merges.md)
 - [ ] N12. `feat(chat): a pressed button shows the choice` — after a click is taken, the chat adapter rewrites the clicked card without its buttons and with one line naming the choice and who made it; best effort, before the reply card (owner, 2026-11-29); T1, T2. Built; [live check pending](../../live-checks/N12-pressed-button-shows-choice.md)
+- [ ] N13. `feat(chat): the task thread hears of the PR and the merge` — once the pull request is recorded, its link goes to the task's chat thread; when the train or the team merges it, one done line follows before the task moves on; each under a fixed outbox key, so once (owner, 2026-11-29); T1, T4. Built; [live check pending](../../live-checks/N13-thread-hears-pr-and-merge.md)
 - [x] L5. `feat(summary): Lead run record` — model and effort asked and the model run (`usage.model`) in the S2 timeline; pins are S3.
 
 ## Scope and open work

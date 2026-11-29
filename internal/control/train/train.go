@@ -96,6 +96,10 @@ type Job struct {
 	// Reapprove sends the task back to a person when the rebase changed the patch or its
 	// identity cannot be confirmed (design section 11). Nil moves the task with ReviewRequired.
 	Reapprove func(ctx context.Context, head string) error
+	// Merged, when set, runs once the merge is recorded and before the release, on every run that
+	// finishes the task: it must be safe to repeat. An error leaves the task in merging, and the
+	// next run finishes it again, so a note it queues is not lost to a failure in between.
+	Merged func(ctx context.Context) error
 }
 
 // Outcome says how a run ended.
@@ -337,6 +341,11 @@ func mergeCommit(st codehost.PRState, head string) string {
 func (t *Train) finish(ctx context.Context, job Job, sha string) (Result, error) {
 	if err := t.Journal.Finish(ctx, job.TaskID, StepMerge, sha); err != nil {
 		return Result{}, fmt.Errorf("train: %w", err)
+	}
+	if job.Merged != nil {
+		if err := job.Merged(ctx); err != nil {
+			return Result{}, fmt.Errorf("train: merged: %w", err)
+		}
 	}
 	ev, out := flow.ReleaseDone, Merged
 	if t.Release != nil {

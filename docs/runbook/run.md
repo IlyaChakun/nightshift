@@ -119,7 +119,9 @@ deployed instance has its own URL and skips steps 1 and 3.
 4. In claude.ai, add a custom connector per tenant: URL `https://<name>.ngrok-free.app/mcp`, request
    header `Authorization: Bearer <that tenant's mcp_token>`. Enable it only in that tenant's project.
    For Codex set `url` and `bearer_token_env_var` in its MCP config.
-5. Ask the connector for `status`. Every decision made this way records the actor `mcp-remote`.
+5. Ask the connector for `status`. It also offers `inbox`, `task_add`, `reply`, `approve`, and the read tools
+   `task_timeline`, `digest` (the last delivered morning digest) and `counters` (last 24 hours). Every
+   decision made this way records the actor `mcp-remote`.
 
 Stop it with `docker compose stop tunnel`; rotate a token as in [Rotate secrets](backup-and-secrets.md#rotate-secrets). The free plan allows 1 GB and 20,000
 requests a month.

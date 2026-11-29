@@ -6,11 +6,14 @@ package mcpdoor
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ilyachakun/nightshift/internal/control/doors"
+	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
 )
 
 // Backend is what the tools call: one tenant's doors, already bound to the door's source.
@@ -20,6 +23,9 @@ type Backend interface {
 	AddIdea(ctx context.Context, repo, text string) (id int64, title string, err error)
 	Reply(ctx context.Context, task int64, text string) error
 	Approve(ctx context.Context, task int64, card int) error
+	Timeline(ctx context.Context, task int64) ([]summary.Entry, error)
+	Digest(ctx context.Context) (summary.SentDigest, error)
+	Counters(ctx context.Context, since time.Time) (summary.Counters, error)
 }
 
 // Tool names.
@@ -29,7 +35,14 @@ const (
 	ToolInbox   = "inbox"
 	ToolReply   = "reply"
 	ToolApprove = "approve"
+	// Read tools: they show what the book holds and change nothing.
+	ToolTimeline = "task_timeline"
+	ToolDigest   = "digest"
+	ToolCounters = "counters"
 )
+
+// countersWindow is the window of the counters tool, as on the Grafana dashboard.
+const countersWindow = 24 * time.Hour
 
 // Options tune a server. Allowed limits the tools it offers; nil offers all of them.
 type Options struct {
@@ -69,6 +82,21 @@ type approveIn struct {
 
 type okOut struct {
 	OK bool `json:"ok"`
+}
+
+type timelineIn struct {
+	Task int64 `json:"task" jsonschema:"the task number"`
+}
+
+type timelineEntry struct {
+	At   time.Time `json:"at"`
+	Who  string    `json:"who"`
+	What string    `json:"what"`
+}
+
+type timelineOut struct {
+	Task    int64           `json:"task"`
+	Entries []timelineEntry `json:"entries"`
 }
 
 // New builds the server with the tools of the doors.
@@ -114,7 +142,38 @@ func New(b Backend, o Options) *mcp.Server {
 				return nil, okOut{OK: err == nil}, err
 			})
 	}
+	addReadTools(s, b, on)
 	return s
+}
+
+// addReadTools adds the tools that only read the book: one task's history, the last digest and
+// the counters of the last 24 hours. They never return a transcript, a token or raw rows.
+func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
+	if on(ToolTimeline) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: its moves, its jobs with time, tokens and cost, and why a run stopped."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in timelineIn) (*mcp.CallToolResult, timelineOut, error) {
+				entries, err := b.Timeline(ctx, in.Task)
+				out := timelineOut{Task: in.Task, Entries: []timelineEntry{}}
+				for _, e := range entries {
+					out.Entries = append(out.Entries, timelineEntry{At: e.At, Who: e.Who, What: e.What})
+				}
+				return nil, out, err
+			})
+	}
+	if on(ToolDigest) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolDigest, Description: "Show the last morning digest as the owner received it: what was merged and decided, and why."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, summary.SentDigest, error) {
+				d, err := b.Digest(ctx)
+				return nil, d, err
+			})
+	}
+	if on(ToolCounters) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolCounters, Description: "Count the last 24 hours: tasks created and finished, agent jobs, tokens, cost in USD and model-limit hits."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, summary.Counters, error) {
+				c, err := b.Counters(ctx, time.Now().Add(-countersWindow))
+				return nil, c, err
+			})
+	}
 }
 
 // Serve runs the server over stdio until the client closes it or ctx ends.
@@ -166,4 +225,28 @@ func (d Doors) Reply(ctx context.Context, task int64, text string) error {
 // Approve implements Backend.
 func (d Doors) Approve(ctx context.Context, task int64, card int) error {
 	return d.Doors.Approve(ctx, d.Tenant, task, card, d.Source)
+}
+
+// Timeline implements Backend. Its lines quote event payloads and the reasons in job results,
+// which come from agent runs, so they pass the outbox's masker as text leaving the host does.
+func (d Doors) Timeline(ctx context.Context, task int64) ([]summary.Entry, error) {
+	entries, err := summary.Timeline(ctx, d.Doors.Pool, d.Tenant.Name, task)
+	m := mask.NewMasker()
+	if d.Doors.Outbox != nil && d.Doors.Outbox.Mask != nil {
+		m = d.Doors.Outbox.Mask
+	}
+	for i := range entries {
+		entries[i].Who, entries[i].What = m.String(entries[i].Who), m.String(entries[i].What)
+	}
+	return entries, err
+}
+
+// Digest implements Backend.
+func (d Doors) Digest(ctx context.Context) (summary.SentDigest, error) {
+	return summary.LatestDigest(ctx, d.Doors.Pool, d.Tenant.Name)
+}
+
+// Counters implements Backend.
+func (d Doors) Counters(ctx context.Context, since time.Time) (summary.Counters, error) {
+	return summary.Count(ctx, d.Doors.Pool, d.Tenant.Name, since)
 }

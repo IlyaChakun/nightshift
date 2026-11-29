@@ -6,8 +6,8 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I6 (the `tunnel` profile with ngrok; a token per tenant, so tenants share one address and the token picks the tenant).
-- Next: I7 (read tools), I6b (the tunnel on its own network), then the live check I8 on the Mac (`docs/live-checks/I8-remote-door-claude-ai.md`); it needs the owner's ngrok account.
+- Last done: I6 (the `tunnel` profile, a token per tenant, #507), I7 (read tools `task_timeline`, `digest`, `counters`).
+- Next: I6b (the tunnel on its own network), then the live check I8 on the Mac (`docs/live-checks/I8-remote-door-claude-ai.md`); it needs the owner's ngrok account.
 - Not verified live: the remote MCP door and the tunnel (decision 7).
 
 ## Items
@@ -24,7 +24,7 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
 - [ ] I6b. `fix(deploy): the tunnel on its own network` — the ngrok agent shares nightshift's network namespace,
   so it reaches the core, jobs and deploy networks; give it an internal `door` network plus `internet` and
   have nightshift serve the door there only (review of #507); T6. Before I8
-- [ ] I7. `feat(mcp): read tools for results` — `task_timeline` (as `nightshift status --task`), `digest`
- , `counters` (24-hour task, token and cost counts behind Grafana); T1
+- [x] I7. `feat(mcp): read tools for results` — `task_timeline` (as `nightshift status --task`), `digest` (the
+  last queued morning digest, no code host call), `counters` (24-hour tasks, jobs, tokens, cost, limit hits); T1, T3
 - [ ] I8. Live check on the Mac (decision 7): a claude.ai connector with a static bearer reaches the door through
   the tunnel, Codex connects with `bearer_token_env_var`; then fix the beta line in design section 25

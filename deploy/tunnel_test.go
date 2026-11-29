@@ -121,11 +121,12 @@ func fakeTunnel(t *testing.T, line string) (*exec.Cmd, *bufio.Scanner, string) {
 		t.Fatal(err)
 	}
 	cmd.Stdout, cmd.Stderr = w, w
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // so cleanup ends the script's children too
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	_ = w.Close()
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = r.Close() })
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = r.Close() })
 	return cmd, bufio.NewScanner(r), calls
 }
 

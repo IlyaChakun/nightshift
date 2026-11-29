@@ -117,10 +117,11 @@ func (q *Queries) DecisionsSince(ctx context.Context, arg DecisionsSinceParams) 
 const factoryPullRequests = `-- name: FactoryPullRequests :many
 SELECT repo, pr_number::int AS number FROM book.tasks
 WHERE book.tasks.tenant = $1 AND pr_number IS NOT NULL
+  AND state IN ('preview', 'acceptance', 'human_review', 'ready', 'merging', 'released', 'rolled_back', 'merged_by_team', 'handed_off')
 UNION
 SELECT t.repo, split_part(e.payload->>'note', ' ', 1)::int AS number
 FROM book.events e JOIN book.tasks t ON t.id = e.task_id
-WHERE e.tenant = $1 AND e.kind = 'revert.opened' AND e.payload->>'note' ~ '^[0-9]+ '
+WHERE e.tenant = $1 AND e.kind IN ('revert.opened', 'pr.reverted') AND e.payload->>'note' ~ '^[0-9]{1,9}( |$)'
 `
 
 type FactoryPullRequestsRow struct {
@@ -128,9 +129,11 @@ type FactoryPullRequestsRow struct {
 	Number int32
 }
 
-// FactoryPullRequests lists the pull requests the factory opened for the tenant's tasks: each
-// task's own, whatever its state now (a released task may have been rolled back since), and the
-// reverts it opened after a failed release (event `revert.opened`, note "<number> <commit>").
+// FactoryPullRequests lists the pull requests of the tenant's tasks that the Verifier passed: a
+// task's own once it is past review (and not escalated, canceled or rejected, whose pull request
+// a person may still merge unreviewed), a released one a rollback took from its task (event
+// `pr.reverted`, note "<number>") and the reverts the factory opened (event `revert.opened`,
+// note "<number> <commit>").
 func (q *Queries) FactoryPullRequests(ctx context.Context, tenant string) ([]FactoryPullRequestsRow, error) {
 	rows, err := q.db.Query(ctx, factoryPullRequests, tenant)
 	if err != nil {

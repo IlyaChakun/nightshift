@@ -80,7 +80,7 @@ const maxReason = 120
 
 // plainReason is a health error as one plain line per repository for the owner: the source's own
 // short reason when it has one (a `Reason() string` method, such as no access), else the first
-// line of the error, cut to maxReason. The full error stays in the log.
+// line of the error, cut to maxReason.
 func plainReason(err error) string {
 	var parts []string
 	var walk func(error)

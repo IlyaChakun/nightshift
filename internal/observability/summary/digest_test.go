@@ -235,7 +235,7 @@ func TestFactoryPullRequestsAreTheFactorysWorkInAnyState(t *testing.T) {
 	pool := pgtest.Start(t).ServicePool(t)
 	ctx := t.Context()
 	q := bookdb.New(pool)
-	for i, state := range []string{"rolled_back", "merging", "released"} {
+	for i, state := range []string{"rolled_back", "merging", "released", "canceled", "building"} {
 		task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "github.com/example/app", Title: "t"})
 		if err != nil {
 			t.Fatal(err)
@@ -243,8 +243,10 @@ func TestFactoryPullRequestsAreTheFactorysWorkInAnyState(t *testing.T) {
 		if _, err := pool.Exec(ctx, `UPDATE book.tasks SET state = $2, pr_number = $3 WHERE id = $1`, task.ID, state, 50+i); err != nil {
 			t.Fatal(err)
 		}
-		if state == "rolled_back" {
-			if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{Tenant: "example-solo", TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: "revert.opened", Actor: "system", Payload: []byte(`{"note":"60 abc123"}`)}); err != nil {
+		note := map[string]string{"rolled_back": `{"note":"60 abc123"}`, "building": `{"note":"61"}`}[state]
+		kind := map[string]string{"rolled_back": "revert.opened", "building": "pr.reverted"}[state]
+		if note != "" {
+			if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{Tenant: "example-solo", TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: kind, Actor: "system", Payload: []byte(note)}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -253,19 +255,19 @@ func TestFactoryPullRequestsAreTheFactorysWorkInAnyState(t *testing.T) {
 		return MergedPR{Number: n, Title: title, URL: fmt.Sprintf("https://github.com/Example/App/pull/%d", n)}
 	}
 	log := logs{"example/app": func() ([]MergedPR, error) {
-		return []MergedPR{pr(50, "feat: rolled back later"), pr(51, "feat: merging"), pr(52, "feat: released"), pr(60, "Revert feat"), pr(70, "feat: a session's")}, nil
+		return []MergedPR{pr(50, "feat: rolled back later"), pr(51, "feat: merging"), pr(52, "feat: released"), pr(53, "feat: canceled, merged by hand"), pr(54, "feat: still in work"), pr(60, "Revert feat"), pr(61, "feat: released, then reverted")}, nil
 	}}
 	d, err := BuildDigest(ctx, pool, log, "example-solo", []string{"example/app"}, time.Now().Add(-time.Hour), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range d.Merges {
-		if got, want := d.group(m) == groupFactory, m.Number != 70; got != want {
+		if got, want := d.group(m) == groupFactory, m.Number != 53 && m.Number != 54; got != want {
 			t.Errorf("#%d %q: factory %v, want %v", m.Number, m.Title, got, want)
 		}
 	}
-	if out := d.Format(); !strings.Contains(out, "1 code change with no recorded review") {
-		t.Errorf("only the session's change is unreviewed:\n%s", out)
+	if out := d.Format(); !strings.Contains(out, "2 code changes with no recorded review") {
+		t.Errorf("only the pull requests the Verifier did not pass are unreviewed:\n%s", out)
 	}
 }
 
@@ -596,6 +598,14 @@ func TestPlanBlockNamesTheOpenFilesInPlanOrder(t *testing.T) {
 	if len(lines) != 1+maxPlanFiles+1 || lines[len(lines)-1] != "• 3 more plan files with open items" ||
 		!strings.Contains(out, "• Phase 7 — Self-improvement: 0 of 12 done\n") || strings.Contains(out, "s09") {
 		t.Fatalf("over the cap of %d:\n%s", maxPlanFiles, out)
+	}
+	kept := make([]PlanProgress, 0, maxPlanFiles)
+	for _, l := range lines[1 : len(lines)-1] {
+		name, _, _ := strings.Cut(strings.TrimPrefix(l, "• "), ": ")
+		kept = append(kept, PlanProgress{Name: name})
+	}
+	if !slices.IsSortedFunc(kept, planOrder) {
+		t.Fatalf("over the cap the kept files stay in plan order:\n%s", out)
 	}
 	if out := (Digest{Plan: plan}).Format(); !strings.Contains(out, "\n---\n*Plan*\n• Phase 5") {
 		t.Fatalf("a quiet night still shows the plan, as a block of its own:\n%s", out)

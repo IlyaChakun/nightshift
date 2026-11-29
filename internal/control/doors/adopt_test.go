@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
@@ -36,6 +38,9 @@ func TestIdeaThreadUsesTheTenantsChannel(t *testing.T) {
 	if _, err := IdeaThread(chatTenant(nil, "")); !errors.Is(err, ErrDoor) {
 		t.Errorf("a chat tenant with nowhere to post: %v", err)
 	}
+	if got, _ := IdeaThread(config.Tenant{Name: "example-team", Chat: config.Adapter{Adapter: "github-only"}}); !strings.HasPrefix(got, chatapi.InboxChannel+"/") {
+		t.Errorf("a tenant without a chat app keeps the inbox thread: %q", got)
+	}
 	in := config.Tenant{Name: "example-solo", Chat: config.Adapter{Adapter: "inbox"}}
 	a, _ := IdeaThread(in)
 	b, _ := IdeaThread(in)
@@ -59,21 +64,34 @@ func (p *postChat) Events(context.Context) (<-chan chatapi.ChatEvent, error) {
 	return nil, errors.New("not streamed")
 }
 
+// threadStore is one task's thread_ref; an adoption replaces a pending one, as the query does.
 type threadStore struct {
+	ref string
 	got []bookdb.AdoptTaskThreadParams
 	err error
 }
 
+func (s *threadStore) GetTask(_ context.Context, id int64) (bookdb.BookTask, error) {
+	return bookdb.BookTask{ID: id, ThreadRef: pgtype.Text{String: s.ref, Valid: true}}, nil
+}
+
 func (s *threadStore) AdoptTaskThread(_ context.Context, arg bookdb.AdoptTaskThreadParams) (int64, error) {
 	s.got = append(s.got, arg)
-	return 1, s.err
+	if s.err != nil {
+		return 0, s.err
+	}
+	if s.ref != arg.Pending.String {
+		return 0, nil
+	}
+	s.ref = arg.ThreadRef.String
+	return 1, nil
 }
 
 func TestAdoptThreadsRecordsTheFirstCardsThread(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	chat := &postChat{ref: chatapi.MessageRef{Channel: "C1", ID: "1700000000.000100"}}
-	store := &threadStore{}
+	store := &threadStore{ref: "planning/"}
 	c := AdoptThreads(chat, store, nil)
 
 	first := chatapi.Card{Tenant: "example-solo", TaskID: "7", Thread: chatapi.MessageRef{Channel: "planning"}}
@@ -88,6 +106,14 @@ func TestAdoptThreadsRecordsTheFirstCardsThread(t *testing.T) {
 		t.Errorf("adopt params: %+v", g)
 	}
 
+	// A card queued before the first went out has no thread; it goes into the adopted one.
+	if _, err := c.Post(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := chat.sent[len(chat.sent)-1].Thread; got.Channel != "C1" || got.ID != "1700000000.000100" || len(store.got) != 1 {
+		t.Errorf("a later card went to %+v, adopted %d times", got, len(store.got))
+	}
+
 	// A card in a thread, and a message of no task such as the digest, adopt nothing.
 	_, _ = c.Post(ctx, chatapi.Card{Tenant: "example-solo", TaskID: "7", Thread: chatapi.MessageRef{Channel: "C1", ID: "1700000000.000100"}})
 	_, _ = c.Post(ctx, chatapi.Card{Tenant: "example-solo", Thread: chatapi.MessageRef{Channel: "U1"}})
@@ -96,6 +122,7 @@ func TestAdoptThreadsRecordsTheFirstCardsThread(t *testing.T) {
 	}
 
 	// A failed post adopts nothing and keeps its error, so the outbox retries it.
+	store.ref = "planning/"
 	chat.err = errors.New("slackapp: post: ratelimited")
 	if _, err := c.Post(ctx, first); err == nil || len(store.got) != 1 {
 		t.Errorf("failed post: %v, adopted %d", err, len(store.got))

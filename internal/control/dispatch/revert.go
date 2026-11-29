@@ -26,6 +26,10 @@ import (
 // eventRevertOpened records the revert pull request of a rolled-back task; its note is the number.
 const eventRevertOpened = "revert.opened"
 
+// eventPRReverted keeps the number of a released pull request that a rollback reverted, since the
+// task drops it for a fresh one; the digest still counts it as the factory's work. Its note is the number.
+const eventPRReverted = "pr.reverted"
+
 func revertBranch(task bookdb.BookTask) string { return branchOf(task) + "-revert" }
 
 // rolledBack takes the bad commit out of the base branch (design section 7, "Rollback"): it opens
@@ -289,6 +293,11 @@ func (c *Conductor) revertMerged(ctx context.Context, t config.Tenant, q *bookdb
 			Fingerprint: fp,
 		}); err != nil {
 			return fmt.Errorf("conductor: %w", err)
+		}
+	}
+	if task.PrNumber.Valid {
+		if err := recordEvent(ctx, q, task, eventPRReverted, strconv.Itoa(int(task.PrNumber.Int32))); err != nil {
+			return err
 		}
 	}
 	if err := q.SetTaskPR(ctx, bookdb.SetTaskPRParams{ID: task.ID}); err != nil {

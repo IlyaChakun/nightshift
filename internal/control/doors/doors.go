@@ -166,12 +166,12 @@ func (d *Doors) AddIdea(ctx context.Context, t config.Tenant, repo, text, source
 	return task, nil
 }
 
-// IdeaThread is the thread reference of a task added through a door. An inbox tenant gets a new
-// inbox thread. A chat app tenant gets its planning channel (design file 02-control, "Channels and
+// IdeaThread is the thread reference of a task added through a door. An inbox tenant, and a
+// github-only one that has no chat app, gets a new inbox thread. A chat app tenant gets its planning channel (design file 02-control, "Channels and
 // messages"), or the owner's chat without one, with no message yet: the first card starts the
 // thread there, and AdoptThreads records it on the task, so the owner's replies find the task.
 func IdeaThread(t config.Tenant) (string, error) {
-	if t.Chat.Adapter == "inbox" {
+	if t.Chat.Adapter == "inbox" || t.Chat.Adapter == "github-only" {
 		var token [8]byte
 		if _, err := rand.Read(token[:]); err != nil {
 			return "", fmt.Errorf("doors: %w", err)

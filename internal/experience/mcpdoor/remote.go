@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"path"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -53,10 +54,8 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 			return nil, err
 		}
 		h := sha256.Sum256([]byte(d.Token))
-		for _, r := range routes {
-			if r.hash == h {
-				return nil, fmt.Errorf("mcp remote: door %d shares a token with another door; give each tenant its own", i+1)
-			}
+		if err := unique(doors[:i], h, d.Name); err != nil {
+			return nil, fmt.Errorf("mcp remote: door %d: %w", i+1, err)
 		}
 		srv := New(d.Backend, o)
 		routes = append(routes, route{hash: h, name: d.Name, inner: mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)})
@@ -79,16 +78,29 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 	}), nil
 }
 
-// pathFits: a path that names a door under /mcp/ must name this one; any other path is left as
-// it was, so a single-tenant connector on /mcp keeps working. The answer for a wrong name is the
-// same 401 as for a wrong token, so the path does not tell which tenants exist.
-func pathFits(path, name string) bool {
-	rest, ok := strings.CutPrefix(path, "/mcp/")
-	if !ok {
+// unique refuses a door whose token or name an earlier door already has.
+func unique(earlier []Door, hash [sha256.Size]byte, name string) error {
+	for _, e := range earlier {
+		if sha256.Sum256([]byte(e.Token)) == hash {
+			return errors.New("shares a token with another door; give each tenant its own")
+		}
+		if name != "" && e.Name == name {
+			return fmt.Errorf("another door is named %q", name)
+		}
+	}
+	return nil
+}
+
+// pathFits: a named door answers only on `/mcp` and `/mcp/<its name>[/...]`, after cleaning the
+// path; an unnamed door answers on any path. A wrong name gets the same 401 as a wrong token, so
+// the path does not tell which tenants exist.
+func pathFits(p, name string) bool {
+	if name == "" {
 		return true
 	}
-	seg, _, _ := strings.Cut(rest, "/")
-	return seg == "" || seg == name
+	p = path.Clean("/" + p)
+	rest, ok := strings.CutPrefix(p, "/mcp/"+name)
+	return p == "/mcp" || (ok && (rest == "" || strings.HasPrefix(rest, "/")))
 }
 
 // minTokenLen keeps a guessable token out; `openssl rand -hex 32` gives 64.

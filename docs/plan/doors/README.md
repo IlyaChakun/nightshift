@@ -6,9 +6,9 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I6 (the `tunnel` profile, a token per tenant, #507), I7 (read tools, #508), I6b (the tunnel on its own `door` network).
-- Next: the live check I8 on the Mac (`docs/live-checks/I8-remote-door-claude-ai.md`); it needs the owner's ngrok account.
-- Not verified live: the remote MCP door and the tunnel (decision 7).
+- Last done: I6 (#507), I7 (#508), I6b (#510); a URL per tenant `/mcp/<tenant>` and a tunnel that says plainly when its domain is held elsewhere (#516). I8 ran on the Mac on factory-stable-2026-11-29.3: claude.ai and Codex CLI reached both tenants.
+- Next: a connector guide for claude.ai and Codex; rerun I8 steps 3 and 5 on a tag with #516.
+- Not verified live: the path check and the tunnel retry (#516), the Codex desktop app.
 
 ## Items
 

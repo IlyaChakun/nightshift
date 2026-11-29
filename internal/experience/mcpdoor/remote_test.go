@@ -155,6 +155,9 @@ func TestRemoteMuxRoutesByToken(t *testing.T) {
 
 func TestRemoteMuxRefusesASharedToken(t *testing.T) {
 	t.Parallel()
+	if _, err := mcpdoor.RemoteMux([]mcpdoor.Door{{Backend: &backend{}, Token: testToken, Name: "example-solo"}, {Backend: &backend{}, Token: testToken + "2", Name: "example-solo"}}, mcpdoor.Options{}); err == nil {
+		t.Fatal("two doors with one name were accepted")
+	}
 	_, err := mcpdoor.RemoteMux([]mcpdoor.Door{{Backend: &backend{}, Token: testToken}, {Backend: &backend{}, Token: testToken}}, mcpdoor.Options{})
 	if err == nil {
 		t.Fatal("two tenants with one token were accepted")
@@ -178,7 +181,7 @@ func TestRemoteMuxChecksTheTenantInThePath(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	for _, path := range []string{"/mcp/example-solo", "/mcp"} {
+	for _, path := range []string{"/mcp/example-solo", "/mcp", "/mcp/example-solo/"} {
 		client := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil)
 		cs, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: srv.URL + path, HTTPClient: &http.Client{Transport: bearer(tokenA)}}, nil)
 		if err != nil {
@@ -186,7 +189,7 @@ func TestRemoteMuxChecksTheTenantInThePath(t *testing.T) {
 		}
 		_ = cs.Close()
 	}
-	for _, path := range []string{"/mcp/example-team", "/mcp/example-team/x", "/mcp/other"} {
+	for _, path := range []string{"/mcp/example-team", "/mcp/example-team/x", "/mcp/other", "/mcp//example-team", "/MCP/example-team", "/x/mcp/example-team", "/mcp/example-solo-x"} {
 		req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+path, strings.NewReader(`{}`))
 		req.Header.Set("Authorization", "Bearer "+tokenA)
 		resp, err := http.DefaultClient.Do(req)

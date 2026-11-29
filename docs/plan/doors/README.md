@@ -6,9 +6,9 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I13: the remaining card buttons (`edit`, `reject`, `revisit`), server instructions and sharper tool descriptions; I10–I12 before it. I8 ran on the Mac on factory-stable-2026-11-29.3.
-- Next: live check [I10–I11, I13](../../live-checks/I10-door-decisions.md) on a tag with them; rerun I8 steps 3 and 5 on a tag with #516.
-- Not verified live: I10–I13, whether claude.ai shows server instructions to its model, the path check and the tunnel retry (#516), the Codex desktop app.
+- Last done: I14: a door decision gives a task without a chat thread one (live check I10 found it); I13 before it. I10 ran on the Mac on factory-stable-2026-11-29.4: all but steps 3 and 10 passed.
+- Next: rerun [I10](../../live-checks/I10-door-decisions.md) steps 3 and 10 on a tag with I14; rerun I8 steps 3 and 5 on a tag with #516.
+- Not verified live: steps 3 and 10 of I10, I14, the actor `mcp-remote` on a decision, whether claude.ai shows server instructions to its model, the path check and the tunnel retry (#516), the Codex desktop app.
 
 ## Items
 
@@ -44,3 +44,9 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
   version; MCP server instructions with the workflow and the owner's-words rule; each description says when
   to use the tool, what it returns and what it refuses; names kept (owner's ask 2026-11-29); T1, T3. Built;
   [live check pending](../../live-checks/I10-door-decisions.md) (steps 8–10)
+- [ ] I14. `fix(door): a decision on a task without a chat thread` — a task added from the terminal or made
+  from a health finding has no thread; a door decision first gives it one as `task_add` does (`IdeaThread`),
+  so the answer to the click and Lead's spec after a Revisit reach the owner (live check I10 steps 3
+  and 10); T3. The same case from a chat button (a Revisit on the owner-chat
+  card of such a task) belongs to the owner of `internal/control/doors/chat.go`. Built;
+  [live check pending](../../live-checks/I10-door-decisions.md) (steps 3, 10)

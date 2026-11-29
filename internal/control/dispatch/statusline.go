@@ -114,6 +114,10 @@ func (c *Conductor) showStatus(ctx context.Context, t config.Tenant, task bookdb
 	}
 }
 
+// stallCheckTimeout bounds the stall check, which runs after a step that may have used up its own
+// deadline.
+const stallCheckTimeout = 5 * time.Second
+
 // stallAfter is how long a task may sit in one working step before its thread hears of it once.
 const stallAfter = 45 * time.Minute
 
@@ -127,6 +131,16 @@ func (c *Conductor) tellStalled(ctx context.Context, task bookdb.BookTask) {
 		return
 	}
 	if !task.UpdatedAt.Valid || c.now().Sub(task.UpdatedAt.Time) < stallAfter {
+		return
+	}
+	// Live on 2026-11-29: the note went out in the tick that escalated the task, beside the
+	// "Decision needed" card. Only a task that this tick left where it was has stalled.
+	cur, err := bookdb.New(c.Pool).GetTask(ctx, task.ID)
+	if err != nil {
+		c.log().WarnContext(ctx, "stall check: task not read", "task", task.ID, "error", err)
+		return
+	}
+	if cur.Version != task.Version {
 		return
 	}
 	key := fmt.Sprintf("stalled:%d:%d", task.ID, task.Version)

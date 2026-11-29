@@ -7,6 +7,6 @@ Plan: `docs/plan/phase-5/README.md`, item N14; source: the owner's report of 202
 3. Watch the task to the merge: the same message changes in place (no new posts for each step) and ends with every step ✓, "Merged".
 4. On another task, stop the worker while Builder runs and wait 45 minutes: the thread gets one note that the task has not moved, and only one.
 
-Expect: steps 2 to 4 as written; after a restart of `nightshift` a task gets a new status message (the slot is kept in memory). Not proven on fakes: Slack's `chat.update` on the status message and how the lines render.
+Expect: steps 2 to 4 as written; a task that escalates gets the "Decision needed" card and no stall note (regression of 2026-11-29 on tag .5); after a restart of `nightshift` a task gets a new status message (the slot is kept in memory). Not proven on fakes: Slack's `chat.update` on the status message and how the lines render.
 
 Status: pending

@@ -79,3 +79,24 @@ func TestATeamTaskEndsItsStatusAndWaitsWithoutAStallNote(t *testing.T) {
 		t.Fatalf("last status after a team merge:\n%s", last)
 	}
 }
+
+// Live on 2026-11-29: a task stuck in building escalated, and the same tick also sent the stall
+// note ("the factory keeps trying") beside the "Decision needed" card.
+func TestATaskEscalatedInTheTickGetsNoStallNote(t *testing.T) {
+	r := threadRig(t, "en")
+	r.advance() // queued -> building, Builder's job queued
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'error', finished_at = now() WHERE id = $1`, r.lastJob().ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.tasks SET updated_at = now() - interval '2 hours' WHERE id = $1`, r.task.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance()
+	if r.task.State != "escalated" {
+		t.Fatalf("task in %s, want escalated", r.task.State)
+	}
+	if notes := r.cardsKeyed("stalled:%"); len(notes) != 0 {
+		t.Fatalf("stall notes %+v beside the decision card", notes)
+	}
+}

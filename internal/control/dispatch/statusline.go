@@ -129,6 +129,11 @@ func (c *Conductor) tellStalled(ctx context.Context, task bookdb.BookTask) {
 	if !task.UpdatedAt.Valid || c.now().Sub(task.UpdatedAt.Time) < stallAfter {
 		return
 	}
+	// Live on 2026-11-29: the note went out in the tick that escalated the task, beside the
+	// "Decision needed" card. Only a task that this tick left where it was has stalled.
+	if cur, err := bookdb.New(c.Pool).GetTask(ctx, task.ID); err != nil || cur.Version != task.Version {
+		return
+	}
 	key := fmt.Sprintf("stalled:%d:%d", task.ID, task.Version)
 	if queued, err := bookdb.New(c.Pool).OutboxKeyQueued(ctx, key); err != nil || queued {
 		return

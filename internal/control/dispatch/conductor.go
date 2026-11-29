@@ -192,7 +192,6 @@ func (c *Conductor) Advance(ctx context.Context, t config.Tenant, task bookdb.Bo
 		c.tellPROpened(ctx, task)
 	}
 	c.showStatus(ctx, t, task)
-	c.tellStalled(ctx, task)
 	switch flow.State(task.State) { //nolint:exhaustive // the other states belong to Lead, to people or to later phases
 	// doc_checks is passed within one Lead step; a task rests there only when that step stopped
 	// between its two moves, and Lead's unconsumed job finishes them.
@@ -219,6 +218,10 @@ func (c *Conductor) Advance(ctx context.Context, t config.Tenant, task bookdb.Bo
 	}
 	if errors.Is(err, flow.ErrConflict) {
 		return nil
+	}
+	if err == nil {
+		// After the step, so a task that this tick escalated or moved on gets no stall note.
+		c.tellStalled(ctx, task)
 	}
 	return err
 }

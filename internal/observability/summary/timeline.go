@@ -19,11 +19,13 @@ import (
 // ErrNoTask means the tenant has no task with that id.
 var ErrNoTask = errors.New("no such task")
 
-// Entry is one line of a task's timeline: when, who, what.
+// Entry is one line of a task's timeline: when, who, what. What is cut to one terminal line;
+// Full is the same text up to maxFull, for a reader that wants the whole spec or reply.
 type Entry struct {
 	At   time.Time
 	Who  string
 	What string
+	Full string
 }
 
 // Timeline reads a task's events and jobs from the book and returns them in time order.
@@ -50,29 +52,41 @@ func Timeline(ctx context.Context, pool *pgxpool.Pool, tenant string, taskID int
 // maxDetail bounds the text of one line, so a long error does not flood the terminal.
 const maxDetail = 160
 
+// maxFull bounds the full text of one entry: a whole spec fits, a runaway log does not.
+const maxFull = 8000
+
+// entry is a timeline line with text in both lengths.
+func entry(at time.Time, who, text string) Entry {
+	full := strings.Join(strings.Fields(text), " ")
+	if r := []rune(full); len(r) > maxFull {
+		full = string(r[:maxFull]) + "..."
+	}
+	return Entry{At: at, Who: who, What: clip(full), Full: full}
+}
+
 // BuildTimeline merges events and jobs into one list in time order. Each job gives a line when
 // it was queued and one when it ended, with its exit, time, tokens, cost and, unless it was
 // done, the reason from its result.
 func BuildTimeline(events []bookdb.BookEvent, jobs []bookdb.BookJob) []Entry {
 	var out []Entry
 	for _, e := range events {
-		out = append(out, Entry{At: e.CreatedAt.Time, Who: e.Actor, What: eventText(e)})
+		out = append(out, entry(e.CreatedAt.Time, e.Actor, eventText(e)))
 	}
 	for _, j := range jobs {
 		name := fmt.Sprintf("job %d", j.ID)
-		out = append(out, Entry{At: j.CreatedAt.Time, Who: j.Role, What: clip(fmt.Sprintf("%s queued on %s%s", name, j.Provider, asked(j.Payload)))})
+		out = append(out, entry(j.CreatedAt.Time, j.Role, fmt.Sprintf("%s queued on %s%s", name, j.Provider, asked(j.Payload))))
 		switch {
 		case j.FinishedAt.Valid:
-			out = append(out, Entry{At: j.FinishedAt.Time, Who: j.Role, What: name + " " + jobEnd(j)})
+			out = append(out, entry(j.FinishedAt.Time, j.Role, name+" "+jobEnd(j)))
 		case j.State == "running" && j.StartedAt.Valid:
-			out = append(out, Entry{At: j.StartedAt.Time, Who: j.Role, What: fmt.Sprintf("%s running, attempt %d", name, j.Attempt)})
+			out = append(out, entry(j.StartedAt.Time, j.Role, fmt.Sprintf("%s running, attempt %d", name, j.Attempt)))
 		case j.State != "queued" && j.State != "running":
 			// A canceled job keeps no end time: say so at the last time it has.
 			when := j.CreatedAt.Time
 			if j.StartedAt.Valid {
 				when = j.StartedAt.Time
 			}
-			out = append(out, Entry{At: when, Who: j.Role, What: name + " " + j.State + " (no end time)"})
+			out = append(out, entry(when, j.Role, name+" "+j.State+" (no end time)"))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Entry) int { return a.At.Compare(b.At) })
@@ -88,7 +102,7 @@ func eventText(e bookdb.BookEvent) string {
 	if len(p) == 0 {
 		return e.Kind
 	}
-	return clip(e.Kind + " " + string(e.Payload))
+	return e.Kind + " " + string(e.Payload)
 }
 
 func jobEnd(j bookdb.BookJob) string {
@@ -134,7 +148,7 @@ func jobEnd(j bookdb.BookJob) string {
 			text += ": " + why
 		}
 	}
-	return clip(text)
+	return text
 }
 
 // asked is the model and effort the job asked for, from its payload: " (model, effort)".

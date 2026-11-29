@@ -1,6 +1,6 @@
-# MCP door: inbox on a Slack tenant, Continue and Cancel, refused replies
+# MCP door: inbox on a Slack tenant, decisions, recent tasks
 
-Plan: `docs/plan/doors/README.md`, item I10; source: the MCP door test of 2026-11-29 (gaps 1, 2, 3, 5). Runs on the owner's Mac stable instance, on a tag that holds I10, from the claude.ai connector of a Slack tenant.
+Plan: `docs/plan/doors/README.md`, items I10 and I11; source: the MCP door test of 2026-11-29 (gaps 1, 2, 3, 5). Runs on the owner's Mac stable instance, on a tag that holds I10, from the claude.ai connector of a Slack tenant.
 
 1. `task_add` a one-line docs task. When Lead asks or posts the spec, `inbox` shows that card with its text and `version`, the same as the Slack thread.
 2. `reply` to the question: `inbox` no longer lists it. `approve` the spec with the card version from `inbox`.
@@ -8,6 +8,7 @@ Plan: `docs/plan/doors/README.md`, item I10; source: the MCP door test of 2026-1
 4. `cancel` an escalated task: it ends `canceled`. `reply` to it then fails with "reads no more messages", and `task_timeline` shows no new owner message.
 5. With the other tenant's connector, `continue` and `cancel` on this tenant's task fail with "has no task".
 6. A Builder return in `task_timeline` names the blocking rules, for example "the checks found problems (verify.failed)".
+7. Item I11: `task_timeline` of a released task gives its `state` and `pr`; with `full: true` the spec line is whole. `recent` lists that task after it is released; `counters` shows `cache_read_tokens` above zero after a job.
 
 Expect: every decision records the actor `mcp-remote:<owner>`. Not proven on fakes: the Slack twin stands in for Slack, so whether the inbox text matches what Slack shows is checked only here.
 

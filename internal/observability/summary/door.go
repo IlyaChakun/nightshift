@@ -50,6 +50,9 @@ type Counters struct {
 	Tokens        int64     `json:"tokens"`
 	CostUSD       float64   `json:"cost_usd"`
 	LimitHits     int64     `json:"limit_hits"`
+	// CacheReadTokens are read again from the prompt cache on every model call; Tokens leaves
+	// them out, and they are where a long session's spend hides.
+	CacheReadTokens int64 `json:"cache_read_tokens"`
 }
 
 // Count reads the counters of the window from since.
@@ -60,6 +63,48 @@ func Count(ctx context.Context, pool *pgxpool.Pool, tenant string, since time.Ti
 	}
 	return Counters{
 		Since: since, TasksCreated: r.TasksCreated, TasksFinished: r.TasksFinished,
-		Jobs: r.Jobs, Tokens: r.Tokens, CostUSD: r.CostUsd, LimitHits: r.LimitHits,
+		Jobs: r.Jobs, Tokens: r.Tokens, CostUSD: r.CostUsd, LimitHits: r.LimitHits, CacheReadTokens: r.CacheReadTokens,
 	}, nil
+}
+
+// TaskLine is one task as the door's `recent` tool and a timeline's head show it. PR is the pull
+// request number on the tenant's code host, 0 before one is opened.
+type TaskLine struct {
+	ID      int64     `json:"id"`
+	Title   string    `json:"title"`
+	State   string    `json:"state"`
+	Repo    string    `json:"repo"`
+	PR      int       `json:"pr,omitempty"`
+	Updated time.Time `json:"updated"`
+}
+
+// maxRecent bounds the recent list, so one call never returns a tenant's whole history.
+const maxRecent = 50
+
+// Recent lists the tenant's tasks that changed since a time, newest first, finished ones
+// included: what was merged, released, canceled or escalated.
+func Recent(ctx context.Context, pool *pgxpool.Pool, tenant string, since time.Time) ([]TaskLine, error) {
+	rows, err := bookdb.New(pool).ListRecentTasks(ctx, bookdb.ListRecentTasksParams{
+		Tenant: tenant, Since: pgtype.Timestamptz{Time: since, Valid: true}, MaxRows: maxRecent,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("summary: recent: %w", err)
+	}
+	out := make([]TaskLine, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, TaskLine{ID: r.ID, Title: r.Title, State: r.State, Repo: r.Repo, PR: int(r.PrNumber.Int32), Updated: r.UpdatedAt.Time})
+	}
+	return out, nil
+}
+
+// TaskOf is one task's line, for the head of its timeline.
+func TaskOf(ctx context.Context, pool *pgxpool.Pool, tenant string, id int64) (TaskLine, error) {
+	t, err := bookdb.New(pool).GetTask(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && t.Tenant != tenant) {
+		return TaskLine{}, fmt.Errorf("summary: task #%d: %w", id, ErrNoTask)
+	}
+	if err != nil {
+		return TaskLine{}, fmt.Errorf("summary: task #%d: %w", id, err)
+	}
+	return TaskLine{ID: t.ID, Title: t.Title, State: t.State, Repo: t.Repo, PR: int(t.PrNumber.Int32), Updated: t.UpdatedAt.Time}, nil
 }

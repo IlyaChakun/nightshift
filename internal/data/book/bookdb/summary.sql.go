@@ -177,6 +177,59 @@ func (q *Queries) LatestDigest(ctx context.Context, tenant string) (LatestDigest
 	return i, err
 }
 
+const listRecentTasks = `-- name: ListRecentTasks :many
+SELECT id, title, state, repo, pr_number, created_at, updated_at FROM book.tasks
+WHERE tenant = $1 AND updated_at >= $2
+ORDER BY updated_at DESC, id DESC
+LIMIT $3
+`
+
+type ListRecentTasksParams struct {
+	Tenant  string
+	Since   pgtype.Timestamptz
+	MaxRows int32
+}
+
+type ListRecentTasksRow struct {
+	ID        int64
+	Title     string
+	State     string
+	Repo      string
+	PrNumber  pgtype.Int4
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+// ListRecentTasks is the tenant's tasks that changed since a time, newest first: what the remote
+// door's `recent` tool shows, finished ones included.
+func (q *Queries) ListRecentTasks(ctx context.Context, arg ListRecentTasksParams) ([]ListRecentTasksRow, error) {
+	rows, err := q.db.Query(ctx, listRecentTasks, arg.Tenant, arg.Since, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentTasksRow{}
+	for rows.Next() {
+		var i ListRecentTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.State,
+			&i.Repo,
+			&i.PrNumber,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mergeStats = `-- name: MergeStats :one
 WITH done AS (
     SELECT e.task_id, min(e.created_at) AS at FROM book.events e
@@ -257,7 +310,8 @@ SELECT
   count(j.id)::bigint AS jobs,
   coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
   coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost_usd,
-  (count(j.id) FILTER (WHERE j.exit_reason = 'rate_limit'))::bigint AS limit_hits
+  (count(j.id) FILTER (WHERE j.exit_reason = 'rate_limit'))::bigint AS limit_hits,
+  coalesce(sum(coalesce((j.usage->>'cache_read_tokens')::bigint, 0)), 0)::bigint AS cache_read_tokens
 FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
 WHERE t.tenant = $1 AND j.finished_at >= $2
 `
@@ -268,12 +322,13 @@ type UsageSinceParams struct {
 }
 
 type UsageSinceRow struct {
-	TasksCreated  int64
-	TasksFinished int64
-	Jobs          int64
-	Tokens        int64
-	CostUsd       float64
-	LimitHits     int64
+	TasksCreated    int64
+	TasksFinished   int64
+	Jobs            int64
+	Tokens          int64
+	CostUsd         float64
+	LimitHits       int64
+	CacheReadTokens int64
 }
 
 // UsageSince counts the tenant's work in the window: tasks created and ended, jobs ended, their
@@ -288,6 +343,7 @@ func (q *Queries) UsageSince(ctx context.Context, arg UsageSinceParams) (UsageSi
 		&i.Tokens,
 		&i.CostUsd,
 		&i.LimitHits,
+		&i.CacheReadTokens,
 	)
 	return i, err
 }

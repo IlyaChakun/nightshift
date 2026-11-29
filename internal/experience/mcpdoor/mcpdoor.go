@@ -25,7 +25,9 @@ type Backend interface {
 	Approve(ctx context.Context, task int64, card int) error
 	Continue(ctx context.Context, task int64, card int) error
 	Cancel(ctx context.Context, task int64) error
+	Task(ctx context.Context, task int64) (summary.TaskLine, error)
 	Timeline(ctx context.Context, task int64) ([]summary.Entry, error)
+	Recent(ctx context.Context, since time.Time) ([]summary.TaskLine, error)
 	Digest(ctx context.Context) (summary.SentDigest, error)
 	Counters(ctx context.Context, since time.Time) (summary.Counters, error)
 }
@@ -44,10 +46,17 @@ const (
 	ToolTimeline = "task_timeline"
 	ToolDigest   = "digest"
 	ToolCounters = "counters"
+	ToolRecent   = "recent"
 )
 
 // countersWindow is the window of the counters tool, as on the Grafana dashboard.
 const countersWindow = 24 * time.Hour
+
+// Days the recent tool looks back: by default a week, at most a month.
+const (
+	recentDays    = 7
+	maxRecentDays = 30
+)
 
 // Options tune a server. Allowed limits the tools it offers; nil offers all of them.
 type Options struct {
@@ -100,6 +109,15 @@ type okOut struct {
 
 type timelineIn struct {
 	Task int64 `json:"task" jsonschema:"the task number"`
+	Full bool  `json:"full,omitempty" jsonschema:"true gives each line's whole text (a spec, Lead's reply, a handoff) instead of one short line"`
+}
+
+type recentIn struct {
+	Days int `json:"days,omitempty" jsonschema:"how many days back; default 7, at most 30"`
+}
+
+type recentOut struct {
+	Tasks []summary.TaskLine `json:"tasks"`
 }
 
 type timelineEntry struct {
@@ -110,6 +128,10 @@ type timelineEntry struct {
 
 type timelineOut struct {
 	Task    int64           `json:"task"`
+	Title   string          `json:"title,omitempty"`
+	State   string          `json:"state,omitempty"`
+	Repo    string          `json:"repo,omitempty"`
+	PR      int             `json:"pr,omitempty"`
 	Entries []timelineEntry `json:"entries"`
 }
 
@@ -186,14 +208,35 @@ func addDecisionTools(s *mcp.Server, b Backend, on func(string) bool) {
 // the counters of the last 24 hours. They never return a transcript, a token or raw rows.
 func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 	if on(ToolTimeline) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: its moves, its jobs with time, tokens and cost, and why a run stopped."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolTimeline, Description: "Show one task's history: its state and pull request number, its moves, its jobs with time, tokens and cost, and why a run stopped. Set full for whole texts."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in timelineIn) (*mcp.CallToolResult, timelineOut, error) {
-				entries, err := b.Timeline(ctx, in.Task)
 				out := timelineOut{Task: in.Task, Entries: []timelineEntry{}}
+				head, err := b.Task(ctx, in.Task)
+				if err != nil {
+					return nil, out, err
+				}
+				out.Title, out.State, out.Repo, out.PR = head.Title, head.State, head.Repo, head.PR
+				entries, err := b.Timeline(ctx, in.Task)
 				for _, e := range entries {
-					out.Entries = append(out.Entries, timelineEntry{At: e.At, Who: e.Who, What: e.What})
+					what := e.What
+					if in.Full && e.Full != "" {
+						what = e.Full
+					}
+					out.Entries = append(out.Entries, timelineEntry{At: e.At, Who: e.Who, What: what})
 				}
 				return nil, out, err
+			})
+	}
+	if on(ToolRecent) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolRecent, Description: "List the tasks that changed in the last days, finished ones included: released, merged, canceled or escalated, with their pull request numbers. Newest first, at most 50."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in recentIn) (*mcp.CallToolResult, recentOut, error) {
+				days := in.Days
+				if days <= 0 {
+					days = recentDays
+				}
+				days = min(days, maxRecentDays)
+				tasks, err := b.Recent(ctx, time.Now().AddDate(0, 0, -days))
+				return nil, recentOut{Tasks: orEmpty(tasks)}, err
 			})
 	}
 	if on(ToolDigest) {
@@ -277,14 +320,36 @@ func (d Doors) Cancel(ctx context.Context, task int64) error {
 // which come from agent runs, so they pass the outbox's masker as text leaving the host does.
 func (d Doors) Timeline(ctx context.Context, task int64) ([]summary.Entry, error) {
 	entries, err := summary.Timeline(ctx, d.Doors.Pool, d.Tenant.Name, task)
-	m := mask.NewMasker()
-	if d.Doors.Outbox != nil && d.Doors.Outbox.Mask != nil {
-		m = d.Doors.Outbox.Mask
-	}
+	m := d.masker()
 	for i := range entries {
-		entries[i].Who, entries[i].What = m.String(entries[i].Who), m.String(entries[i].What)
+		entries[i].Who, entries[i].What, entries[i].Full = m.String(entries[i].Who), m.String(entries[i].What), m.String(entries[i].Full)
 	}
 	return entries, err
+}
+
+// masker is the outbox's masker, or a default one without an outbox.
+func (d Doors) masker() *mask.Masker {
+	if d.Doors.Outbox != nil && d.Doors.Outbox.Mask != nil {
+		return d.Doors.Outbox.Mask
+	}
+	return mask.NewMasker()
+}
+
+// Task implements Backend.
+func (d Doors) Task(ctx context.Context, task int64) (summary.TaskLine, error) {
+	line, err := summary.TaskOf(ctx, d.Doors.Pool, d.Tenant.Name, task)
+	line.Title = d.masker().String(line.Title)
+	return line, err
+}
+
+// Recent implements Backend.
+func (d Doors) Recent(ctx context.Context, since time.Time) ([]summary.TaskLine, error) {
+	tasks, err := summary.Recent(ctx, d.Doors.Pool, d.Tenant.Name, since)
+	m := d.masker()
+	for i := range tasks {
+		tasks[i].Title = m.String(tasks[i].Title)
+	}
+	return tasks, err
 }
 
 // Digest implements Backend.

@@ -33,7 +33,8 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
   buttons' checks; `reply` refuses a finished task; a Builder return names the blocking rules (MCP door test
   2026-11-29, gaps 1, 2, 3, 5); T1, T3. Gap 3 itself was #512 (task #1023 ran on a tag without it). Built;
   [live check pending](../../live-checks/I10-door-decisions.md)
-- [ ] I11. `feat(door): what happened` — `task_timeline` with the PR link and full texts, a `recent` tool for
-  finished tasks, their PRs and releases (gaps 4, 6)
+- [ ] I11. `feat(door): what happened` — `task_timeline` with the task's state, PR number and, with `full`, whole
+  texts; a `recent` tool for the tasks of the last days, finished ones too; `counters` adds `cache_read_tokens`
+  (gaps 4, 6, 8); T1, T3. Built; [live check pending](../../live-checks/I10-door-decisions.md) (step 7)
 - [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR never asks the agent to read or
   comment on the PR; nightshift passes the PR state in (gap 7, after C7 in #511)

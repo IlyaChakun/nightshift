@@ -119,7 +119,9 @@ deployed instance has its own URL and skips steps 1 and 3.
    (stable: `scripts/stable.sh compose --profile tunnel up -d tunnel`).
    The agent reaches the door on the internal `door` network as `nightshift-door:8765`; nightshift binds
    the door there, not on loopback. If the tunnel log shows a refused connection after a restart of
-   `nightshift`, run this step again. Do not enable ngrok OAuth; the bearer token is the login.
+   `nightshift`, run this step again. "already online from another ngrok agent" means another agent
+   of your ngrok account holds the domain (another project or machine): stop it or use another
+   account; the tunnel retries hourly. Do not enable ngrok OAuth; the bearer token is the login.
 4. In claude.ai, add a custom connector per tenant: URL `https://<name>.ngrok-free.app/mcp`, request
    header `Authorization: Bearer <that tenant's mcp_token>`. Enable it only in that tenant's project.
    For Codex set `url` and `bearer_token_env_var` in its MCP config.

@@ -6,9 +6,9 @@ Done when: a tenant without Slack, or one who works from their own Claude, drive
 
 ## Status
 
-- Last done: I6 (#507), I7 (#508), I6b (#510); a URL per tenant `/mcp/<tenant>` and a tunnel that says plainly when its domain is held elsewhere (#516). I8 ran on the Mac on factory-stable-2026-11-29.3: claude.ai and Codex CLI reached both tenants.
-- Next: I11, I12; rerun I8 steps 3 and 5 on a tag with #516; live check I10.
-- Not verified live: the path check and the tunnel retry (#516), the Codex desktop app.
+- Last done: I10 (#518): decisions from claude.ai on a Slack tenant (inbox, `continue`, `cancel`, refused replies); I11 and I12: what happened (`recent`, full timeline) and health tasks without the code host. I8 ran on the Mac on factory-stable-2026-11-29.3.
+- Next: live check [I10–I11](../../live-checks/I10-door-decisions.md) on a tag with them; rerun I8 steps 3 and 5 on a tag with #516.
+- Not verified live: I10–I12, the path check and the tunnel retry (#516), the Codex desktop app.
 
 ## Items
 
@@ -33,7 +33,9 @@ and 17, one item per PR, in this order. The tenant schema value `inbox` needs th
   buttons' checks; `reply` refuses a finished task; a Builder return names the blocking rules (MCP door test
   2026-11-29, gaps 1, 2, 3, 5); T1, T3. Gap 3 itself was #512 (task #1023 ran on a tag without it). Built;
   [live check pending](../../live-checks/I10-door-decisions.md)
-- [ ] I11. `feat(door): what happened` — `task_timeline` with the PR link and full texts, a `recent` tool for
-  finished tasks, their PRs and releases (gaps 4, 6)
-- [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR never asks the agent to read or
-  comment on the PR; nightshift passes the PR state in (gap 7, after C7 in #511)
+- [ ] I11. `feat(door): what happened` — `task_timeline` with the task's state, PR number and, with `full`, whole
+  texts; a `recent` tool for the tasks of the last days, finished ones too; `counters` adds `cache_read_tokens`
+  (gaps 4, 6, 8); T1, T3. Built; [live check pending](../../live-checks/I10-door-decisions.md) (step 7)
+- [ ] I12. `fix(periodic): health tasks need no code host` — a task for an idle PR opens only on failing CI that
+  nightshift read and passes in; unread or unreadable CI waits for a later run (gap 7, after C7 in #511); T1, T3.
+  Built; live check: [onboarding](../../live-checks/onboarding-new-tenant.md) step 5

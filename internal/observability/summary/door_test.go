@@ -57,7 +57,7 @@ func TestCountFromTheBook(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, j := range []struct{ exit, usage string }{
-			{"done", `{"input_tokens":100,"output_tokens":20,"cost_usd":0.25}`},
+			{"done", `{"input_tokens":100,"output_tokens":20,"cache_read_tokens":4000,"cost_usd":0.25}`},
 			{"rate_limit", `{"input_tokens":5}`},
 		} {
 			job, err := q.EnqueueJob(ctx, bookdb.EnqueueJobParams{Tenant: tenant, TaskID: task.ID, Role: "builder", Provider: "claude-sub", Payload: []byte(`{}`)})
@@ -73,7 +73,7 @@ func TestCountFromTheBook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.TasksCreated != 1 || got.TasksFinished != 1 || got.Jobs != 2 || got.Tokens != 125 || got.CostUSD != 0.25 || got.LimitHits != 1 {
+	if got.TasksCreated != 1 || got.TasksFinished != 1 || got.Jobs != 2 || got.Tokens != 125 || got.CostUSD != 0.25 || got.LimitHits != 1 || got.CacheReadTokens != 4000 {
 		t.Fatalf("counters %+v", got)
 	}
 	if later, err := summary.Count(ctx, pool, "example-solo", time.Now().Add(time.Hour)); err != nil || later.Jobs != 0 || later.TasksCreated != 0 {

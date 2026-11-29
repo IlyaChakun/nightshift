@@ -62,8 +62,17 @@ func (b *backend) Cancel(_ context.Context, task int64) error {
 	return b.err
 }
 
+func (b *backend) Task(_ context.Context, task int64) (summary.TaskLine, error) {
+	return summary.TaskLine{ID: task, Title: "Add CSV export", State: "released", PR: 12}, b.err
+}
+
 func (b *backend) Timeline(_ context.Context, task int64) ([]summary.Entry, error) {
-	return []summary.Entry{{At: time.Unix(0, 0).UTC(), Who: "lead", What: fmt.Sprintf("task #%d: grilling", task)}}, b.err
+	return []summary.Entry{{At: time.Unix(0, 0).UTC(), Who: "lead", What: fmt.Sprintf("task #%d: grilling", task), Full: fmt.Sprintf("task #%d: grilling, the whole spec", task)}}, b.err
+}
+
+func (b *backend) Recent(_ context.Context, since time.Time) ([]summary.TaskLine, error) {
+	b.since = since
+	return []summary.TaskLine{{ID: 8, Title: "Fix the footer", State: "released", PR: 11}}, b.err
 }
 
 func (b *backend) Digest(context.Context) (summary.SentDigest, error) {
@@ -113,7 +122,7 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,inbox,reply,status,task_add,task_timeline" {
+	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,inbox,recent,reply,status,task_add,task_timeline" {
 		t.Fatalf("tools: %v", names)
 	}
 
@@ -224,7 +233,8 @@ func TestReadToolsShowTheBook(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{mcpdoor.ToolTimeline, map[string]any{"task": 7}, "task #7: grilling"},
+		{mcpdoor.ToolTimeline, map[string]any{"task": 7}, `"pr":12,"state":"released"`},
+		{mcpdoor.ToolTimeline, map[string]any{"task": 7, "full": true}, "task #7: grilling, the whole spec"},
 		{mcpdoor.ToolDigest, map[string]any{}, "2 pull requests merged"},
 		{mcpdoor.ToolCounters, map[string]any{}, `"tokens":1200`},
 	} {
@@ -239,5 +249,29 @@ func TestReadToolsShowTheBook(t *testing.T) {
 	}
 	if d := time.Since(b.since); d < 24*time.Hour || d > 25*time.Hour {
 		t.Errorf("counters window starts %v ago, want 24 hours", d)
+	}
+}
+
+// TestRecentLooksBackAWeekAtMostAMonth: finished tasks stay findable without their number.
+func TestRecentLooksBackAWeekAtMostAMonth(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		args map[string]any
+		days int
+	}{{map[string]any{}, 7}, {map[string]any{"days": 2}, 2}, {map[string]any{"days": 400}, 30}} {
+		b := &backend{}
+		cs := connect(t, b, mcpdoor.Options{})
+		res, err := call(t, cs, mcpdoor.ToolRecent, tt.args)
+		if err != nil || res.IsError {
+			t.Fatalf("recent %v: %v %+v", tt.args, err, res)
+		}
+		raw, _ := json.Marshal(res.StructuredContent)
+		if !strings.Contains(string(raw), `"pr":11`) {
+			t.Errorf("recent: %s", raw)
+		}
+		want := time.Now().AddDate(0, 0, -tt.days)
+		if d := b.since.Sub(want); d < -time.Minute || d > time.Minute {
+			t.Errorf("recent %v looks back to %v, want %v", tt.args, b.since, want)
+		}
 	}
 }

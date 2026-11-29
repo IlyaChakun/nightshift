@@ -172,7 +172,7 @@ func shellQuote(s string) string {
 }
 
 // Diff returns everything changed in the checkout since base as a binary-safe patch,
-// including new files. The patch is data: nightshift applies it in its own copy.
+// including new files, exactly as git wrote it. The patch is data: nightshift applies it in its own copy.
 func (g *Git) Diff(ctx context.Context, dir, base string) ([]byte, error) {
 	if !shaRe.MatchString(base) {
 		return nil, fmt.Errorf("gitops: bad sha %q", base)
@@ -180,14 +180,16 @@ func (g *Git) Diff(ctx context.Context, dir, base string) ([]byte, error) {
 	if _, err := g.run(ctx, dir, nil, nil, "add", "-A"); err != nil {
 		return nil, err
 	}
-	out, err := g.run(ctx, dir, nil, nil, "diff", "--cached", "--binary", "--no-ext-diff", base)
+	// The patch keeps git's bytes: trimming would cut a last context line that is blank or
+	// ends in spaces, and git apply then calls the last hunk corrupt (live task, 2026-11-29).
+	out, err := g.runRaw(ctx, nil, dir, nil, nil, "diff", "--cached", "--binary", "--no-ext-diff", base)
 	if err != nil {
 		return nil, err
 	}
 	if out == "" {
 		return nil, nil
 	}
-	return []byte(out + "\n"), nil
+	return []byte(out), nil
 }
 
 // RemoveCheckout deletes a task checkout.

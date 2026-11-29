@@ -18,7 +18,7 @@
 §4 covered 1ce95fa9cbd5 Components
 §5 skipped Stack and tools
 §6 covered 2317115ad1dc Roles
-§7 covered fe9690eed3eb Task flow
+§7 covered 44e3072465b0 Task flow
 §8 covered 588cd7014f06 Quality loop before a human
 §9 covered bbfda54c7414 Standards: where they live and how they change
 §10 covered 4d874bb0aac7 Self-improvement: how the factory fixes itself
@@ -276,14 +276,14 @@ const STEPS = [
     x: "The owner writes or dictates an idea. nightshift receives it over Socket Mode, records the idea in the book. The dispatcher queues agent work in book.jobs, and River schedules delivery of pending messages." },
   { st: "grilling", t: "Lead researches and asks", who: "Lead in a worker",
     on: ["ns", "runner", "harness", "tools", "egress", "llm", "slack"],
-    x: "A worker claims the Lead job through the jobs API. Lead studies the code and the book (ns search), asks one question at a time, with why it asks, what the answer affects, options and a recommendation, and may recommend Reject.",
+    x: "A worker claims the Lead job through the jobs API. Lead studies the code and the book (ns search), answers the owner's questions first, then asks one question at a time, with why it asks, what the answer affects, options and a recommendation, and may recommend Reject. A running draft on the card shows what is decided, proposed and open.",
     n: "The worker holds no GitHub, chat or tracker tokens; nightshift posts the questions." },
   { st: "doc_checks", t: "PRD and ADR pass the document loop", who: "runner · L0–L5 for documents",
     on: ["runner", "tools", "harness", "art"],
     x: "Templates and standards at the input, doc-lint and mermaid rendering, then LLM rubrics. Findings go back to Lead until green." },
   { st: "spec", t: "Spec card: do you want to review?", who: "nightshift → Owner",
     on: ["ns", "slack", "owner"],
-    x: "Buttons Approve / Review / Edit / Reject. Review opens design_review; Edit returns to grilling; Reject keeps the reason as a decision. The card carries one basis line: what Lead checked, what it inferred, confidence." },
+    x: "Buttons Approve / Review / Edit / Reject. Review opens design_review; Edit returns to grilling; Reject keeps the reason as a decision. The card lists criteria, non-goals and tasks one per line and carries one basis line: what Lead checked, what it inferred, confidence." },
   { st: "queued", t: "Docs merged, tasks created", who: "nightshift",
     on: ["ns", "github", "tracker", "pg"],
     x: "After Approve, nightshift merges the docs PR, creates tasks in the tracker and queues them with their dependencies. The dispatcher runs only unblocked tasks." },

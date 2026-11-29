@@ -10,6 +10,7 @@
     "type": { "enum": ["question", "decision_needed", "ready_for_acceptance", "blocker_or_summary"] },
     "text": { "type": "string", "minLength": 1, "maxLength": 600 },
     "understood": { "type": "string", "minLength": 1, "maxLength": 300, "description": "How you read the owner's task, in your own words, at most 25 words. Required with a question, a decision or a spec; the owner corrects it before work starts." },
+    "draft": { "type": "string", "minLength": 1, "maxLength": 1200, "description": "While you clarify: the result taking shape, at most 8 short lines and 100 words, separate from the 60-word text: what is decided, what you propose, what is still open. Shown on the card under the text. Not with a spec." },
     "language": { "type": "string", "pattern": "^[a-z]{2}$", "description": "Language of the owner's message; artifacts stay in English." },
     "options": {
       "type": "array", "minItems": 2, "maxItems": 3,

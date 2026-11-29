@@ -6,9 +6,9 @@ Done when: every file in `scripts/doc-budget-baseline.txt` fits its kind's max a
 
 ## Status
 
-- Last done: D3: `docs/runbook.md` is an index of seven topic files under `docs/runbook/`, each under the runbook max of 4,000 words; its baseline line is gone.
-- Next: D2d: move design §21–§23 and §25 into `docs/design/00-roadmap.md`, then cut repeats in the overview.
-- Open: none.
+- Last done: D2d: design §21, §22, §23 and §25 moved to `docs/design/00-roadmap.md`; the overview `docs/design.md` has 3,967 words. D3: `docs/runbook.md` is an index of seven topic files under `docs/runbook/`.
+- Next: D4.
+- Open: the overview stays above ~2,000 words: §0, §1, §2 and §18 overlap the plane files only in single sentences, each carrying a detail found nowhere else (limits table, subscription terms, 401 handling), so a cut would lose meaning.
 
 ## Items
 
@@ -16,6 +16,6 @@ Done when: every file in `scripts/doc-budget-baseline.txt` fits its kind's max a
 - [x] D2. `docs(design): shrink docs/design.md to 10,000 words` — several PRs by section, each with `docs/design.html` and the `design-sync` hashes; meaning kept, detail moved to ADRs and the runbook by link
 - [x] D2b. `feat(docs): split the design into layer files` — owner, 2026-11-27: the design is layered like the factory, `docs/design.md` a high-level overview within its budget, one `docs/design/<layer>.md` per layer. First the tooling (`design-sync.sh`, the design-term check, `doc-budget.sh`, `design_test.go` read every file); the split itself after the layer list is settled in the owner's layers thread; planes and rules in ADR 0026
 - [x] D2c. Moved to the stream `docs/plan/architecture/` (items A1–A7), owner, 2026-11-27
-- [ ] D2d. `docs(design): cut the overview toward ~2,000 words (estimate)` — owner's review of #417; the concept part (observability, knowledge, capabilities, vision) is item A3 of `docs/plan/architecture/`
+- [x] D2d. `docs(design): cut the overview toward ~2,000 words (estimate)` — owner's review of #417; the concept part (observability, knowledge, capabilities, vision) is item A3 of `docs/plan/architecture/`
 - [x] D3. `docs(runbook): shrink docs/runbook.md to 4,000 words` — split by topic if cutting is not enough
 - [ ] D4. `docs: shrink the ADRs, retro, research note and skill in the baseline` — one PR

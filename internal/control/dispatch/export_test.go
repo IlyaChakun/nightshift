@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
+	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
@@ -41,4 +43,10 @@ func (c *Conductor) TellRolledBack(ctx context.Context, task bookdb.BookTask, ba
 // RolledBackText renders the rollback card for the tests.
 func RolledBackText(ru bool, id int64, bad, prev, why, url string) string {
 	return rolledBackText(ru, id, bad, prev, why, url)
+}
+
+// AskReleaseDecision lets the black-box tests ask for the decision of a merged change whose
+// release failed, with q's transaction.
+func (c *Conductor) AskReleaseDecision(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask) error {
+	return c.askDecision(ctx, q, t, task, escalation{Event: flow.InfraFailed, From: flow.Merging, Why: "smoke failed"})
 }

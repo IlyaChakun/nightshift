@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
+	"github.com/ilyachakun/nightshift/internal/control/dispatch"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
@@ -254,14 +255,16 @@ func (d *Doors) Cancel(ctx context.Context, t config.Tenant, taskID int64, sourc
 	if err != nil {
 		return err
 	}
-	if _, err := d.Mover.Apply(ctx, flow.Move{
+	moved, err := d.Mover.Apply(ctx, flow.Move{
 		TaskID: taskID, Event: flow.Cancel, Actor: actor, Profile: flow.ProfileFor(t.Governance), HeadSHA: task.HeadSha.String,
-	}); err != nil {
+	})
+	if err != nil {
 		if errors.Is(err, flow.ErrNotAllowed) {
 			return fmt.Errorf("%w: task %d is in %s and cannot be canceled", ErrDoor, taskID, task.State)
 		}
 		return err
 	}
+	dispatch.ShowStatus(ctx, d.Pool, d.Outbox, t, moved) // the status message ends at "Canceled"
 	return nil
 }
 

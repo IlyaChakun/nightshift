@@ -1,9 +1,10 @@
 // Package journey judges whether a task moved the way its owner expects: it reached a pull
 // request in time, it never sat idle on the factory's turn, it did not repeat one failure, every
-// owner message got an answer, the chat thread named the pull request, and Continue after the
-// Verifier stopped the task did not send it to Builder. The checks read a task's history only;
-// they decide nothing and move nothing. The pre-upgrade scenario run and the replay tests of real
-// defects share them (docs/plan/journeys/README.md).
+// owner message got an answer, the chat thread named the pull request, its status message said
+// when the task waited for the owner, and Continue after the Verifier stopped the task did not
+// send it to Builder. The checks read a task's history only; they decide nothing and move
+// nothing. The pre-upgrade scenario run and the replay tests of real defects share them
+// (docs/plan/journeys/README.md).
 package journey
 
 import (
@@ -74,6 +75,7 @@ const (
 	RuleLoop       = "loop"
 	RuleUnanswered = "unanswered"
 	RulePRInThread = "pr_in_thread"
+	RuleStatus     = "status_stale"
 	RuleRebuild    = "rebuild_after_verifier"
 )
 
@@ -94,6 +96,7 @@ func Check(h History, now time.Time, l Limits) []Finding {
 	out = append(out, loop(h, l)...)
 	out = append(out, unanswered(h, now, l)...)
 	out = append(out, prInThread(h, now, l)...)
+	out = append(out, statusStale(h, now, l)...)
 	out = append(out, rebuildAfterVerifier(h)...)
 	return out
 }
@@ -261,6 +264,37 @@ func prInThread(h History, now time.Time, l Limits) []Finding {
 		}
 	}
 	return []Finding{{RulePRInThread, fmt.Sprintf("the chat thread never named pull request #%d", h.PR)}}
+}
+
+// statusCard tells the task's status message by its first line, in either chat language.
+var statusCard = regexp.MustCompile(`^\*(Status of task|Статус задачи) #`)
+
+// statusStale: a task that waits for the owner's decision says so in its status message
+// (owner, 2026-11-29: an escalated task still read "Builder writes the code"). A status card
+// queued after the escalation with the pause mark "⏸" is the answer; Answer is the grace time.
+func statusStale(h History, now time.Time, l Limits) []Finding {
+	if h.State != string(flow.Escalated) {
+		return nil
+	}
+	var escalated time.Time
+	for _, e := range h.Events {
+		if e.Kind == "task.moved" && e.To == string(flow.Escalated) {
+			escalated = e.At
+		}
+	}
+	shown := false
+	for _, c := range h.Cards {
+		if statusCard.MatchString(c.Text) {
+			shown = true
+			if !c.At.Before(escalated) && strings.Contains(c.Text, "⏸") {
+				return nil
+			}
+		}
+	}
+	if !shown || escalated.IsZero() || now.Sub(escalated) <= l.Answer {
+		return nil
+	}
+	return []Finding{{RuleStatus, "the task waits for the owner's decision, but its status message does not say so"}}
 }
 
 func after(t, ref time.Time) bool { return !t.Before(ref) }

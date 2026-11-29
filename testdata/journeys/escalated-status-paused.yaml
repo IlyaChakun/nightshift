@@ -1,0 +1,17 @@
+# The fixed counterpart of escalated-status-stale.yaml: the status message shows the pause.
+# Times are minutes after the task was created; texts are synthetic.
+now: 75
+state: escalated
+pr: 0
+events:
+  - { at: 0, kind: task_created, text: "Split the roadmap into a folder" }
+  - { at: 3, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 3.1, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 60, kind: task.moved, from: building, to: escalated, move: infra_failed }
+jobs:
+  - { id: 1, role: builder, state: done, created: 3.2, finished: 5 }
+cards:
+  - { at: 3, text: "*Статус задачи #1030*\n✓ Спека одобрена, ждёт очереди\n✱ *Builder пишет код* (с 18:03)\n○ Проверки CI" }
+  - { at: 60, text: "#1030: нужно ваше решение." }
+  - { at: 60, text: "*Статус задачи #1030*\n✓ Спека одобрена, ждёт очереди\n⏸ *Ждёт вашего решения* (шаг «Builder пишет код», с 19:00)\n○ Проверки CI" }
+want: [to_pr]

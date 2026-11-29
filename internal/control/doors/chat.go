@@ -279,9 +279,12 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		}
 		return fmt.Errorf("inbox: %w", err)
 	}
-	ref, err := dispatch.ThreadOf(task)
-	if err != nil {
-		return nil //nolint:nilerr // no thread, nowhere to answer
+	if e == flow.Cancel {
+		in.endStatus(ctx, q, t, task.ID)
+	}
+	ref, ok := clickThread(task, ev)
+	if !ok {
+		return nil // no thread, nowhere to answer
 	}
 	ru := chatapi.WantsRussian(t.Language.Chat, task.Title)
 	text := map[string][2]string{
@@ -314,6 +317,27 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		return fmt.Errorf("inbox: %w", err)
 	}
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, "button:"+ev.TaskID+":"+ev.Action+":"+strconv.Itoa(int(task.Version)), card)
+}
+
+// endStatus ends the status message of a task the owner canceled in chat.
+func (in *Inbox) endStatus(ctx context.Context, q *bookdb.Queries, t config.Tenant, id int64) {
+	if moved, err := q.GetTask(ctx, id); err == nil {
+		dispatch.ShowStatus(ctx, in.Pool, in.Outbox, t, moved)
+	}
+}
+
+// clickThread is where the answer to a click goes: the task's thread, or, for a door's task that
+// holds only its channel until a card starts its thread, under the clicked card (live on
+// 2026-11-29: the answer went to the channel).
+func clickThread(task bookdb.BookTask, ev chatapi.ChatEvent) (chatapi.MessageRef, bool) {
+	ref, err := dispatch.ThreadOf(task)
+	if err != nil {
+		return chatapi.MessageRef{}, false
+	}
+	if ref.ID == "" && ev.Thread.ID != "" && ev.Thread.Channel == ref.Channel {
+		ref = ev.Thread
+	}
+	return ref, true
 }
 
 // clickTarget reads the task a click names. ok is false when the click changes nothing: a foreign

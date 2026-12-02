@@ -50,6 +50,19 @@ func TestNotInBrowser(t *testing.T) {
 		"the visitor presses Run report on the page":     false,
 		"the page lists the script files of the project": false,
 		"when the command palette opens it shows Search": false,
+		// Review of that fix: the shapes Lead writes for a script task, and page words that stay.
+		"the owner runs scripts/journeys/today.sh":              true,
+		"when the owner runs `today.sh`":                        true,
+		"the owner runs the scripts":                            true,
+		"the script is run with no arguments":                   true,
+		"the owner executes today.sh":                           true,
+		"then it prints 2026-12-02":                             true,
+		"the link ../settings opens the Settings page":          false,
+		"the visitor clicks Run command in the command palette": false,
+		"the user runs a command from the command palette":      false,
+		"the output in the terminal panel shows 3 lines":        false,
+		"the page shows 3 runs":                                 false,
+		"the page shows http://localhost:3000/a/b":              false,
 	} {
 		if got := notInBrowser.MatchString(text); got != want {
 			t.Errorf("%q: got %v, want %v", text, got, want)

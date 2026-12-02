@@ -263,34 +263,13 @@ func (g *Git) ApplyPatch(ctx context.Context, mirror, branch, base string, patch
 	if !refRe.MatchString(branch) {
 		return "", fmt.Errorf("trustedgit: bad branch %q", branch)
 	}
-	if !gitops.IsSHA(base) {
-		return "", fmt.Errorf("trustedgit: bad sha %q", base)
-	}
 	scratch, err := os.MkdirTemp("", "nightshift-apply-")
 	if err != nil {
 		return "", fmt.Errorf("trustedgit: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
 	work := filepath.Join(scratch, "w")
-	if err := g.Checkout(ctx, mirror, work, base); err != nil {
-		return "", err
-	}
-	if g.Guard == nil {
-		return "", errors.New("trustedgit: no guard for patches")
-	}
-	if _, err := g.Run(ctx, work, patch, nil, "apply", "--index", "--whitespace=nowarn", "-"); err != nil {
-		if ctx.Err() == nil && refused(err) {
-			return "", fmt.Errorf("%w on %s: %w", ErrPatchDoesNotApply, base[:12], err)
-		}
-		return "", err
-	}
-	// Without renames a moved file lists both its old and new path; the applied result is
-	// checked, so no way of writing a patch (renames, modes, quoting) hides a path.
-	changed, err := g.Run(ctx, work, nil, nil, "diff", "--cached", "--name-only", "-z", "--no-renames")
-	if err != nil {
-		return "", err
-	}
-	if err := g.Guard(ctx, mirror, base, strings.Split(strings.Trim(changed, "\x00"), "\x00")); err != nil {
+	if err := g.applyGuarded(ctx, mirror, work, base, patch); err != nil {
 		return "", err
 	}
 	who := []string{
@@ -308,6 +287,44 @@ func (g *Git) ApplyPatch(ctx context.Context, mirror, branch, base string, patch
 		return "", err
 	}
 	return sha, nil
+}
+
+// CheckPatch applies the patch on base in a scratch clone and runs the guard on the result,
+// as ApplyPatch does, and stores nothing.
+func (g *Git) CheckPatch(ctx context.Context, mirror, base string, patch []byte) error {
+	scratch, err := os.MkdirTemp("", "nightshift-check-")
+	if err != nil {
+		return fmt.Errorf("trustedgit: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(scratch) }()
+	return g.applyGuarded(ctx, mirror, filepath.Join(scratch, "w"), base, patch)
+}
+
+// applyGuarded checks base out to work, applies the patch to its index and runs the guard on
+// every changed path.
+func (g *Git) applyGuarded(ctx context.Context, mirror, work, base string, patch []byte) error {
+	if !gitops.IsSHA(base) {
+		return fmt.Errorf("trustedgit: bad sha %q", base)
+	}
+	if err := g.Checkout(ctx, mirror, work, base); err != nil {
+		return err
+	}
+	if g.Guard == nil {
+		return errors.New("trustedgit: no guard for patches")
+	}
+	if _, err := g.Run(ctx, work, patch, nil, "apply", "--index", "--whitespace=nowarn", "-"); err != nil {
+		if ctx.Err() == nil && refused(err) {
+			return fmt.Errorf("%w on %s: %w", ErrPatchDoesNotApply, base[:12], err)
+		}
+		return err
+	}
+	// Without renames a moved file lists both its old and new path; the applied result is
+	// checked, so no way of writing a patch (renames, modes, quoting) hides a path.
+	changed, err := g.Run(ctx, work, nil, nil, "diff", "--cached", "--name-only", "-z", "--no-renames")
+	if err != nil {
+		return err
+	}
+	return g.Guard(ctx, mirror, base, strings.Split(strings.Trim(changed, "\x00"), "\x00"))
 }
 
 // Push sends refs/heads/<branch> from the mirror to remote. Only nightshift writes its task

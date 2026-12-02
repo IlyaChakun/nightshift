@@ -137,6 +137,7 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return c.escalate(ctx, t, task, job, flow.Escalate, "the Builder result is not JSON")
 	}
 	if res.Status == "blocked" {
+		c.keepWork(ctx, task, job)
 		c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
 		if back, err := c.backToLead(ctx, t, task, job, res.BlockedReason); back || err != nil {
 			return err
@@ -152,10 +153,12 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if environment := environmentOnly(found); len(environment) > 0 {
 		// The checks could not run (network, registry, disk): a new Builder round cannot fix
 		// that and would only spend the budget. The owner sees why; Continue runs it again.
+		c.keepWork(ctx, task, job)
 		c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
 		return c.escalate(ctx, t, task, job, flow.JobFailed, "the checks could not run in the worker's environment ("+strings.Join(environment, ", ")+"), not because of the patch")
 	}
 	if blocking {
+		c.keepWork(ctx, task, job)
 		// The rule ids say which check blocked, so the timeline and an escalation name it.
 		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems ("+strings.Join(blockingRules, ", ")+")")
 	}
@@ -183,6 +186,7 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if err != nil {
 		return err
 	}
+	c.dropKept(ctx, task)
 	// Move first: a crash between the two leaves the job unconsumed, and checks() consumes it
 	// before it sends the task back, so the old patch is never applied twice.
 	if err = c.moveWithFindingUpdates(ctx, t, task, flow.PROpened, head, func(q *bookdb.Queries) error {
@@ -230,6 +234,7 @@ func (c *Conductor) consumeDone(ctx context.Context, task bookdb.BookTask) error
 
 // rejectProtected records a patch that touched protected paths and decides what follows.
 func (c *Conductor) rejectProtected(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, err error) error {
+	c.dropKept(ctx, task) // the next round must not start from work that led here
 	// A retried tick never gets here twice for one job: the finding below blocks it earlier, in
 	// consume, as a failed check.
 	again := c.rejections(ctx, task, err.Error()) > 0
@@ -425,6 +430,117 @@ func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.B
 	return head, nil
 }
 
+// Events of the work a Builder round left when the checks sent it back or it stopped before a
+// push: kept names the job whose patch the next round starts from, cleared ends that.
+const (
+	eventBuilderKept        = "builder.kept"
+	eventBuilderKeptCleared = "builder.kept_cleared"
+)
+
+// maxKeptPatch bounds the patch a job carries to the worker: base64 in the job's JSON grows it
+// by a third, and prompt and patch share the jobs API's 4 MiB body.
+const maxKeptPatch = 1 << 20
+
+// keptNote tells the next round where it starts.
+const keptNote = "\n\nYour worktree should already hold the changes of your previous round, which the checks sent back before they were pushed (see `git status`). Continue from them rather than starting over; if the worktree is clean, they could not be restored and you start from the base."
+
+// keepWork marks the round's patch as the start of the next round (market-brain, 2026-12-02:
+// a 17-minute round that a check returned was thrown away, and the retry began from an empty
+// worktree). The patch stays in the job's artifacts; nothing is pushed.
+//
+// A patch that cannot be kept (empty, too large, not applying, or touching a protected path,
+// which only the push checks) ends earlier kept work too, so no older round comes back.
+func (c *Conductor) keepWork(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) {
+	if err := c.keepable(ctx, task, job); err != nil {
+		c.log().InfoContext(ctx, "builder work not kept", "task", task.ID, "job", job.ID, "why", err)
+		c.dropKept(ctx, task)
+		return
+	}
+	if err := recordJobEvent(ctx, bookdb.New(c.Pool), task, job.ID, eventBuilderKept, "system", []byte(`{}`)); err != nil {
+		c.log().WarnContext(ctx, "builder work not kept", "task", task.ID, "job", job.ID, "error", err)
+	}
+}
+
+// keepable says why a round's patch cannot start the next round, or nil when it can.
+func (c *Conductor) keepable(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) error {
+	patch, err := c.patchOf(ctx, job)
+	switch {
+	case err != nil:
+		return err
+	case len(patch) == 0:
+		return errors.New("no patch")
+	case len(patch) > maxKeptPatch:
+		return fmt.Errorf("the patch has %d bytes, over %d", len(patch), maxKeptPatch)
+	}
+	var payload jobsapi.Job
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return err
+	}
+	mirror, err := c.mirror(ctx, task.Repo)
+	if err != nil {
+		return err
+	}
+	return c.Git.CheckPatch(ctx, mirror, payload.BaseSHA, patch)
+}
+
+// startFromKept starts the job from the kept work and returns the prompt line that says so.
+// Before a pull request any base will do; on an open one only the tip the work was built on,
+// so the next push never drops a commit that reached the branch since.
+func (c *Conductor) startFromKept(ctx context.Context, task bookdb.BookTask, job *jobsapi.Job) string {
+	patch, on, ok := c.keptWork(ctx, task)
+	if !ok || (prNumber(task) > 0 && on != job.BaseSHA) {
+		return ""
+	}
+	job.BaseSHA, job.StartPatch = on, patch
+	return keptNote
+}
+
+// dropKept ends the kept work once the task's branch carries it.
+func (c *Conductor) dropKept(ctx context.Context, task bookdb.BookTask) {
+	if _, _, ok := c.keptWork(ctx, task); ok {
+		c.appendEvent(ctx, task, eventBuilderKeptCleared, "the branch carries the kept work")
+	}
+}
+
+// keptWork returns the kept patch and the commit it was made on, if a round left one.
+func (c *Conductor) keptWork(ctx context.Context, task bookdb.BookTask) (patch []byte, base string, ok bool) {
+	q := bookdb.New(c.Pool)
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return nil, "", false
+	}
+	var jobID int64
+	for _, e := range slices.Backward(events) {
+		if e.Kind == eventBuilderKeptCleared {
+			return nil, "", false
+		}
+		if e.Kind == eventBuilderKept && e.JobID.Valid {
+			jobID = e.JobID.Int64
+			break
+		}
+	}
+	if jobID == 0 {
+		return nil, "", false
+	}
+	jobs, err := q.AllTaskJobs(ctx, task.ID)
+	if err != nil {
+		return nil, "", false
+	}
+	i := slices.IndexFunc(jobs, func(j bookdb.BookJob) bool { return j.ID == jobID })
+	if i < 0 {
+		return nil, "", false
+	}
+	var payload jobsapi.Job
+	if json.Unmarshal(jobs[i].Payload, &payload) != nil || payload.BaseSHA == "" {
+		return nil, "", false
+	}
+	patch, err = c.patchOf(ctx, jobs[i])
+	if err != nil || len(patch) == 0 {
+		return nil, "", false
+	}
+	return patch, payload.BaseSHA, true
+}
+
 // errNoBuilder means the factory has no builder role.
 var errNoBuilder = errors.New("conductor: no builder role")
 
@@ -465,11 +581,12 @@ func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) er
 		Repo: task.Repo, BaseSHA: c.startFrom(ctx, mirror, task, base), OutputSchema: role.OutputSchema,
 		Skills: skills, Budget: c.budget(role),
 	}
+
 	if s, err := q.GetHarnessSession(ctx, bookdb.GetHarnessSessionParams{TaskID: task.ID, Role: "builder"}); err == nil && s.Provider == choice.Provider {
 		job.SessionID = s.SessionID
 	}
 	spec, request, handoff := c.specOf(ctx, task), c.requestOf(ctx, task), c.handoffOf(ctx, task, "builder")
-	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant)
+	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + c.startFromKept(ctx, task, &job)
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
 		canEnqueue, err := lockRoleForEnqueue(ctx, q, task, "builder")

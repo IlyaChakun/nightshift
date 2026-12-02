@@ -590,6 +590,14 @@ func (r *Runner) event(ctx context.Context, claim jobsapi.ClaimResponse, kind st
 	}
 }
 
+// mustEvent records an event the review gate decides by: a job that cannot record it fails.
+func (r *Runner) mustEvent(ctx context.Context, claim jobsapi.ClaimResponse, kind string) error {
+	if err := r.Jobs.Events(ctx, claim.JobID, claim.JobToken, []jobsapi.Event{{At: time.Now(), Kind: kind}}); err != nil {
+		return fmt.Errorf("runner: record %s: %w", kind, err)
+	}
+	return nil
+}
+
 // attemptDir is the name of one attempt's checkout in a tenant directory, as prepare makes it.
 var attemptDir = regexp.MustCompile(`^.+-[0-9a-f]{16}$`)
 

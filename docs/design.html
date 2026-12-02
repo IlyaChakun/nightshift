@@ -14,7 +14,7 @@
 §0 skipped Decisions at a glance
 §1 skipped What it is and who it is for
 §2 skipped Principles
-§3 covered beec1386add1 Architecture of the first version
+§3 covered 23e783b5aa6f Architecture of the first version
 §4 covered 1ce95fa9cbd5 Components
 §5 skipped Stack and tools
 §6 covered 6fb2b406099c Roles
@@ -24,7 +24,7 @@
 §10 covered 4d874bb0aac7 Self-improvement: how the factory fixes itself
 §11 covered 5a022e099fb9 Engineer in the loop: design and code review
 §12 skipped Models and harnesses
-§13 covered 2be623bf3f02 Search
+§13 covered 00c1f787c177 Search
 §14 skipped Data and logs: what lives where
 §15 skipped Doors and control panel
 §16 skipped Security
@@ -249,7 +249,7 @@ const NODES = [
   { id: "egress", t: "egress", s: "Smokescreen allowlist", b: [520, 340, 225, 60], term: "Smokescreen",
     d: { what: "The only way out for the worker. Private ranges are denied. Plain http goes to egress-preview, which reaches only live previews by name on the preview network. Go modules come through the modcache service and project toolchains are installed by the toolchain service, which takes Go tools from modcache; they are the only other containers that reach those hosts. gh-runner has its own egress-ci.", where: "egress container between the jobs and internet networks", sec: "§3, §16" } },
   { id: "llm", t: "Model providers", s: "Claude · Copilot · Codex …", b: [815, 150, 178, 64], term: "providers",
-    d: { what: "Each instance has its own providers (personal: subscription and API credits; work: the company license). Roles pick providers in priority order.", where: "Outside, reached only through egress", sec: "§12" } },
+    d: { what: "Each instance has its own providers (personal: subscription and API credits; work: the company's API keys, never a personal plan). Roles pick providers in priority order.", where: "Outside, reached only through egress", sec: "§12" } },
   { id: "env", t: "preview and prod", s: "compose · script · k8s", b: [815, 340, 178, 60], term: "preview",
     d: { what: "Project environments. Verifier runs hidden scenarios on preview; production changes only on a human's button. Each tenant picks a deploy adapter per capability (compose-local; script, external, compose-ssh and kubernetes with the first tenant that needs them) behind one small Deployer interface, run by the deployer service, the only container with the Docker socket, never by the worker, and it runs no command from the project. Not mandatory.", where: "Tenant project; deployer service (deploy profile)", sec: "§7, §17" } },
 ];
@@ -315,7 +315,7 @@ const STEPS = [
   { st: "learn", t: "At night: learn", who: "learn job",
     on: ["pg", "ns", "runner", "harness", "github"],
     x: "Every check failure, return, owner comment and rollback is a finding. Nightly learn clusters them and proposes the cheapest fix (tool → template → rubric → skill → LEARNINGS) as a PR, validated on the polygon.",
-    n: "When a task ends, the runner writes a task_outcome document for Lead to find later. Agent notes are stored as proposed and reach a prompt only after learn promotes them." },
+    n: "When a task ends, code writes a task_outcome document from the book for Lead to find later; a later end supersedes it. Every search names its reader, and code decides what that reader may see. Agent notes are stored as proposed and reach a prompt only after learn promotes them." },
 ];
 
 const MEMORY = [

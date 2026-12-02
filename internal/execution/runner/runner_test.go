@@ -170,7 +170,7 @@ func fixtureFiles(t *testing.T, h harness.Harness, files map[string]string) (*ru
 	return r, q
 }
 
-// Review of J9: the review gate holds a change by the job's check events, so a job that cannot
+// Review of J12: the review gate holds a change by the job's check events, so a job that cannot
 // record one fails instead of passing for checked.
 func TestAJobThatCannotRecordAGateEventFails(t *testing.T) {
 	t.Parallel()

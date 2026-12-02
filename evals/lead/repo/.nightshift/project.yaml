@@ -1,0 +1,6 @@
+# The synthetic project of the Lead eval cases (no tenant, no real repository).
+name: example-report
+stack: [go]
+instructions: [AGENTS.md]
+protected: [deploy/**]
+tests: { ci: github-actions, external: null }

@@ -50,6 +50,14 @@ func TestCoveragePointersKeepValues(t *testing.T) {
 		"rename report_section2 to report_section3": {"report_section2", "report_section3"},
 		"the «статус» tile":                         {"статус"},
 		"Show «Состояние системы»":                  {"Состояние системы"},
+		"Контекст в разделе 1.2 README":             nil,
+		"speak HTTP 1.1":                            {"1.1", "HTTP"},
+		"update README":                             {"README"},
+		"see section 3 of the README, README 1.2":   nil,
+		"item 3 README 1.2":                         nil,
+		"add a CHANGELOG.md 1.4.0 entry":            {"1.4.0", "CHANGELOG.md"},
+		"rewrite section 2 of docs/install.md":      {"docs/install.md"},
+		"option 2 README":                           {"README"},
 	} {
 		if got := dispatch.CoverageMisses([]string{msg}, spec); !slices.Equal(got, want) {
 			t.Errorf("%q: misses %q, want %q", msg, got, want)

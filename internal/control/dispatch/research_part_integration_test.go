@@ -111,3 +111,115 @@ func TestASpecWithDependenciesOnAnExpandedTaskGoesBack(t *testing.T) {
 		t.Fatalf("a scheduled task on T-1 was not sent back: state %s", r.task.State)
 	}
 }
+
+const csvTwoTasks = `{"title":"feat: CSV export","goal":"Export the report as CSV.","prd_path":"docs/prd/csv.md",
+ "acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner asks for a CSV export","then":"a CSV file downloads"}],
+ "tasks":[{"id":"T-1","title":"feat: CSV export writer"},{"id":"T-2","title":"feat: CSV export button"}]}`
+
+// K9: the spec is written on the first task, so the second task's own events held none and its
+// Builder, Verifier and Lead got the title alone.
+func TestEveryTaskOfASplitSpecCarriesTheSpec(t *testing.T) {
+	r, _ := leadRig(t)
+	ctx := t.Context()
+	r.advance()
+	r.leadSays(specReply(csvTwoTasks))
+	r.advance()
+	inbox := &doors.Inbox{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	if err := inbox.Handle(ctx, r.tenant, chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "approve", TaskID: itoa(r.task.ID), CardVersion: int(r.task.Version)}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance() // two tasks; T-1 starts
+	if p := string(r.lastJob().Payload); !strings.Contains(p, "This change is T-1, one of the 2 tasks") || !strings.Contains(p, "T-1 (this task): feat: CSV export writer") {
+		t.Fatalf("T-1 Builder prompt: %s", p)
+	}
+	var second *rig
+	for _, s := range r.siblings() {
+		if s.Title == "feat: CSV export button" {
+			cp := *r
+			cp.task = s
+			second = &cp
+		}
+	}
+	if second == nil {
+		t.Fatal("no second task")
+	}
+	second.advance()
+	if flow.State(second.task.State) != flow.Building {
+		t.Fatalf("T-2 is in %s", second.task.State)
+	}
+	p := string(second.lastJob().Payload)
+	for _, want := range []string{"Export the report as CSV.", "AC-1", "This change is T-2, one of the 2 tasks", "T-2 (this task): feat: CSV export button"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("T-2 Builder prompt lacks %q: %s", want, p)
+		}
+	}
+
+	// T-2 has no owner words of its own, so Builder's question escalates; the owner's Revisit sends
+	// it to Lead, which sees the spec and its part and cannot queue a second set of tasks.
+	second.builderBlocks("needs_research: which CSV library")
+	cards := second.decisionCards()
+	if flow.State(second.task.State) != flow.Escalated || len(cards) == 0 {
+		t.Fatalf("T-2 Builder's question: the task is in %s, cards %d", second.task.State, len(cards))
+	}
+	card := cards[len(cards)-1]
+	if err := inbox.Handle(ctx, r.tenant, chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "revisit", TaskID: itoa(second.task.ID), CardVersion: card.Version}); err != nil {
+		t.Fatal(err)
+	}
+	second.reload()
+	second.advance()
+	p = string(second.leadJob().Payload)
+	for _, want := range []string{"This task is T-2, one of the 2 tasks", "The spec the owner approved, which made this task", "Export the report as CSV."} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("T-2 Lead prompt lacks %q: %s", want, p)
+		}
+	}
+	second.leadSays(specReply(csvTwoTasks))
+	second.advance()
+	if second.countEvents("lead.rejected") != 1 {
+		t.Fatalf("a spec of several tasks on T-2 was not sent back: state %s", second.task.State)
+	}
+	// A criterion that quotes the owner's request, said on T-1, is the owner's words on T-2 too.
+	second.advance()
+	second.leadSays(specReply(csvButtonQuoted))
+	second.advance()
+	if flow.State(second.task.State) != flow.Spec || second.countEvents("lead.rejected") != 1 {
+		t.Fatalf("T-2's one-task spec quoting the request: state %s, %d rejections", second.task.State, second.countEvents("lead.rejected"))
+	}
+}
+
+const csvButtonQuoted = `{"title":"feat: CSV export button","goal":"Export the report as CSV.","prd_path":"docs/prd/csv.md",
+ "acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner clicks Export","then":"a CSV file downloads","source_quote":"Add CSV export"}],
+ "tasks":[{"id":"T-2","title":"feat: CSV export button"}]}`
+
+// K8: the pull request opens with why the change exists, taken by code from the approved spec.
+func TestThePullRequestOpensWithTheIntent(t *testing.T) {
+	r, _ := leadRig(t)
+	r.advance()
+	r.leadSays(specReply(csvStorageOnly))
+	r.advance()
+	inbox := &doors.Inbox{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	if err := inbox.Handle(t.Context(), r.tenant, chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "approve", TaskID: itoa(r.task.ID), CardVersion: int(r.task.Version)}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance() // Builder starts
+	r.finish(r.patchFor("feature.txt", "done\n"))
+	r.advance()
+	pr, ok := r.twin.PR("example/app", int(r.task.PrNumber.Int32))
+	if want := "Intent: Store the CSV export runs with pgx and goose.\n\nAdds the feature."; !ok || pr.Body != want {
+		t.Fatalf("pull request body %q, want %q", pr.Body, want)
+	}
+}
+
+// A task without a spec takes its intent from the first line of the owner's request.
+func TestAnIntentWithoutASpecIsTheRequest(t *testing.T) {
+	r := newRig(t)
+	r.say("task_created", "Add a feature\n\nwith a test")
+	r.advance()
+	r.finish(r.patchFor("feature.txt", "done\n"))
+	r.advance()
+	if pr, ok := r.twin.PR("example/app", int(r.task.PrNumber.Int32)); !ok || pr.Body != "Intent: Add a feature\n\nAdds the feature." {
+		t.Fatalf("pull request body %q", pr.Body)
+	}
+}

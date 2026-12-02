@@ -12,11 +12,27 @@ import (
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
-// checkSpecQuotes reads the task's owner messages and checks the spec's quotes against them.
+// checkSpecQuotes reads the task's owner messages (and on a later task of a split spec, those of
+// the task the spec was written on) and checks the spec's quotes against them.
 func (c *Conductor) checkSpecQuotes(ctx context.Context, task bookdb.BookTask, spec json.RawMessage) error {
-	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	q := bookdb.New(c.Pool)
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
+	}
+	// A later task of a split spec has no request of its own: the owner's words that the spec
+	// quotes were said on the task the spec was written on.
+	if p, _ := lastExpansion(events); p.From != 0 && p.From != task.ID {
+		from, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: p.From, Valid: true})
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		events = append(from, events...)
+	}
+	// On a planned task the criteria quote the cards, which the owner merged as the plan.
+	for _, card := range planCardsOf(events) {
+		text, _ := json.Marshal(map[string]string{"text": card.ownerWords()}) //nolint:errchkjson // a string map always encodes
+		events = append(events, bookdb.BookEvent{Kind: "owner_message", Payload: text})
 	}
 	return checkQuotes(events, spec)
 }
@@ -50,10 +66,9 @@ func checkQuotes(events []bookdb.BookEvent, spec json.RawMessage) error {
 		if strings.TrimSpace(c.Quote) == "" {
 			continue
 		}
-		parts := quoteParts(c.Quote)
 		found := false
 		for _, m := range owner {
-			if containsInOrder(m, parts) {
+			if matchesQuote(m, c.Quote) {
 				found = true
 				break
 			}
@@ -117,6 +132,13 @@ func quoteParts(quote string) []string {
 		}
 	}
 	return parts
+}
+
+// matchesQuote reports whether a quote is in a text. A quote quoteParts refuses (an ellipsis part
+// of one word, no word at all) matches nothing.
+func matchesQuote(text, quote string) bool {
+	parts := quoteParts(quote)
+	return len(parts) > 0 && containsInOrder(text, parts)
 }
 
 // containsInOrder reports whether every part occurs in text as whole tokens, each after the one

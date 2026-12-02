@@ -41,6 +41,8 @@ type Summary struct {
 	// FallbackJobs counts jobs that finished on a fallback provider (ADR 0012).
 	LimitHits    map[string]int64
 	FallbackJobs int64
+	// Lead counts the spec cards of the window and how many needed a correction (N20).
+	Lead LeadStats
 }
 
 // considered are the states of tasks that can replace a waiting one: a later task with the same
@@ -121,6 +123,9 @@ func Build(ctx context.Context, pool *pgxpool.Pool, tenant string, since, until 
 			s.FallbackJobs += j.Jobs
 		}
 	}
+	if s.Lead, err = BuildLead(ctx, pool, tenant, since); err != nil {
+		return Summary{}, err
+	}
 	return s, nil
 }
 
@@ -148,6 +153,9 @@ func (s Summary) head(title, extra string) string {
 	} else {
 		fmt.Fprintf(&b, "Accepted without your changes: %d of %d (%d%%). Median time to merge: %s.",
 			s.WithoutChanges, s.Merged, 100*s.WithoutChanges/s.Merged, duration(s.Median))
+	}
+	if line := s.Lead.Line(); line != "" {
+		b.WriteString("\n" + line)
 	}
 	if line := s.limitLine(); line != "" {
 		b.WriteString("\n" + line)

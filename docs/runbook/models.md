@@ -81,8 +81,9 @@ GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
 ```
 
 Cache reads are usually most of what a job spends: every model call re-reads its whole context (`docs/research/token-economy.md`); jobs before L7a have none recorded. Compare the `claude-sub` rows with the times your own sessions hit a limit. Which credential a role runs on
-is the operator's choice per instance: the owner's instance runs on his subscription, and an operator who
-would rather not share the limit lists an API provider first in `providers:` (docs/setup.md, step 2).
+is the operator's choice per instance: a personal instance may run on a subscription, an operator who
+would rather not share the limit lists an API provider first in `providers:` (docs/setup.md, step 2),
+and a work instance runs on API keys only (docs/setup.md, "A work instance").
 
 ## Stop a runaway agent run
 

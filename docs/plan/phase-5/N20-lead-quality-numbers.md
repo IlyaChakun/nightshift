@@ -2,6 +2,8 @@
 
 State: open
 
+Built, live check pending: [N20-lead-numbers.md](../../live-checks/N20-lead-numbers.md). This item turns `done` when that check passes.
+
 Source: owner, 2026-12-02 ("who checks Lead besides me, and does it get better over time"); the decision is the owner's by delegation the same day and is recorded in `docs/decisions.md`. Research: [`docs/research/lead-quality.md`](../../research/lead-quality.md).
 
 Why: nothing counts how often a spec had to be corrected, so no change to Lead can be shown to help. By hand, market-brain tasks 1037 and 1038 gave 6 spec cards, 1 clean, 28 Lead jobs, 19 sent back.

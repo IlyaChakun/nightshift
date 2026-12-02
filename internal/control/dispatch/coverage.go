@@ -42,6 +42,12 @@ var (
 	// name such as "phase2_rollout" keeps its number. A live run of 2026-12-02 sent finished
 	// specs back for "AC-4", "фазу 1" and "разделу 1.2".
 	pointerRe = regexp.MustCompile(`(?i)\b(?:AC|T|HS)-\d+\b|(?:^|[^\pL\pN_])(?:options?|вариант(?:ом|ам|а|е|у|ы)?|phases?|фаз(?:ами|ой|ам|а|е|у|ы)?|sections?|раздел(?:ом|ам|а|е|у|ы)?|items?|пункт(?:ом|ам|а|е|у|ы)?)[ \t]+[#№]?\d+(?:\.\d+)*(?:$|[^\pL\pN_])`)
+	// readmeRe is a section of the README named as context: "section 1.2 of the README",
+	// "разделе 1.2 README", "README 1.2". Only the README: another file beside a section number
+	// may be the file to change ("rewrite section 2 of docs/install.md"), and a number after a
+	// file may be a version ("CHANGELOG.md 1.4.0"). Applied before pointerRe. A live run of
+	// 2026-12-02 sent a finished spec back for "README" and "1.2".
+	readmeRe = regexp.MustCompile(`(?:^|[^\pL\pN_])(?i:sections?|раздел(?:ом|ам|а|е|у|ы)?)[ \t]+§?\d+(?:\.\d+)*[ \t]+(?:(?i:of)[ \t]+(?:(?i:the)[ \t]+)?|в[ \t]+)?README(?:\.md)?\b|\bREADME(?:\.md)?[ \t]+§?[ \t]*\d+(?:\.\d+)+\b`)
 	// bareAnswerRe is an owner message that only picks an option ("2", "option 2").
 	bareAnswerRe = regexp.MustCompile(`^[^\pL\pN]*(?:option\s*|вариант\s*)?\d+[^\pL\pN]*$`)
 )
@@ -90,7 +96,7 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 		if !bareAnswerRe.MatchString(m) {
 			m = urlRe.ReplaceAllString(m, " ")
 			quoted = append(quoted, m) // a quoted phrase keeps its references: the spec may quote it whole
-			kept = append(kept, pointerRe.ReplaceAllString(refRe.ReplaceAllString(m, " "), " "))
+			kept = append(kept, pointerRe.ReplaceAllString(readmeRe.ReplaceAllString(refRe.ReplaceAllString(m, " "), " "), " "))
 		}
 	}
 	text := strings.Join(kept, "\n")
@@ -221,7 +227,10 @@ func (c *Conductor) coverageStep(ctx context.Context, task bookdb.BookTask, job 
 	if err != nil {
 		return "", false, fmt.Errorf("conductor: %w", err)
 	}
-	misses := coverageMisses(ownerTexts(events), spec)
+	cards := planCardsOf(events)
+	// On a planned task the owner's words are checked without the card tags they name, and every
+	// card criterion must be quoted too (ADR 0031): card mode adds a check, it drops none.
+	misses := append(cardMisses(cards, spec), coverageMisses(withoutCardRefs(ownerTexts(events), cards), spec)...)
 	// A line per run: a check that finds nothing prints nothing else, and a missing line would mean it never ran.
 	c.log().InfoContext(ctx, "spec coverage checked", "task", task.ID, "misses", len(misses))
 	if len(misses) == 0 {
@@ -229,6 +238,9 @@ func (c *Conductor) coverageStep(ctx context.Context, task bookdb.BookTask, job 
 	}
 	list := strings.Join(misses, "; ")
 	if softRejectionsAfterOwner(events) < 1 {
+		if cards != nil {
+			return "", true, c.sendReplyBackSoft(ctx, task, job, fmt.Errorf("the plan cards and the owner's words have parts the spec does not carry: %s. Give each card criterion its own criterion with the card's words as source_quote, and cover each of the owner's words in a criterion or in non_goals", list))
+		}
 		return "", true, c.sendReplyBackSoft(ctx, task, job, fmt.Errorf("the owner's message has words the spec does not carry: %s. Cover each in a criterion or in non_goals, or ask the owner one question about it; if the owner changed their mind later, say so in the goal", list))
 	}
 	return "\n\nNot found in the spec: " + list + ". Check that nothing you wrote was dropped.", false, nil

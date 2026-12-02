@@ -1,4 +1,4 @@
-# J9. Stack checks in subdirectories, and no self-merge of unchecked code
+# J12. Stack checks in subdirectories, and no self-merge of unchecked code
 
 State: open
 
@@ -15,4 +15,4 @@ Limits: a stack two levels down (`services/api/go.mod`) is not found; a project 
 
 Tests: `internal/execution/runner/present_test.go` (the `api/` and `web/` layout), `internal/assurance/check/run_test.go` (a tool in its directory), `internal/control/dispatch/unchecked_internal_test.go` and `unchecked_integration_test.go` (the hold).
 
-Done when: the live check [`J9-stack-checks-in-subdirectories.md`](../../live-checks/J9-stack-checks-in-subdirectories.md) passed on the first real tenant.
+Done when: the live check [`J12-stack-checks-in-subdirectories.md`](../../live-checks/J12-stack-checks-in-subdirectories.md) passed on the first real tenant.

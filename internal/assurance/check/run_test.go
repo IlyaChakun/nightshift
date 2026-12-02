@@ -136,7 +136,7 @@ func TestRunRejectsADirectoryOutsideTheWorktree(t *testing.T) {
 	}
 }
 
-// Review of J9: a patch that turns a stack's directory into a symlink must not let the tool
+// Review of J12: a patch that turns a stack's directory into a symlink must not let the tool
 // check other code and pass.
 func TestAToolDirectoryThatIsASymlinkFails(t *testing.T) {
 	dir, elsewhere := t.TempDir(), t.TempDir()

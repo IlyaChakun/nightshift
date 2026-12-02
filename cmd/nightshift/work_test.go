@@ -49,3 +49,23 @@ func TestCodexAuth(t *testing.T) {
 		}
 	}
 }
+
+// Regression: a work instance's org_api_key provider ran claude without --bare, so the CLI
+// loaded settings and CLAUDE.md from the HOME and worktree; it runs like an API key now, and an
+// auth the adapter does not know is refused instead of running unbare.
+func TestClaudeAuth(t *testing.T) {
+	t.Parallel()
+	pick := harnessFor("", 20001, 20001)
+	h, err := pick(jobsapi.Job{Harness: "claude", Auth: "org_api_key", Tenant: "example-team"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.(*claude.Harness).Auth; got != claude.OrgAPIKey {
+		t.Errorf("auth = %q, want org_api_key", got)
+	}
+	for _, auth := range []string{"", "chatgpt", "copilot_token"} {
+		if _, err := pick(jobsapi.Job{Harness: "claude", Auth: auth, Tenant: "example-team"}); err == nil {
+			t.Errorf("claude with auth %q was accepted", auth)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 # Stack tools run in api/ and web/, and unchecked code waits for a person
 
-Plan: `docs/plan/journeys/J9-stack-checks-in-subdirectories.md`; runs on the owner's Mac after an upgrade to a commit that holds J9.
+Plan: `docs/plan/journeys/J12-stack-checks-in-subdirectories.md`; runs on the owner's Mac after an upgrade to a commit that holds J12.
 
 1. Let a task of the first real tenant (Go in `api/`, TypeScript in `web/`) that changes Go code in `api/` reach checks.
 2. Read the job's events and its `check/` artifacts directory.

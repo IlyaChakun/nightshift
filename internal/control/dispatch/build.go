@@ -45,7 +45,7 @@ func (c *Conductor) building(ctx context.Context, t config.Tenant, task bookdb.B
 		err := c.enqueueBuilder(ctx, task)
 		if errors.Is(err, errNoBuilder) || errors.Is(err, routing.ErrNoProvider) {
 			// A configuration gap does not heal by waiting: the owner hears of it at once (2026-12-02).
-			return c.escalateTask(ctx, t, task, flow.Escalate, "no Builder can run this task: "+strings.TrimPrefix(err.Error(), "conductor: ")+"; add a builder provider to the tenant, then Continue")
+			return c.escalateTask(ctx, t, task, flow.Escalate, "no Builder can run this task: "+strings.TrimPrefix(err.Error(), "conductor: ")+"; give the tenant a primary builder provider (or let the task use a fallback one), then Continue")
 		}
 		return err
 	}

@@ -56,6 +56,45 @@ func assertNoLeadCancels(t *testing.T, setup func(r *rig), want string) {
 	}
 }
 
+// A task that already talked with Lead (back in grilling after a Revisit or an Edit) is not
+// canceled when its Lead goes away: the owner gets one card and decides (review, 2026-12-02).
+func TestATaskInGrillingWithoutLeadWaitsWithOneCard(t *testing.T) {
+	r, rec := leadRig(t)
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.LeadStarted, Actor: "lead", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	delete(r.c.Router.Chains, "lead")
+	r.advance()
+	r.advance()
+	if r.task.State != string(flow.Grilling) {
+		t.Fatalf("the task is in %s, not grilling", r.task.State)
+	}
+	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.cards) != 1 || !strings.Contains(rec.last().Text, "It waits") {
+		t.Fatalf("cards: %+v", rec.cards)
+	}
+}
+
+// A task without a chat thread, such as one added from the terminal, still tells the owner.
+func TestANoLeadCardWithoutAThreadGoesToTheOwner(t *testing.T) {
+	r, rec := leadRig(t)
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.tasks SET thread_ref = NULL WHERE id = $1`, r.task.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	delete(r.c.Router.Chains, "lead")
+	r.advance()
+	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if r.task.State != string(flow.Canceled) || rec.last().Thread.Channel != "U1" {
+		t.Fatalf("state %s, card %+v", r.task.State, rec.last())
+	}
+}
+
 // A Builder that no provider can run escalates at once with the reason, instead of failing on
 // every tick while the task sits in building.
 func TestATaskNoBuilderCanRunEscalatesWithTheReason(t *testing.T) {

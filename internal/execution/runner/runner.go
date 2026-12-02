@@ -426,6 +426,12 @@ func (r *Runner) prepare(ctx context.Context, job jobsapi.Job, attempt string) (
 		}
 	} else if err := r.Git.Checkout(ctx, mirror, dest, job.BaseSHA); err != nil {
 		return "", err
+	} else if len(job.StartPatch) > 0 {
+		// The earlier round's work is a head start, not a must: a patch that no longer applies
+		// leaves the round on the base, as before it was kept.
+		if err := r.Git.Apply(ctx, dest, job.StartPatch); err != nil {
+			r.log().WarnContext(ctx, "kept work not applied", "task", job.TaskID, "err", err)
+		}
 	}
 	if err := r.prepareTmp(ctx, dest); err != nil {
 		r.dropCheckout(ctx, "", dest) // the job id is not known here; the log names the directory

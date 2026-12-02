@@ -20,6 +20,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/execution/harness"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 	"github.com/ilyachakun/nightshift/internal/execution/runner"
+	"github.com/ilyachakun/nightshift/internal/execution/toolchain"
 )
 
 // jobs is an in-memory jobs API with one queued job.
@@ -483,7 +484,7 @@ func TestSetupRunsBeforeTheAgentAndAFailureStopsTheJob(t *testing.T) {
 // PATH records what it was asked; the test cannot run in parallel because it changes PATH.
 func TestPinnedToolchainIsInstalledWithMise(t *testing.T) {
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "mise.log")
-	script := "#!/bin/sh\necho \"$@\" >> " + log + "\nif [ \"$1\" = exec ]; then shift 2; exec \"$@\"; fi\n"
+	script := "#!/bin/sh\necho \"$@\" >> " + log + "\necho \"lock=$MISE_LOCKFILE_PLATFORMS\" >> " + log + "\nif [ \"$1\" = exec ]; then shift 2; exec \"$@\"; fi\n"
 	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil { //nolint:gosec // a test script
 		t.Fatal(err)
 	}
@@ -498,7 +499,8 @@ func TestPinnedToolchainIsInstalledWithMise(t *testing.T) {
 		t.Fatalf("complete: %+v", c)
 	}
 	got, err := os.ReadFile(log) //nolint:gosec // a path in the test's temporary directory
-	if err != nil || !strings.HasPrefix(string(got), "install --yes\n") || !strings.Contains(string(got), "exec -- sh -c touch deps.installed") {
+	if err != nil || !strings.HasPrefix(string(got), "install --yes\n") || !strings.Contains(string(got), "exec -- sh -c touch deps.installed") ||
+		!strings.Contains(string(got), "lock="+toolchain.LockPlatform()+"\n") {
 		t.Fatalf("mise was called with %q (%v)", got, err)
 	}
 }

@@ -2,6 +2,7 @@ package toolchain
 
 import (
 	"context"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -173,6 +174,29 @@ func TestInstallReportsAFailureWithItsOutput(t *testing.T) {
 	}
 }
 
+// A download the install proxy refused names its host in the job's error (market-brain-like
+// run of 2026-12-02: the owner read only "the Builder job ended with error").
+func TestInstallFailureNamesTheRefusedHost(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "t-"+att)
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	log := "mise node@26.14.0 download https://tools.example.org/release/v26.14.0/node.tar.gz attempt 2 failed\n" +
+		"mise go@1.27.4 downloaded https://go.example.net/dl/error-ex-1.3.2.tgz\n" +
+		"mise ERROR download (https://tools.example.org/x.tgz) failed\n" +
+		"mise ERROR failed to install https://tools.example.org/other.tar.gz\n"
+	s := &Server{Token: "x", Root: root, Run: func(context.Context, string) ([]byte, error) {
+		return []byte(log), errors.New("exit status 1")
+	}}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	_, err := Client{URL: ts.URL, Token: "x"}.Install(t.Context(), "j", att, dir)
+	if err == nil || !strings.Contains(err.Error(), "downloads failed from tools.example.org (") || strings.Contains(err.Error(), "go.example.net") || strings.Contains(err.Error(), "tools.example.org)") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
 // The install runs with the service's own proxies and module cache, and nothing else of its
 // environment.
 func TestMiseGetsTheProxiesAndNoOtherEnvironment(t *testing.T) {
@@ -189,7 +213,7 @@ func TestMiseGetsTheProxiesAndNoOtherEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"HTTPS_PROXY=http://egress-install:4750", "NO_PROXY=localhost,modcache", "GOPROXY=http://modcache:3000"} {
+	for _, want := range []string{"HTTPS_PROXY=http://egress-install:4750", "NO_PROXY=localhost,modcache", "GOPROXY=http://modcache:3000", "MISE_LOCKFILE_PLATFORMS=" + LockPlatform()} {
 		if !strings.Contains(string(out), want+"\n") {
 			t.Errorf("mise lacks %s", want)
 		}

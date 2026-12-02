@@ -108,6 +108,13 @@ Google design docs, Nygard ADRs, MADR, the SRE postmortem chapter, Diátaxis, an
 - We do not take: a fixed template for every kind; sections are suggestions in all sources.
 - Influenced: the budgets in `skills/own/write-docs`, `scripts/doc-budget.sh`, stream `docs/plan/docs-budget/`.
 
+### Dependency sources: mise lockfiles and mirrors (checked 2026-12-02)
+
+[mise settings `lockfile`, `lockfile_platforms`, `locked`](https://github.com/jdx/mise/blob/v2026.11.14/settings.toml) and its [Node plugin](https://github.com/jdx/mise/blob/v2026.11.14/src/plugins/core/node.rs), read at tag v2026.11.14: a new lockfile resolves seven default platforms; Node's musl builds come only from `unofficial-builds.nodejs.org`, whose checksums are unsigned; `locked` installs only from lockfile URLs with checksums. Mirrors: Athens for Go (ADR 0008); Verdaccio and Nexus-like registries were named, not read (unverified).
+
+- We take: the project's lockfiles as the record of what to install; mise resolves only the worker's platform; named refused hosts (ADR 0030).
+- We do not take now: a registry per ecosystem, per-tenant allowlists, `locked` mode as a default (a lock without the worker's platform would stop every task).
+
 ## Mentioned, not researched
 
 - [Clio](https://arxiv.org/abs/2412.13678): cited in ADR 0016; only its title was opened.

@@ -15,7 +15,7 @@ Builds the morning summary, the digest and the `/ns status` answer for one tenan
 - `ProviderJobsSince` counts only jobs with `exit_reason` `done` or `rate_limit`. Fallback providers
   are passed in by the caller; not read from config.
 - `Format` divides by `Merged`.
-- Message: head first, blocks joined by `sep` (`---`, a Slack divider): needs you, what changed
+- Message: head first, blocks joined by `sep` (`---`): needs you, what changed
   (`work.go`: by title type), plan, merges, decisions, health (only when wrong), conclusion. Each
   fact once. Head, needs you, merges and a non-empty conclusion always show; `Digest.optional`
   lists the rest in the order `fit` tries them.
@@ -25,4 +25,4 @@ Builds the morning summary, the digest and the `/ns status` answer for one tenan
 - `Timeline` gives one task's history for `nightshift status --task`; `reason` reads a failed job's
   `stopped` or `error` key; a new key goes there. It shows the asked `model`
   and `effort` and `usage.model`.
-- `lead.go`: Lead's spec cards (N20).
+- `lead.go` (N20), `cihealth.go` (CH2, constants at top).

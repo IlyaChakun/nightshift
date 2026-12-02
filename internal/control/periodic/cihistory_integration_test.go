@@ -336,3 +336,47 @@ func TestCIHistoryDormantRepositoryIsNotReadAgainEveryHour(t *testing.T) {
 		t.Fatalf("%d job calls for runs older than the retention, want 0", n)
 	}
 }
+
+func TestCIHistoryRecordsASignalOnceAndNeverOpensATask(t *testing.T) {
+	db := pgtest.Start(t)
+	pool := db.ServicePool(t)
+	tenant := soloTenant()
+	repo := "example-owner/example-solo"
+	src := &ciSource{}
+	// 45 runs: the test job takes 100 s, and 200 s in the last 10.
+	for i := range 45 {
+		at := ciNow.Add(-time.Duration(45-i) * time.Hour)
+		secs := 100
+		if i >= 35 {
+			secs = 200
+		}
+		src.add(repo, int64(i+1), at, ciJob("test", "success", at, secs))
+	}
+	h := &periodic.CIHistory{Pool: pool, Source: src, Now: func() time.Time { return ciNow }}
+	for range 2 {
+		if err := h.Collect(t.Context(), tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(q string) int {
+		var n int
+		if err := db.Owner.QueryRow(q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count("SELECT count(*) FROM book.events WHERE kind = 'ci.signal'"); n != 2 {
+		t.Fatalf("%d signal events after two reads, want 2 (the job and the pull request wait, once each)", n)
+	}
+	if n := count("SELECT count(*) FROM book.tasks"); n != 0 {
+		t.Fatalf("%d tasks opened by a shadow signal, want 0", n)
+	}
+	// After the 14 days the same standing signal is recorded again.
+	later := &periodic.CIHistory{Pool: pool, Source: src, Now: func() time.Time { return ciNow.Add(15 * 24 * time.Hour) }}
+	if err := later.Collect(t.Context(), tenant); err != nil {
+		t.Fatal(err)
+	}
+	if n := count("SELECT count(*) FROM book.events WHERE kind = 'ci.signal'"); n != 4 {
+		t.Fatalf("%d signal events after 15 days, want 4", n)
+	}
+}

@@ -23,6 +23,8 @@ COPY --from=build /out/nightshift /usr/local/bin/nightshift
 # Read-only content of the conductor: role definitions and the standards for checklists.
 COPY roles /roles
 COPY standards /standards
+# Lesson cards every tenant's search finds (design section 28), indexed at start.
+COPY lessons /lessons
 USER 10001
 ENTRYPOINT ["/usr/local/bin/nightshift"]
 CMD ["serve"]

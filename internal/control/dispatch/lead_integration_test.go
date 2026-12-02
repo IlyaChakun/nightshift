@@ -20,6 +20,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/knowledge/lessons"
 	"github.com/ilyachakun/nightshift/internal/knowledge/search"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
 )
@@ -962,5 +963,24 @@ func TestTheHiddenSendBackHasItsOwnCount(t *testing.T) {
 	got, err := dispatch.HiddenScenarios(ctx, &search.Index{Pool: r.c.Pool}, "example-solo", r.task.ID)
 	if err != nil || !strings.Contains(string(got), "HS-1") {
 		t.Fatalf("stored scenarios %s, %v; want HS-1 kept", got, err)
+	}
+}
+
+// Review of K6: factory lessons are listed apart and never push a duplicate task out of Lead's
+// list.
+func TestLessonsDoNotPushADuplicateOut(t *testing.T) {
+	r, _ := leadRig(t)
+	var cards []lessons.Card
+	for _, id := range []string{"csv-one", "csv-two", "csv-three", "csv-four", "csv-five", "csv-six"} {
+		cards = append(cards, lessons.Card{ID: id, Title: "CSV export lesson " + id, Symptom: "CSV export", Cause: "CSV export", Fix: "CSV export", Notice: "CSV export", Status: "active"})
+	}
+	if _, _, err := lessons.Index(t.Context(), r.c.Pool, cards); err != nil {
+		t.Fatal(err)
+	}
+	old := r.releasedTask("Export the report as a CSV file")
+	r.advance()
+	p := string(r.leadJob().Payload)
+	if !strings.Contains(p, "task "+itoa(old.ID)+", released") || strings.Count(p, "[factory lesson]") != 2 {
+		t.Fatalf("the prompt lists the task and two lessons? %s", p)
 	}
 }

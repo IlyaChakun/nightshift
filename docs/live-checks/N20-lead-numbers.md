@@ -1,0 +1,10 @@
+# Lead's numbers match the timelines
+
+Plan: `docs/plan/phase-5/N20-lead-quality-numbers.md`; research: `docs/research/lead-quality.md`. Runs on the owner's Mac stable instance, on a tag that holds N20, against the market-brain tenant (read only).
+
+1. Run `nightshift status` for the tenant over a window that holds market-brain tasks 1037 and 1038 (2026-12-02, 10:00 to 18:07 UTC), and read the door's `counters` tool for the same window.
+2. Read both tasks with `nightshift status --task 1037` and `--task 1038`, and count the spec cards, Edits, Revisits and `lead.rejected` by hand.
+
+Expect: the line reads `Lead: 6 specs, 1 clean, 3 edits, 2 revisits, 19 of 28 jobs sent back` (the research note's table), the `counters` result carries the same numbers under `lead`, and the morning digest of the next day shows the line when a spec card was shown. A window with no spec card shows no line. If the numbers differ, the hand count and the query disagree: read which events the query used (`LeadCardEvents`, `LeadJobStats` in `internal/data/book/queries/summary.sql`) before changing either. Not proven on fakes: that real timelines use the event names the query reads (`lead.spec`, `lead.rejected`, `lead.failed`, moves `edit`, `revisit`, `pr_opened`).
+
+Status: pending

@@ -70,11 +70,26 @@
     "docs": {
       "type": "object", "additionalProperties": false,
       "properties": { "adr": { "type": "string" }, "prd": { "type": "string" } }
+    },
+    "plan": {
+      "description": "Plan cards (ADR 0031): the files that hold them, and extra label words for a plan in another language.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "cards": { "type": "array", "uniqueItems": true, "maxItems": 20, "items": { "$ref": "#/$defs/recipe" } },
+        "labels": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "goal": { "$ref": "#/$defs/words" }, "criteria": { "$ref": "#/$defs/words" },
+            "out_of_scope": { "$ref": "#/$defs/words" }, "check": { "$ref": "#/$defs/words" }
+          }
+        }
+      }
     }
   },
   "$defs": {
     "paths": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "command": { "type": "string", "minLength": 1 },
+    "words": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "recipe": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$", "not": { "pattern": "(^|/)[.][.](/|$)|//|/$" }, "description": "A path inside the repository, read from main." },
     "deployOp": {
       "description": "null: absent; a string: a project command (kind script); an object: a deploy adapter (design section 17, Deploy targets).",

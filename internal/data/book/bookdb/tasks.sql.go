@@ -497,6 +497,17 @@ func (q *Queries) LockTask(ctx context.Context, id int64) (BookTask, error) {
 	return i, err
 }
 
+const resetBudget = `-- name: ResetBudget :exec
+UPDATE book.budgets SET used_iterations = 0, used_tokens = 0, started_at = now() WHERE task_id = $1
+`
+
+// ResetBudget gives an escalated task a fresh budget when a person continues or revisits it:
+// the limits stay, the usage and the clock start again.
+func (q *Queries) ResetBudget(ctx context.Context, taskID int64) error {
+	_, err := q.db.Exec(ctx, resetBudget, taskID)
+	return err
+}
+
 const setSpecTask = `-- name: SetSpecTask :exec
 UPDATE book.tasks SET title = $1, priority = $2, not_before = $3 WHERE id = $4
 `

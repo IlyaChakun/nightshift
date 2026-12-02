@@ -135,3 +135,47 @@ func TestAMoveBoundToAVersionIsRefusedOnAnother(t *testing.T) {
 		t.Fatalf("a move bound to the current version: %+v, %v", moved, err)
 	}
 }
+
+// Regression (known defect, 2026-11-29): "Continue with a fresh budget" cleared the flag for
+// that move only; the book kept the spent usage, so the next return escalated the task again.
+func TestContinueGivesAnEscalatedTaskAFreshBudget(t *testing.T) {
+	pool := pgtest.Start(t).ServicePool(t)
+	ctx := t.Context()
+	q := bookdb.New(pool)
+	task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Budget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.CreateBudget(ctx, bookdb.CreateBudgetParams{TaskID: task.ID, MaxIterations: 2, MaxTokens: 1000, MaxDuration: pgtype.Interval{Microseconds: 3_600_000_000, Valid: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.SpendBudget(ctx, bookdb.SpendBudgetParams{TaskID: task.ID, Iterations: 2, Tokens: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	m := &flow.Mover{Pool: pool}
+	steps := []flow.Event{flow.LeadStarted, flow.DocsDrafted, flow.DocLoopPassed, flow.Approve, flow.DepsClosed, flow.PROpened, flow.AllGreen, flow.Returned}
+	var last bookdb.BookTask
+	for i, e := range steps {
+		if last, err = m.Apply(ctx, flow.Move{TaskID: task.ID, Event: e, Actor: "system", Profile: flow.Solo, HeadSHA: sha(i)}); err != nil {
+			t.Fatalf("step %d (%s): %v", i, e, err)
+		}
+	}
+	if last.State != string(flow.Escalated) {
+		t.Fatalf("a return with a spent budget: %s, want escalated", last.State)
+	}
+	if _, err := m.Apply(ctx, flow.Move{TaskID: task.ID, Event: flow.Continue, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := q.GetBudget(ctx, task.ID)
+	if err != nil || b.UsedIterations != 0 || b.UsedTokens != 0 || b.MaxIterations != 2 {
+		t.Fatalf("budget after continue: %+v, %v", b, err)
+	}
+	for i, e := range []flow.Event{flow.PROpened, flow.AllGreen, flow.Returned} {
+		if last, err = m.Apply(ctx, flow.Move{TaskID: task.ID, Event: e, Actor: "system", Profile: flow.Solo, HeadSHA: sha(20 + i)}); err != nil {
+			t.Fatalf("after continue, %s: %v", e, err)
+		}
+	}
+	if last.State != string(flow.Building) {
+		t.Fatalf("a return after continue: %s, want building", last.State)
+	}
+}

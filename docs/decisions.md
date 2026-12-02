@@ -76,6 +76,9 @@ irreversible is never taken that way.
 - 2026-11-25: the install host list in `deploy/egress-install-acl.yaml` is confirmed, with
   `downloads.sqlc.dev`, `registry.npmjs.org` and `tuf-repo-cdn.sigstore.dev`; Java and Rust
   hosts are asked per instance.
+- 2026-12-02 (owner): `unofficial-builds.nodejs.org` joins that list. A project with
+  `lockfile = true` and no `mise.lock` makes `mise install` lock seven platforms, and Node's
+  `linux-*-musl` entries live only there; the worker still runs the glibc build from `nodejs.org`.
 - 2026-11-25: of this repository the factory may merge alone only plain documents under
   `docs/` (`low`, up to 80 lines); the rest waits for a person
   (`.nightshift/blast-radius.yaml`). Reason: it is one binary that holds every secret, and

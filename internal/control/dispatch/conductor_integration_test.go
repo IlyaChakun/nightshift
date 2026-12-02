@@ -76,6 +76,16 @@ func newRigOnBook(t *testing.T, db *pgtest.DB) *rig {
 	if err := os.WriteFile(filepath.Join(up, "a.txt"), []byte("one\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The documents that the Lead replies of these tests name as checked or as the spec's PRD exist
+	// in the base commit, so the basis-path check (N22) finds them.
+	for _, name := range []string{"docs/design.md", "docs/status.md", "docs/roadmap.md", "docs/prd/csv.md", "docs/prd/csv-export.md", "docs/prd/p.md", "docs/prd/skeleton.md", "docs/prd/store.md", "docs/prd/x.md"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(up, name)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(up, name), []byte("# doc\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	gitIn(t, up, "add", ".")
 	gitIn(t, up, "commit", "-q", "-m", "init")
 

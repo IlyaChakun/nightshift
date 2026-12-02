@@ -2,6 +2,12 @@ name: go
 detect: [go.mod]
 toolchain: [go]
 tools:
+  # Compiles every package and its tests, and runs none: a patch that does not build fails here
+  # even when the project's own verify command does not build the code. Exit status only.
+  - name: go-build
+    requires: go
+    category: code
+    command: go build ./... && go test -vet=off -count=1 -run '^$' ./...
   - name: golangci-lint
     requires: golangci-lint
     category: code

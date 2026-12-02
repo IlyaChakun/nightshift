@@ -31,6 +31,7 @@ type jobs struct {
 	attempted []string // every event the runner tried to send, recorded or not
 	completed []jobsapi.CompleteRequest
 	beat      func(context.Context) error // the heartbeat's answer; nil accepts every heartbeat
+	refuse    string                      // an event kind the jobs API refuses
 }
 
 func (j *jobs) Claim(context.Context, string, time.Duration) (jobsapi.ClaimResponse, error) {
@@ -65,6 +66,9 @@ func (j *jobs) Events(ctx context.Context, _, _ string, ev []jobsapi.Event) erro
 		return err
 	}
 	for _, e := range ev {
+		if e.Kind == j.refuse {
+			return errors.New("jobs API down")
+		}
 		j.events = append(j.events, e.Kind)
 	}
 	return nil
@@ -164,6 +168,22 @@ func fixtureFiles(t *testing.T, h harness.Harness, files map[string]string) (*ru
 		Harness:   func(jobsapi.Job) (harness.Harness, error) { return h, nil },
 	}
 	return r, q
+}
+
+// Review of J12: the review gate holds a change by the job's check events, so a job that cannot
+// record one fails instead of passing for checked.
+func TestAJobThatCannotRecordAGateEventFails(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"check.nothing_to_run", "check.started"} {
+		r, q := fixture(t, agent{out: `{"summary":"ok"}`})
+		q.refuse = kind
+		if _, err := r.RunOne(t.Context()); err != nil {
+			t.Logf("%s: run: %v", kind, err)
+		}
+		if len(q.completed) == 1 && q.completed[0].ExitReason == "done" {
+			t.Errorf("%s refused, but the job completed as done: %+v", kind, q.completed[0])
+		}
+	}
 }
 
 // TestRunOneProducesPatchAndArtifacts is the T4-lite path: job → checkout → harness → patch → complete.

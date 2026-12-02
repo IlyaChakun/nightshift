@@ -26,11 +26,13 @@ Acceptance criteria:
 `
 
 const plannedSpec = `{"title":"feat: store the reports","goal":"The reports survive a restart.","prd_path":"docs/prd/store.md",
- "non_goals":["export"],
+ "non_goals":["CSV export"],
  "acceptance_criteria":[{"id":"AC-1","given":"a stored report","when":"the service restarts","then":"it is listed","source_quote":"a stored report is listed after a restart"},
   {"id":"AC-2","given":"a report over 10 MB","when":"it is stored","then":"it is refused","source_quote":"a report over 10 MB is refused"}],
  "tasks":[{"id":"T-1","title":"feat: store the reports"}]}`
 
+// plannedRig is a leadRig (its first message is "Add CSV export", which plannedSpec leaves out of
+// scope) whose project has a plan file and whose owner then names a card.
 func plannedRig(t *testing.T, ask string) (*rig, *cardRecorder) {
 	t.Helper()
 	r, rec := leadRig(t)
@@ -101,5 +103,47 @@ func TestAPlannedSpecReplyIsNotSentBackForLength(t *testing.T) {
 	r.advance()
 	if flow.State(r.task.State) != flow.Spec || r.countEvents("lead.rejected") != 0 {
 		t.Fatalf("state %s, %d rejections", r.task.State, r.countEvents("lead.rejected"))
+	}
+}
+
+// Review of K2a: a tag that names no card is chat text, not a miss that blocks card mode.
+func TestATagThatNamesNoCardIsJustText(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1, closes #42")
+	r.advance()
+	if p := string(r.leadJob().Payload); !strings.Contains(p, "This task is planned") || r.countEvents("plan.cards") != 1 {
+		t.Fatalf("Lead's prompt: %s", p)
+	}
+}
+
+// Review of K2a: card mode adds the card check and keeps the check of the owner's own words.
+func TestTheOwnersWordsBesideACardAreStillChecked(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1, and limit uploads to 5 MB")
+	r.advance()
+	r.leadSays(specReply(plannedSpec))
+	r.advance()
+	if flow.State(r.task.State) != flow.Grilling || r.countEvents("lead.rejected") != 1 {
+		t.Fatalf("state %s, %d rejections", r.task.State, r.countEvents("lead.rejected"))
+	}
+	r.advance()
+	if p := string(r.leadJob().Payload); !strings.Contains(p, "5") || strings.Contains(p, `\"0.1.1\"`) {
+		t.Fatalf("Lead's prompt: %s", p)
+	}
+}
+
+// Review of K2a: after the first spec the cards are context, and the owner's later words win.
+func TestAfterTheFirstSpecTheOwnersWordsWinOverTheCards(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1")
+	r.advance()
+	r.leadSays(specReply(plannedSpec))
+	r.advance()
+	r.say("owner_message", "also keep reports for 30 days")
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.Edit, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance()
+	p := string(r.leadJob().Payload)
+	if strings.Contains(p, "This task is planned") || !strings.Contains(p, "The owner's later words in the thread win over the cards") {
+		t.Fatalf("Lead's prompt: %s", p)
 	}
 }

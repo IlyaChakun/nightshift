@@ -221,10 +221,10 @@ func (c *Conductor) coverageStep(ctx context.Context, task bookdb.BookTask, job 
 	if err != nil {
 		return "", false, fmt.Errorf("conductor: %w", err)
 	}
-	misses := coverageMisses(ownerTexts(events), spec)
-	if cards := planCardsOf(events); cards != nil {
-		misses = cardMisses(cards, spec) // the owner's message only names the cards (ADR 0031)
-	}
+	cards := planCardsOf(events)
+	// On a planned task the owner's words are checked without the card tags they name, and every
+	// card criterion must be quoted too (ADR 0031): card mode adds a check, it drops none.
+	misses := append(cardMisses(cards, spec), coverageMisses(withoutCardRefs(ownerTexts(events), cards), spec)...)
 	// A line per run: a check that finds nothing prints nothing else, and a missing line would mean it never ran.
 	c.log().InfoContext(ctx, "spec coverage checked", "task", task.ID, "misses", len(misses))
 	if len(misses) == 0 {
@@ -232,8 +232,8 @@ func (c *Conductor) coverageStep(ctx context.Context, task bookdb.BookTask, job 
 	}
 	list := strings.Join(misses, "; ")
 	if softRejectionsAfterOwner(events) < 1 {
-		if planCardsOf(events) != nil {
-			return "", true, c.sendReplyBackSoft(ctx, task, job, fmt.Errorf("card criteria that no acceptance criterion quotes: %s. Give each its own criterion with the card's words as source_quote", list))
+		if cards != nil {
+			return "", true, c.sendReplyBackSoft(ctx, task, job, fmt.Errorf("the plan cards and the owner's words have parts the spec does not carry: %s. Give each card criterion its own criterion with the card's words as source_quote, and cover each of the owner's words in a criterion or in non_goals", list))
 		}
 		return "", true, c.sendReplyBackSoft(ctx, task, job, fmt.Errorf("the owner's message has words the spec does not carry: %s. Cover each in a criterion or in non_goals, or ask the owner one question about it; if the owner changed their mind later, say so in the goal", list))
 	}

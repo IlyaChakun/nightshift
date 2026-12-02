@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -98,14 +99,17 @@ func TestCardRefs(t *testing.T) {
 
 func TestFindCard(t *testing.T) {
 	cards := []planCard{{Path: "a.md", ID: "1"}, {Path: "b.md", ID: "1"}, {Path: "b.md", ID: "2"}}
-	if c, ok := findCard(cardRef{ID: "2"}, cards); !ok || c.Path != "b.md" {
-		t.Fatalf("unique id: %+v %v", c, ok)
+	if c, n := findCard(cardRef{ID: "2"}, cards); n != 1 || c.Path != "b.md" {
+		t.Fatalf("unique id: %+v %d", c, n)
 	}
-	if _, ok := findCard(cardRef{ID: "1"}, cards); ok {
-		t.Fatal("an id in two files is ambiguous")
+	if _, n := findCard(cardRef{ID: "1"}, cards); n != 2 {
+		t.Fatalf("an id in two files is ambiguous: %d", n)
 	}
-	if c, ok := findCard(cardRef{Path: "a.md", ID: "1"}, cards); !ok || c.Path != "a.md" {
-		t.Fatalf("path and id: %+v %v", c, ok)
+	if c, n := findCard(cardRef{Path: "a.md", ID: "1"}, cards); n != 1 || c.Path != "a.md" {
+		t.Fatalf("path and id: %+v %d", c, n)
+	}
+	if _, n := findCard(cardRef{ID: "9"}, cards); n != 0 {
+		t.Fatal("no card")
 	}
 }
 
@@ -120,4 +124,38 @@ func FuzzParseCards(f *testing.F) {
 		}
 		_ = cardRefs(doc)
 	})
+}
+
+func TestParseCardsEdgeCases(t *testing.T) {
+	doc := "## 0.1 Storage\n\nGoal: storage.\n\n### 0.1.1 Store reports\n\nGoal: store.\n\n#### Notes\nfree text\n\n" +
+		"Acceptance criteria:\n1. first\n2) second\n+ third\n- Check: totals match\n\nOut of scope: export.\n\nCheck:\n```sh\n# a comment\nGoal: not a label\nmake test\n```\n"
+	cards := parseCards(doc, "p.md", nil)
+	if len(cards) != 2 || cards[0].ID != "0.1" || cards[0].Goal != "storage." {
+		t.Fatalf("cards %+v", cards)
+	}
+	c := cards[1]
+	want := planCard{
+		Path: "p.md", ID: "0.1.1", Title: "Store reports", Goal: "store.",
+		Criteria:   []string{"first", "second", "third", "Check: totals match"},
+		OutOfScope: []string{"export."}, Check: "```sh # a comment Goal: not a label make test ```",
+	}
+	if !reflect.DeepEqual(c, want) {
+		t.Fatalf("card\n%#v\nwant\n%#v", c, want)
+	}
+}
+
+func TestAOneCharacterIDCanBeNamed(t *testing.T) {
+	if got := cardRefs("Build #1"); !reflect.DeepEqual(got, []cardRef{{"", "1"}}) {
+		t.Fatalf("refs %v", got)
+	}
+}
+
+func TestAnEllipsisQuoteOfOneWordMatchesNothing(t *testing.T) {
+	if matchesQuote(quoteKey("CSV opens in Excel"), "CSV … works") {
+		t.Fatal("a quote quoteParts refuses matched")
+	}
+	spec := json.RawMessage(`{"acceptance_criteria":[{"id":"AC-1","source_quote":"CSV … works"}]}`)
+	if got := cardMisses([]planCard{{ID: "1", Criteria: []string{"CSV opens in Excel"}}}, spec); len(got) != 1 {
+		t.Fatalf("card misses %v", got)
+	}
 }

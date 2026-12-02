@@ -31,7 +31,7 @@ func (c *Conductor) checkSpecQuotes(ctx context.Context, task bookdb.BookTask, s
 	}
 	// On a planned task the criteria quote the cards, which the owner merged as the plan.
 	for _, card := range planCardsOf(events) {
-		text, _ := json.Marshal(map[string]string{"text": card.text()}) //nolint:errchkjson // a string map always encodes
+		text, _ := json.Marshal(map[string]string{"text": card.ownerWords()}) //nolint:errchkjson // a string map always encodes
 		events = append(events, bookdb.BookEvent{Kind: "owner_message", Payload: text})
 	}
 	return checkQuotes(events, spec)
@@ -66,10 +66,9 @@ func checkQuotes(events []bookdb.BookEvent, spec json.RawMessage) error {
 		if strings.TrimSpace(c.Quote) == "" {
 			continue
 		}
-		parts := quoteParts(c.Quote)
 		found := false
 		for _, m := range owner {
-			if containsInOrder(m, parts) {
+			if matchesQuote(m, c.Quote) {
 				found = true
 				break
 			}
@@ -133,6 +132,13 @@ func quoteParts(quote string) []string {
 		}
 	}
 	return parts
+}
+
+// matchesQuote reports whether a quote is in a text. A quote quoteParts refuses (an ellipsis part
+// of one word, no word at all) matches nothing.
+func matchesQuote(text, quote string) bool {
+	parts := quoteParts(quote)
+	return len(parts) > 0 && containsInOrder(text, parts)
 }
 
 // containsInOrder reports whether every part occurs in text as whole tokens, each after the one

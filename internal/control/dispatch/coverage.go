@@ -41,7 +41,14 @@ var (
 	// number ("step 0.1.4") names the work itself and stays checked. The word stands alone: a
 	// name such as "phase2_rollout" keeps its number. A live run of 2026-12-02 sent finished
 	// specs back for "AC-4", "фазу 1" and "разделу 1.2".
-	pointerRe = regexp.MustCompile(`(?i)\b(?:AC|T|HS)-\d+\b|(?:^|[^\pL\pN_])(?:options?|вариант(?:ом|ам|а|е|у|ы)?|phases?|фаз(?:ами|ой|ам|а|е|у|ы)?|sections?|раздел(?:ом|ам|а|е|у|ы)?|items?|пункт(?:ом|ам|а|е|у|ы)?)[ \t]+[#№]?\d+(?:\.\d+)*(?:$|[^\pL\pN_])`)
+	pointerRe = regexp.MustCompile(`(?i)\b(?:AC|T|HS)-\d+\b|(?:^|[^\pL\pN_])(?:options?|вариант(?:ом|ам|а|е|у|ы)?|phases?|фаз(?:ами|ой|ам|а|е|у|ы)?|sections?|раздел(?:ом|ам|а|е|у|ы)?|items?|пункт(?:ом|ам|а|е|у|ы)?)[ \t]+[#№]?\d+(?:\.\d+)*` +
+		docAfter + `(?:$|[^\pL\pN_])|(?-i:` + docName + `)[ \t]+§?[ \t]*\d+(?:\.\d+)+\b`)
+	// docName is a document a pointer names: README or a Markdown file such as AGENTS.md (not
+	// "HTTP 1.1", which is a value). docAfter lets a section pointer end in one ("section 1.2 of README",
+	// "разделе 1.2 README"); the other form puts the document first ("README 1.2"). A live run of
+	// 2026-12-02 sent a finished spec back for "README" and "1.2".
+	docName  = `(?:\bREADME(?:\.md)?\b|[\w./-]+\.md\b)`
+	docAfter = `(?:[ \t]+(?:of[ \t]+(?:the[ \t]+)?|в[ \t]+)?(?-i:` + docName + `))?`
 	// bareAnswerRe is an owner message that only picks an option ("2", "option 2").
 	bareAnswerRe = regexp.MustCompile(`^[^\pL\pN]*(?:option\s*|вариант\s*)?\d+[^\pL\pN]*$`)
 )

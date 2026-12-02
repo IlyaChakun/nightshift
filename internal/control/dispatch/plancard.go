@@ -538,8 +538,9 @@ func (c *Conductor) startPlanned(ctx context.Context, t config.Tenant, task book
 	})
 }
 
-// withoutCardRefs removes the tags that name the cards from the owner's words: "#0.1.1" is no
-// number the spec has to carry.
+// withoutCardRefs removes the tags that name the cards, and the paths of the plan files they come
+// from, from the owner's words: "#0.1.1" is no number the spec has to carry, and
+// "docs/plan/phase-1.md" is where the request is, not a part of it (K2c replay).
 func withoutCardRefs(texts []string, cards []planCard) []string {
 	if len(cards) == 0 {
 		return texts
@@ -549,6 +550,9 @@ func withoutCardRefs(texts []string, cards []planCard) []string {
 		for _, c := range cards {
 			t = strings.ReplaceAll(t, c.Path+"#"+c.ID, "")
 			t = strings.ReplaceAll(t, "#"+c.ID, "")
+		}
+		for _, c := range cards { // after the tags: the plan file the cards came from is a pointer too
+			t = strings.ReplaceAll(t, c.Path, "")
 		}
 		out[i] = t
 	}

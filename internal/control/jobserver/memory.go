@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -117,15 +119,11 @@ func storeNotes(ctx context.Context, q *bookdb.Queries, v *config.Validator, job
 
 // noteDocument makes the note searchable as unverified: status proposed, so the doors mark it
 // and no prompt takes it (design section 13). A Verifier's note may describe hidden scenarios,
-// so only Lead and the Verifier may read it.
+// and Lead writes them, so only Lead and the Verifier may read their notes.
 func noteDocument(ctx context.Context, q *bookdb.Queries, job bookdb.BookJob, id int64, n noteDoc) error {
 	visibility := "all"
-	if job.Role == "verifier" {
+	if job.Role == "verifier" || job.Role == "lead" {
 		visibility = "lead_verifier"
-	}
-	head := []rune(n.Text)
-	if len(head) > noteTitleRunes {
-		head = head[:noteTitleRunes]
 	}
 	prov, err := json.Marshal(map[string]any{"task": job.TaskID, "job": job.ID, "role": job.Role, "note": id})
 	if err != nil {
@@ -133,12 +131,27 @@ func noteDocument(ctx context.Context, q *bookdb.Queries, job bookdb.BookJob, id
 	}
 	if _, err := q.AddNoteDocument(ctx, bookdb.AddNoteDocumentParams{
 		Tenant: job.Tenant, SourceUrl: "note:" + strconv.FormatInt(id, 10),
-		Title: n.Kind + " note of " + job.Role + ": " + string(head), Body: n.Text + "\nSource: " + n.Source,
+		Title: n.Kind + " note of " + job.Role + ": " + titleHead(n.Text), Body: n.Text + "\nSource: " + n.Source,
 		Visibility: visibility, Provenance: prov,
 	}); err != nil {
 		return fmt.Errorf("jobserver: note document: %w", err)
 	}
 	return nil
+}
+
+// titleHead keeps the words of the note's first noteTitleRunes runes. It cuts only at a space,
+// so a token is kept whole or left out: the masker, which runs later, needs it whole. The
+// migration 00021 cuts the same way.
+func titleHead(text string) string {
+	r := []rune(text)
+	if len(r) <= noteTitleRunes {
+		return text
+	}
+	head := string(r[:noteTitleRunes+1])
+	if i := strings.LastIndexFunc(head, unicode.IsSpace); i >= 0 {
+		return head[:i]
+	}
+	return ""
 }
 
 // JSON Schema accepts integral decimals and exponents. Keep the finding even if

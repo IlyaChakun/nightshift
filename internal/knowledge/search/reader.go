@@ -43,6 +43,9 @@ var visible = map[Reader][]string{
 	ReaderDoor:     {"all"},
 }
 
+// prompt readers feed an agent's prompt, which takes no unverified note (design section 13).
+var prompt = map[Reader]bool{ReaderLead: true, ReaderBuilder: true, ReaderVerifier: true}
+
 // Read searches the tenant's documents and the factory's lessons as the reader: the visibility comes from the reader, the
 // tenant from the caller's job, door or command, never from words of the query.
 func (ix *Index) Read(ctx context.Context, r Reader, tenant, text string, kinds []string, limit int) ([]Hit, error) {
@@ -67,5 +70,5 @@ func (ix *Index) Read(ctx context.Context, r Reader, tenant, text string, kinds 
 		return nil, fmt.Errorf("search: reader %s names the factory scope as its tenant", r)
 	}
 	// Every reader also reads the factory's lessons; tenant text never crosses tenants.
-	return ix.Search(ctx, Query{Tenant: tenant, Factory: true, Text: text, Kinds: kinds, Visible: v, Limit: limit})
+	return ix.Search(ctx, Query{Tenant: tenant, Factory: true, Text: text, Kinds: kinds, Visible: v, ActiveOnly: prompt[r], Limit: limit})
 }

@@ -55,13 +55,15 @@ func TestCompleteStoresFindingsAndNotes(t *testing.T) {
 		t.Fatalf("notes: %+v, %v", notes, err)
 	}
 	// K7: the note is a document too, unverified; a Verifier's note stays with Lead and the
-	// Verifier, so a Builder never finds it.
+	// Verifier, so chat never finds it, and no prompt takes it.
 	ix := &search.Index{Pool: pool}
-	lead, err := ix.Read(t.Context(), search.ReaderLead, "example-solo", "race", nil, 5)
-	if err != nil || len(lead) != 1 || lead[0].Kind != "note" || lead[0].Status != "proposed" || lead[0].Source != "note:"+strconv.FormatInt(notes[0].ID, 10) {
-		t.Fatalf("lead finds %+v, %v", lead, err)
+	op, err := ix.Read(t.Context(), search.ReaderOperator, "example-solo", "race", nil, 5)
+	if err != nil || len(op) != 1 || op[0].Kind != "note" || op[0].Status != "proposed" || op[0].Source != "note:"+strconv.FormatInt(notes[0].ID, 10) {
+		t.Fatalf("the operator finds %+v, %v", op, err)
 	}
-	if builder, err := ix.Read(t.Context(), search.ReaderBuilder, "example-solo", "race", nil, 5); err != nil || len(builder) != 0 {
-		t.Fatalf("a builder finds a verifier's note: %+v, %v", builder, err)
+	for _, r := range []search.Reader{search.ReaderChat, search.ReaderLead, search.ReaderBuilder} {
+		if got, err := ix.Read(t.Context(), r, "example-solo", "race", nil, 5); err != nil || len(got) != 0 {
+			t.Fatalf("%s finds a verifier's note: %+v, %v", r, got, err)
+		}
 	}
 }

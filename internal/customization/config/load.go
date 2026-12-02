@@ -125,6 +125,9 @@ type Review struct {
 	// SLAAutomergeHours approves a low blast-radius pull request that no person reviewed in this
 	// many hours; zero (the default) switches it off. The schema forbids it for the team profile.
 	SLAAutomergeHours int `yaml:"sla_automerge_hours"`
+	// PlannedAutostart starts a spec written from complete plan cards without the Approve click
+	// (ADR 0031); off by default, and the schema forbids it for the team profile.
+	PlannedAutostart bool `yaml:"planned_autostart"`
 }
 
 // People names who may decide: commands are accepted only from them (design section 7).

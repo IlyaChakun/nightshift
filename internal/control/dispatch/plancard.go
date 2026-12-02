@@ -8,9 +8,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
@@ -456,15 +459,46 @@ func (c *Conductor) planNote(ctx context.Context, task bookdb.BookTask, events [
 }
 
 // planLine names the plan cards on the spec card, so the owner sees the spec came from the plan.
-func planLine(events []bookdb.BookEvent, l cardLabels) string {
-	var refs []string
-	for _, c := range planCardsOf(events) {
-		refs = append(refs, "`"+c.Path+"#"+c.ID+"`")
-	}
-	if len(refs) == 0 {
+func planLine(events []bookdb.BookEvent, l cardLabels, auto bool) string {
+	cards := planCardsOf(events)
+	if len(cards) == 0 {
 		return ""
 	}
-	return "\n_" + l.FromPlan + " " + strings.Join(refs, ", ") + "_"
+	line := "\n_" + l.FromPlan + " " + cardList(cards) + "_"
+	if auto {
+		line += "\n_" + l.AutoStart + "_"
+	}
+	return line
+}
+
+// planActor is who approves a planned spec when the tenant starts planned steps without the click.
+const planActor = "system:plan-card"
+
+// autostart says whether a spec starts without the owner's click: the task is planned and the
+// owner switched planned_autostart on in tenant.yaml (solo only; ADR 0031).
+func autostart(t config.Tenant, events []bookdb.BookEvent) bool {
+	return t.Review.PlannedAutostart && flow.ProfileFor(t.Governance) == flow.Solo && planCardsOf(events) != nil
+}
+
+// startPlanned approves a planned spec as the plan card's merge did, and expands its tasks in the
+// same transaction, as the Approve button does. A repeat finds the task moved and does nothing.
+func (c *Conductor) startPlanned(ctx context.Context, t config.Tenant, task bookdb.BookTask) error {
+	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
+		q := bookdb.New(tx)
+		locked, err := q.LockTask(ctx, task.ID)
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		if flow.State(locked.State) != flow.Spec {
+			return nil
+		}
+		moved, err := c.Mover.ApplyInTx(ctx, tx, flow.Move{TaskID: task.ID, Event: flow.Approve, Actor: planActor, Profile: c.profile(t)})
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		_, err = ExpandApprovedTasks(ctx, q, moved)
+		return err
+	})
 }
 
 // withoutCardRefs removes the tags that name the cards from the owner's words: "#0.1.1" is no

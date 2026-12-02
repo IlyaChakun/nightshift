@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
 const planFile = `# Phase 0
@@ -146,4 +148,59 @@ func TestAfterTheFirstSpecTheOwnersWordsWinOverTheCards(t *testing.T) {
 	if strings.Contains(p, "This task is planned") || !strings.Contains(p, "The owner's later words in the thread win over the cards") {
 		t.Fatalf("Lead's prompt: %s", p)
 	}
+}
+
+// K2b: with planned_autostart on, a planned spec starts without the click; Builder runs after one
+// Lead job, and the spec card has no buttons.
+func TestAPlannedSpecStartsWithoutTheClickWhenTheOwnerAllowsIt(t *testing.T) {
+	r, rec := plannedRig(t, "Build #0.1.1")
+	r.tenant.Review.PlannedAutostart = true
+	r.advance()
+	r.leadSays(specReply(plannedSpec))
+	r.advance()
+	if flow.State(r.task.State) != flow.Queued {
+		t.Fatalf("the planned spec waits in %s", r.task.State)
+	}
+	r.advance()
+	jobs, err := r.q.ListTaskJobs(t.Context(), bookdb.ListTaskJobsParams{TaskID: r.task.ID, Role: "lead"})
+	if flow.State(r.task.State) != flow.Building || err != nil || len(jobs) != 1 {
+		t.Fatalf("state %s, %d Lead jobs, %v", r.task.State, len(jobs), err)
+	}
+	var actor string
+	if err := r.c.Pool.QueryRow(t.Context(), `SELECT actor FROM book.events WHERE task_id = $1 AND kind = 'task.moved' AND payload->>'event' = 'approve'`, r.task.ID).Scan(&actor); err != nil || actor != "system:plan-card" {
+		t.Fatalf("approval by %q, %v", actor, err)
+	}
+	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, c := range rec.all() {
+		if strings.Contains(c.Text, "From plan card") {
+			found = true
+			if len(c.Buttons) != 0 || !strings.Contains(c.Text, "Starts without Approve") {
+				t.Fatalf("spec card: %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no spec card")
+	}
+}
+
+// Off by default: the same task waits for the owner's click.
+func TestAPlannedSpecWaitsForTheClickByDefault(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1")
+	r.advance()
+	r.leadSays(specReply(plannedSpec))
+	r.advance()
+	r.advance()
+	if flow.State(r.task.State) != flow.Spec {
+		t.Fatalf("state %s", r.task.State)
+	}
+}
+
+func (r *cardRecorder) all() []chatapi.Card {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]chatapi.Card(nil), r.cards...)
 }

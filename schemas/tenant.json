@@ -109,7 +109,8 @@
         },
         "sample": { "type": "number", "minimum": 0, "maximum": 1 },
         "remind_after_hours": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
-        "sla_automerge_hours": { "type": "integer", "minimum": 1 }
+        "sla_automerge_hours": { "type": "integer", "minimum": 1 },
+        "planned_autostart": { "type": "boolean", "description": "Start a spec written from complete plan cards without the Approve click (ADR 0031). Off by default; solo only." }
       }
     },
     "schedule": {
@@ -128,13 +129,13 @@
   },
   "allOf": [
     {
-      "$comment": "team: the factory never merges on its own, so no off mode and no SLA auto-merge (design section 11).",
+      "$comment": "team: the factory never merges on its own and approvers approve, so no off mode, no SLA auto-merge and no planned auto-start (design section 11).",
       "if": { "properties": { "governance": { "const": "team" } } },
       "then": {
         "properties": {
           "review": {
             "properties": { "mode": { "enum": ["all", "blast_radius"] } },
-            "not": { "required": ["sla_automerge_hours"] }
+            "not": { "anyOf": [{ "required": ["sla_automerge_hours"] }, { "required": ["planned_autostart"] }] }
           }
         }
       }

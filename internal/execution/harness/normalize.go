@@ -24,7 +24,7 @@ func Normalize(schema, output []byte) (fixed []byte, ok bool) {
 	if json.Unmarshal(flat, &sc) != nil || json.Unmarshal(output, &doc) != nil {
 		return nil, false
 	}
-	if !repair(doc, sc) {
+	if !repair(doc, sc, false) {
 		return nil, false
 	}
 	out, err := json.Marshal(doc)
@@ -39,18 +39,27 @@ func Normalize(schema, output []byte) (fixed []byte, ok bool) {
 // never cut, since the order or the whole set carries the meaning.
 var trimmable = map[string]bool{"notes": true, "memory": true, "checked": true, "inferred": true, "list": true}
 
-// repair walks a decoded value beside its schema and fixes it in place; it reports a change.
-func repair(node, schema any) bool {
+// cuttable are the free-text fields that are only shown to a person, so a cut end loses detail, not
+// meaning. A spec, a document body, a chat text and a quote are never cut: a cut one would ship or
+// stop matching its source. Every string inside cutInside may be cut too.
+var (
+	cuttable  = map[string]bool{"summary": true, "understood": true, "draft": true, "consequence": true, "rationale": true}
+	cutInside = map[string]bool{"notes": true, "checked": true, "inferred": true, "list": true}
+)
+
+// repair walks a decoded value beside its schema and fixes it in place; it reports a change. cut
+// says whether free text below this node may be cut.
+func repair(node, schema any, cut bool) bool {
 	sc, _ := schema.(map[string]any)
 	switch v := node.(type) {
 	case []any:
 		changed := false
 		for i, item := range v {
-			if s, ok := fixString(item, sc["items"]); ok {
+			if s, ok := fixString(item, sc["items"], cut); ok {
 				v[i], changed = s, true
 				continue
 			}
-			changed = repair(item, sc["items"]) || changed
+			changed = repair(item, sc["items"], cut) || changed
 		}
 		return changed
 	case map[string]any:
@@ -59,7 +68,7 @@ func repair(node, schema any) bool {
 		changed := false
 		for k := range v {
 			if p, declared := props[k]; declared {
-				changed = repairField(v, k, p, slices.Contains(required, any(k))) || changed
+				changed = repairField(v, k, p, slices.Contains(required, any(k)), cut) || changed
 			}
 		}
 		return changed
@@ -68,13 +77,13 @@ func repair(node, schema any) bool {
 }
 
 // repairField fixes the member k of an object against its property schema p.
-func repairField(obj map[string]any, k string, p any, required bool) bool {
+func repairField(obj map[string]any, k string, p any, required, cut bool) bool {
 	item := obj[k]
 	if s, isString := item.(string); isString && strings.TrimSpace(s) == "" && !required && minLength(p) > 0 {
 		delete(obj, k)
 		return true
 	}
-	if s, ok := fixString(item, p); ok {
+	if s, ok := fixString(item, p, cut || cuttable[k]); ok {
 		obj[k] = s
 		return true
 	}
@@ -85,11 +94,12 @@ func repairField(obj map[string]any, k string, p any, required bool) bool {
 			obj[k] = item
 		}
 	}
-	return repair(item, p) || changed
+	return repair(item, p, cut || cutInside[k]) || changed
 }
 
-// fixString cuts a free-text string to its maxLength or puts an enum value in the schema's case.
-func fixString(value, schema any) (string, bool) {
+// fixString puts an enum value in the schema's case or, when cut allows it, cuts a free-text string
+// to its maxLength.
+func fixString(value, schema any, cut bool) (string, bool) {
 	s, isString := value.(string)
 	sc, _ := schema.(map[string]any)
 	if !isString || sc == nil {
@@ -106,10 +116,10 @@ func fixString(value, schema any) (string, bool) {
 	limit, ok := sc["maxLength"].(float64)
 	_, pattern := sc["pattern"]
 	_, format := sc["format"]
-	if !ok || pattern || format || utf8.RuneCountInString(s) <= int(limit) {
+	if !cut || !ok || pattern || format || utf8.RuneCountInString(s) <= int(limit) {
 		return "", false
 	}
-	return cut(s, int(limit)), true
+	return cutText(s, int(limit)), true
 }
 
 func minLength(schema any) float64 {
@@ -118,9 +128,12 @@ func minLength(schema any) float64 {
 	return n
 }
 
-// cut keeps at most limit runes of s, ending at a word boundary when one is near, with "…".
-func cut(s string, limit int) string {
+// cutText keeps at most limit runes of s, ending at a word boundary when one is near, with "…".
+func cutText(s string, limit int) string {
 	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
 	keep := string(r[:max(0, limit-1)])
 	if i := strings.LastIndexAny(keep, " \n\t"); i > len(keep)/2 {
 		keep = keep[:i]

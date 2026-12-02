@@ -31,8 +31,9 @@ var (
 	// refRe is a reference to a pull request, an issue or a task: "#15", "acme/web#15", "PR 15",
 	// "task 1030", "задача 1030". The owner names it to point at context, not as a value the spec
 	// must carry (N17: "15" and "1030" sent a finished spec back in a live run).
-	// Go's \b knows only ASCII letters, so the Russian words have no \b in front.
-	refRe = regexp.MustCompile(`(?i)(?:[\w.-]+/[\w.-]+)?#\d+\b|\b(?:pr|pull request|issue|task)\s*#?\d+\b|(?:задач[аиеуы]?|пр)\s*[#№]?\s*\d+`)
+	// Go's \b knows only ASCII letters, so the Russian words have a letter check in front.
+	// Only spaces and tabs may stand between the word and the number, never a line break.
+	refRe = regexp.MustCompile(`(?i)(?:[\w.-]+/[\w.-]+)?#\d+\b|\b(?:pr|pull request|issue|task)[ \t]*#?\d+\b|(?:^|[^\pL])(?:задач[аиеуы]?|пр)[ \t]*[#№]?[ \t]*\d+`)
 	// bareAnswerRe is an owner message that only picks an option ("2", "option 2").
 	bareAnswerRe = regexp.MustCompile(`^[^\pL\pN]*(?:option\s*|вариант\s*)?\d+[^\pL\pN]*$`)
 )
@@ -69,10 +70,12 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 			misses = append(misses, what)
 		}
 	}
-	var kept []string
+	var kept, quoted []string
 	for _, m := range owner {
 		if !bareAnswerRe.MatchString(m) {
-			kept = append(kept, refRe.ReplaceAllString(urlRe.ReplaceAllString(m, " "), " "))
+			m = urlRe.ReplaceAllString(m, " ")
+			quoted = append(quoted, m) // a quoted phrase keeps its references: the spec may quote it whole
+			kept = append(kept, refRe.ReplaceAllString(m, " "))
 		}
 	}
 	text := strings.Join(kept, "\n")
@@ -88,7 +91,7 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 			miss(m)
 		}
 	}
-	for _, m := range quotedRe.FindAllStringSubmatch(text, -1) {
+	for _, m := range quotedRe.FindAllStringSubmatch(strings.Join(quoted, "\n"), -1) {
 		if !strings.Contains(have, normalize(m[1])) {
 			miss(m[1])
 		}

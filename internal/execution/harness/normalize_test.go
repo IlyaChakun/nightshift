@@ -40,6 +40,10 @@ func TestValidatingRepairsNearMisses(t *testing.T) {
 		{"an unknown enum stays an error", verdict, `{"verdict":"maybe","summary":"ok"}`, ""},
 		{"an empty required summary stays an error", builder, `{"status":"done","summary":"","changed_files":[]}`, ""},
 		{"a pattern string is not cut", lead, `{"type":"blocker_or_summary","text":"x","language":"rus"}`, ""},
+		{"a long chat text is not cut", lead, `{"type":"blocker_or_summary","text":"` + strings.Repeat("word ", 130) + `"}`, ""},
+		{"the same document, short, is valid (a repair still runs on its enum)", lead, `{"type":"blocker_or_summary","text":"x","spec_ready":true,"understood":"u","basis":{"checked":["a"],"confidence":"High"},"spec":{"title":"t","goal":"g","prd_path":"docs/prd/x.md","acceptance_criteria":[{"id":"AC-1","given":"a","when":"b","then":"c"}],"tasks":[{"id":"T-1","title":"t"}]},"documents":[{"path":"docs/prd/x.md","body":"word"}]}`, `"body":"word"`},
+		{"a document body is not cut", lead, `{"type":"blocker_or_summary","text":"x","spec_ready":true,"understood":"u","basis":{"checked":["a"],"confidence":"high"},"spec":{"title":"t","goal":"g","prd_path":"docs/prd/x.md","acceptance_criteria":[{"id":"AC-1","given":"a","when":"b","then":"c"}],"tasks":[{"id":"T-1","title":"t"}]},"documents":[{"path":"docs/prd/x.md","body":"` + strings.Repeat("word ", 2500) + `"}]}`, ""},
+		{"a long evidence item is cut", lead, `{"type":"blocker_or_summary","text":"x","basis":{"checked":["` + strings.Repeat("word ", 20) + `"],"confidence":"high"}}`, `word…"`},
 		{"options are not cut", lead, `{"type":"decision_needed","understood":"u","text":"x","options":[{"label":"a"},{"label":"b"},{"label":"c"},{"label":"d"}],"recommended":0}`, ""},
 	}
 	for _, tt := range tests {
@@ -61,10 +65,13 @@ func TestValidatingRepairsNearMisses(t *testing.T) {
 
 func TestCutStaysWithinTheLimit(t *testing.T) {
 	t.Parallel()
-	for _, s := range []string{strings.Repeat("слово ", 100), strings.Repeat("x", 50), "a b"} {
-		if got := cut(s, 20); len([]rune(got)) > 20 || !strings.HasSuffix(got, "…") {
-			t.Errorf("cut(%q) = %q", s[:10], got)
+	for _, s := range []string{strings.Repeat("слово ", 100), strings.Repeat("x", 50)} {
+		if got := cutText(s, 20); len([]rune(got)) > 20 || !strings.HasSuffix(got, "…") {
+			t.Errorf("cutText(%.10q) = %q", s, got)
 		}
+	}
+	if got := cutText("a b", 20); got != "a b" {
+		t.Errorf("a short text changed: %q", got)
 	}
 }
 

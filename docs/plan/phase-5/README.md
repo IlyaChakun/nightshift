@@ -6,7 +6,7 @@ Done when: raw idea → spec → tasks without a terminal; 3 duplicates get a li
 
 ## Status
 
-- Last done: N14, one status message per task, edited in place; N13, the task thread hears of the pull request and the merge; N12, a pressed button shows the choice on the card; N11, the owner chooses who merges; N10, Lead answers first and shows a running draft; N9, no text ack while Lead talks. Before it: Q1a, Q2, M5, the tracker approval boundary.
+- Last done: N17 (built, live check pending), Lead near misses of a limit, a reference or a quote no longer cost a turn or end in "write again"; N14, one status message per task, edited in place; N13, the task thread hears of the pull request and the merge; N12, a pressed button shows the choice on the card; N11, the owner chooses who merges; N10, Lead answers first and shows a running draft; N9, no text ack while Lead talks. Before it: Q1a, Q2, M5, the tracker approval boundary.
 - Next: the [tracker acceptance check](../live-checks.md#tracker-projection) needs a real adapter and a test project. Q1b remains open for [funded runs](Q1a-monthly-credit-pools.md).
 - Open: L3a scheduling passed with a fake Lead on Postgres and needs a real Lead run. M4 tenant isolation, S1 on Codex, voice, support and tracker checks remain open. The owner deferred Slack. Preview acceptance belongs to phase 6 P5.
 

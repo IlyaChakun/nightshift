@@ -47,10 +47,10 @@ func checkQuotes(events []bookdb.BookEvent, spec json.RawMessage) error {
 		}
 	}
 	for _, c := range s.Criteria {
-		parts := quoteParts(c.Quote)
-		if len(parts) == 0 {
+		if strings.TrimSpace(c.Quote) == "" {
 			continue
 		}
+		parts := quoteParts(c.Quote)
 		found := false
 		for _, m := range owner {
 			if containsInOrder(m, parts) {
@@ -65,14 +65,43 @@ func checkQuotes(events []bookdb.BookEvent, spec json.RawMessage) error {
 	return nil
 }
 
-// quoteKey reduces a text to its words, lower-cased and single-spaced: a quote differs from the
+// quoteKey reduces a text to its tokens, lower-cased and single-spaced: words, numbers, the signs
+// that change a value (<, >, =, %, +, ≤, ≥) and a minus before a number. A quote differs from the
 // owner's message in quote marks, dashes, trailing dots or chat formatting far more often than in
-// words, and none of those change what the owner said.
+// words, and none of those change what the owner said; "> 200" and "< 200" do.
 func quoteKey(s string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+	var tokens []string
+	var word []rune
+	flush := func() {
+		if len(word) > 0 {
+			tokens = append(tokens, string(word))
+			word = word[:0]
+		}
+	}
+	runes := []rune(strings.ToLower(s))
+	for i, r := range runes {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			word = append(word, r)
+		case strings.ContainsRune("<>=%+≤≥", r):
+			flush()
+			tokens = append(tokens, string(r))
+		case strings.ContainsRune("-−–", r) && i+1 < len(runes) && unicode.IsDigit(runes[i+1]) && (i == 0 || !unicode.IsDigit(runes[i-1])):
+			flush()
+			tokens = append(tokens, "-") // a minus, not the dash of a range "1–3"
+		default:
+			flush()
+		}
+	}
+	flush()
+	return strings.Join(tokens, " ")
 }
 
-// quoteParts splits a quote at an ellipsis ("...", "…") into the runs of words it shortens.
+// minPartWords is the shortest run of words an ellipsis may leave: a run of one word matches too much.
+const minPartWords = 2
+
+// quoteParts splits a quote at an ellipsis ("...", "…") into the runs of words it shortens. A part
+// too short to place is refused (nil), and so is a quote with no word at all.
 func quoteParts(quote string) []string {
 	var parts []string
 	for p := range strings.SplitSeq(strings.ReplaceAll(quote, "...", "…"), "…") {
@@ -80,17 +109,41 @@ func quoteParts(quote string) []string {
 			parts = append(parts, k)
 		}
 	}
+	if len(parts) > 1 {
+		for _, p := range parts {
+			if len(strings.Fields(p)) < minPartWords {
+				return nil
+			}
+		}
+	}
 	return parts
 }
 
-// containsInOrder reports whether every part occurs in text, each after the one before.
+// containsInOrder reports whether every part occurs in text as whole tokens, each after the one
+// before, and no negation is skipped between them: "do ... delete" is not the owner's "do not delete".
 func containsInOrder(text string, parts []string) bool {
-	for _, p := range parts {
-		i := strings.Index(text, p)
-		if i < 0 {
+	text = " " + text + " "
+	for i, p := range parts {
+		j := strings.Index(text, " "+p+" ")
+		if j < 0 || (i > 0 && skipsNegation(text[:j])) {
 			return false
 		}
-		text = text[i+len(p):]
+		text = text[j+len(p)+1:]
 	}
 	return true
+}
+
+// skipsNegation reports whether text an ellipsis left out holds a negation, Russian "не" and "нет"
+// included (the coverage list leaves them out: they are in almost every Russian sentence).
+func skipsNegation(skipped string) bool {
+	if negationIn(skipped) != "" {
+		return true
+	}
+	for w := range strings.FieldsSeq(skipped) {
+		switch w {
+		case "не", "нет", "ни", "not", "no", "nor":
+			return true
+		}
+	}
+	return false
 }

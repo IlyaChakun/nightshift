@@ -6,6 +6,6 @@ Source: owner, 2026-12-02, who asked for it (the tenants stream session adds it 
 
 - [x] C14a. `fix(toolchain): resolve the worker's platform only; a failed install names its hosts` — `MISE_LOCKFILE_PLATFORMS` in the toolchain service and the runner; the job's error and the escalation card name the hosts of failed downloads; T1, T2. Built; [live check pending](../../live-checks/C14-declared-dependencies.md).
 - [ ] C14b. `chore(deploy): drop unofficial-builds.nodejs.org from the install list` — after the C14a live check passes; strengthening, no owner question.
-- [ ] C14c. `feat(tenant): doctor warns about a mise.toml without mise.lock` — and onboarding proposes `mise lock --platform linux-x64,linux-arm64` plus the owner's own platform, so tool archives get checksum pins.
+- [x] C14c. `feat(tenant): doctor warns about a mise.toml without mise.lock` — the warning's fix is `mise lock --platform linux-x64,linux-arm64` plus the owner's own platform, so tool archives get checksum pins; T1. Built; live check pending (C14 step 4).
 
 Check: `go test ./internal/execution/toolchain/ ./internal/execution/runner/`, `TestAFailedJobCardNamesTheWorkersReason`; live: the C14 check.

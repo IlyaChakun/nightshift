@@ -144,6 +144,7 @@ func (d Doctor) tools(p projectFile, ok bool) []Result {
 	if file := d.toolchainFile(); file != "" {
 		// The worker has no language toolchain of its own: mise installs the pinned one before each job.
 		out = append(out, Result{Name: "toolchain", Status: OK, Detail: "pinned by " + file + "; mise installs it before each job"})
+		out = append(out, d.toolchainLock(file)...)
 		need = append(need, "mise")
 		if first := strings.Fields(p.Verify); len(first) > 0 && first[0] == "make" {
 			need = append(need, "make")
@@ -169,6 +170,15 @@ func (d Doctor) tools(p projectFile, ok bool) []Result {
 		}
 	}
 	return out
+}
+
+// toolchainLock warns when a mise config has no lockfile: the tool archives then carry no
+// checksum pin (ADR 0030).
+func (d Doctor) toolchainLock(file string) []Result {
+	if file == ".tool-versions" || exists(d.Repo, "mise.lock") || exists(d.Repo, ".mise.lock") {
+		return nil
+	}
+	return []Result{{"toolchain lock", Warn, "no mise.lock: tool downloads are not pinned by checksum", "run `mise lock --platform linux-x64,linux-arm64` plus your own machine's platform and commit `mise.lock`"}}
 }
 
 // toolchainFiles are the files that pin a project's toolchain for mise.

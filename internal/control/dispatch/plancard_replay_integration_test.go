@@ -9,7 +9,7 @@ import (
 )
 
 // replayPlan is a synthetic plan in Russian, shaped like the plan of the live task that K2 was
-// measured on (2026-12-02: 22 Lead jobs before Builder, ten of them sent back for words of the
+// measured on (2026-12-02: 19 Lead jobs in all, seven replies sent back for words of the
 // request): a step card with a goal, numbered criteria, an out-of-scope line and a check.
 const replayPlan = `# Фаза 1
 
@@ -50,7 +50,7 @@ const replaySpec = `{"title":"feat: compose skeleton with versions on the system
   {"id":"AC-3","given":"the change","when":"make verify runs","then":"it passes","source_quote":"` + "`make verify`" + ` зелёный"}],
  "tasks":[{"id":"T-1","title":"feat: compose skeleton with versions on the system status screen"}]}`
 
-// K2c: a replay of the live request that took 22 Lead jobs, as a planned step. With the tenant's
+// K2c: a replay of the live request that took 19 Lead jobs, as a planned step. With the tenant's
 // plan in Russian, its labels in project.yaml and planned_autostart on, the task reaches Builder
 // after one Lead job: no send-back for the pull request, the section, the earlier task or the path.
 func TestTheLiveLoopRequestReachesBuilderAfterOneLeadJob(t *testing.T) {

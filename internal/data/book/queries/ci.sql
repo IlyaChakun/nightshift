@@ -34,3 +34,63 @@ DELETE FROM book.ci_jobs WHERE tenant = @tenant AND run_created_at < @before;
 
 -- name: CIPruneRuns :execrows
 DELETE FROM book.ci_runs WHERE tenant = @tenant AND run_created_at < @before;
+
+
+-- CIJobSamples gives, per job and kind of run (pr or main), the durations of the last 45
+-- successful first attempts, oldest first. Pushes to other branches are left out.
+-- name: CIJobSamples :many
+SELECT repo, workflow, job, kind, secs FROM (
+    SELECT repo, workflow, job, kind, secs, completed_at,
+           row_number() OVER (PARTITION BY repo, workflow, job, kind ORDER BY completed_at DESC) AS rn
+    FROM (
+        SELECT repo, workflow, job, completed_at,
+               CASE WHEN event LIKE 'pull_request%' THEN 'pr' WHEN on_default THEN 'main' ELSE '' END AS kind,
+               extract(epoch FROM completed_at - started_at)::float8 AS secs
+        FROM book.ci_jobs
+        WHERE tenant = @tenant AND run_created_at >= @since AND run_attempt = 1 AND conclusion = 'success'
+    ) a
+    WHERE kind <> ''
+) b
+WHERE rn <= 45
+ORDER BY repo, workflow, job, kind, completed_at;
+
+-- CIRunWaits gives, per workflow, how long the last 45 pull request runs took from the first job
+-- start to the last job end of the first attempt, when every job of it passed; oldest first.
+-- name: CIRunWaits :many
+SELECT repo, workflow, wait FROM (
+    SELECT repo, workflow, run_id,
+           extract(epoch FROM max(completed_at) - min(started_at))::float8 AS wait,
+           max(run_created_at) AS created,
+           row_number() OVER (PARTITION BY repo, workflow ORDER BY max(run_created_at) DESC, run_id DESC) AS rn
+    FROM book.ci_jobs
+    WHERE tenant = @tenant AND run_created_at >= @since AND run_attempt = 1 AND event LIKE 'pull_request%'
+    GROUP BY repo, workflow, run_id
+    HAVING bool_and(conclusion = 'success')
+) x
+WHERE rn <= 45
+ORDER BY repo, workflow, created, run_id;
+
+-- CIJobAttempts gives every attempt of a job in its last 30 runs, to find a job that failed and
+-- then passed in a later attempt of the same run.
+-- name: CIJobAttempts :many
+SELECT repo, workflow, job, run_id, conclusion FROM (
+    SELECT j.repo, j.workflow, j.job, j.run_id, j.run_attempt, j.conclusion,
+           dense_rank() OVER (PARTITION BY j.repo, j.workflow, j.job ORDER BY j.run_created_at DESC, j.run_id DESC) AS rk
+    FROM book.ci_jobs j
+    WHERE j.tenant = @tenant AND j.run_created_at >= @since
+) x
+WHERE rk <= 30
+ORDER BY repo, workflow, job, run_id, run_attempt;
+
+-- name: CIRunCounts :many
+SELECT repo, count(*) AS runs FROM book.ci_runs
+WHERE tenant = @tenant AND run_created_at >= @since
+GROUP BY repo;
+
+-- name: CISources :many
+SELECT repo, last_ok_at, last_error FROM book.ci_sources WHERE tenant = @tenant ORDER BY repo;
+
+-- name: CISignalsSince :many
+SELECT payload FROM book.events
+WHERE tenant = @tenant AND kind = 'ci.signal' AND created_at >= @since
+ORDER BY id;

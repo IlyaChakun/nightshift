@@ -2,6 +2,7 @@ package periodic
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
 )
 
 // CI history reads (design section 27, "CI health"; ADR 0032). Code collects the numbers and
@@ -37,6 +39,8 @@ const (
 	ciLookback = 24 * time.Hour
 	// ciKeep is how long job rows are kept.
 	ciKeep = 90 * 24 * time.Hour
+	// ciSignalOnce is how long a recorded signal is not recorded again.
+	ciSignalOnce = 14 * 24 * time.Hour
 	// ciMaxError bounds a stored error text.
 	ciMaxError = 300
 )
@@ -120,6 +124,39 @@ func (h *CIHistory) Collect(ctx context.Context, t config.Tenant) error {
 	}
 	if _, err := q.CIPruneRuns(ctx, bookdb.CIPruneRunsParams{Tenant: t.Name, Before: before}); err != nil {
 		errs = errors.Join(errs, err)
+	}
+	if err := h.recordSignals(ctx, q, t.Name, now); err != nil {
+		errs = errors.Join(errs, err)
+	}
+	return errs
+}
+
+// recordSignals writes each signal the judge raises as a book event, once in ciSignalOnce: the
+// digest names a new one, and nothing opens a task from it (CH2, shadow period).
+func (h *CIHistory) recordSignals(ctx context.Context, q *bookdb.Queries, tenant string, now time.Time) error {
+	ci, err := summary.BuildCI(ctx, h.Pool, tenant, now.Add(-ciSignalOnce), now)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for _, s := range ci.New {
+		have[s.Key] = true
+	}
+	var errs error
+	for _, s := range ci.Signals {
+		if have[s.Key] {
+			continue
+		}
+		payload, err := json.Marshal(s)
+		if err != nil {
+			errs = errors.Join(errs, err)
+			continue
+		}
+		if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{Tenant: tenant, Kind: summary.CISignalEvent, Actor: "system", Payload: payload}); err != nil {
+			errs = errors.Join(errs, err)
+			continue
+		}
+		h.log().InfoContext(ctx, "ci signal recorded", "tenant", tenant, "signal", s.Key)
 	}
 	return errs
 }

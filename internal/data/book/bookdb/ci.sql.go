@@ -57,6 +57,116 @@ func (q *Queries) CIInsertJob(ctx context.Context, arg CIInsertJobParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const cIJobAttempts = `-- name: CIJobAttempts :many
+SELECT repo, workflow, job, run_id, conclusion FROM (
+    SELECT j.repo, j.workflow, j.job, j.run_id, j.run_attempt, j.conclusion,
+           dense_rank() OVER (PARTITION BY j.repo, j.workflow, j.job ORDER BY j.run_created_at DESC, j.run_id DESC) AS rk
+    FROM book.ci_jobs j
+    WHERE j.tenant = $1 AND j.run_created_at >= $2
+) x
+WHERE rk <= 30
+ORDER BY repo, workflow, job, run_id, run_attempt
+`
+
+type CIJobAttemptsParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type CIJobAttemptsRow struct {
+	Repo       string
+	Workflow   string
+	Job        string
+	RunID      int64
+	Conclusion string
+}
+
+// CIJobAttempts gives every attempt of a job in its last 30 runs, to find a job that failed and
+// then passed in a later attempt of the same run.
+func (q *Queries) CIJobAttempts(ctx context.Context, arg CIJobAttemptsParams) ([]CIJobAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, cIJobAttempts, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CIJobAttemptsRow{}
+	for rows.Next() {
+		var i CIJobAttemptsRow
+		if err := rows.Scan(
+			&i.Repo,
+			&i.Workflow,
+			&i.Job,
+			&i.RunID,
+			&i.Conclusion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cIJobSamples = `-- name: CIJobSamples :many
+SELECT repo, workflow, job, kind, secs FROM (
+    SELECT repo, workflow, job, kind, secs, completed_at,
+           row_number() OVER (PARTITION BY repo, workflow, job, kind ORDER BY completed_at DESC) AS rn
+    FROM (
+        SELECT repo, workflow, job, completed_at,
+               CASE WHEN event LIKE 'pull_request%' THEN 'pr' WHEN on_default THEN 'main' ELSE '' END AS kind,
+               extract(epoch FROM completed_at - started_at)::float8 AS secs
+        FROM book.ci_jobs
+        WHERE tenant = $1 AND run_created_at >= $2 AND run_attempt = 1 AND conclusion = 'success'
+    ) a
+    WHERE kind <> ''
+) b
+WHERE rn <= 45
+ORDER BY repo, workflow, job, kind, completed_at
+`
+
+type CIJobSamplesParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type CIJobSamplesRow struct {
+	Repo     string
+	Workflow string
+	Job      string
+	Kind     string
+	Secs     float64
+}
+
+// CIJobSamples gives, per job and kind of run (pr or main), the durations of the last 45
+// successful first attempts, oldest first. Pushes to other branches are left out.
+func (q *Queries) CIJobSamples(ctx context.Context, arg CIJobSamplesParams) ([]CIJobSamplesRow, error) {
+	rows, err := q.db.Query(ctx, cIJobSamples, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CIJobSamplesRow{}
+	for rows.Next() {
+		var i CIJobSamplesRow
+		if err := rows.Scan(
+			&i.Repo,
+			&i.Workflow,
+			&i.Job,
+			&i.Kind,
+			&i.Secs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cIMarkRunRead = `-- name: CIMarkRunRead :exec
 INSERT INTO book.ci_runs (tenant, repo, run_id, run_attempt, run_created_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -140,6 +250,90 @@ func (q *Queries) CIPruneRuns(ctx context.Context, arg CIPruneRunsParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const cIRunCounts = `-- name: CIRunCounts :many
+SELECT repo, count(*) AS runs FROM book.ci_runs
+WHERE tenant = $1 AND run_created_at >= $2
+GROUP BY repo
+`
+
+type CIRunCountsParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type CIRunCountsRow struct {
+	Repo string
+	Runs int64
+}
+
+func (q *Queries) CIRunCounts(ctx context.Context, arg CIRunCountsParams) ([]CIRunCountsRow, error) {
+	rows, err := q.db.Query(ctx, cIRunCounts, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CIRunCountsRow{}
+	for rows.Next() {
+		var i CIRunCountsRow
+		if err := rows.Scan(&i.Repo, &i.Runs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cIRunWaits = `-- name: CIRunWaits :many
+SELECT repo, workflow, wait FROM (
+    SELECT repo, workflow, run_id,
+           extract(epoch FROM max(completed_at) - min(started_at))::float8 AS wait,
+           max(run_created_at) AS created,
+           row_number() OVER (PARTITION BY repo, workflow ORDER BY max(run_created_at) DESC, run_id DESC) AS rn
+    FROM book.ci_jobs
+    WHERE tenant = $1 AND run_created_at >= $2 AND run_attempt = 1 AND event LIKE 'pull_request%'
+    GROUP BY repo, workflow, run_id
+    HAVING bool_and(conclusion = 'success')
+) x
+WHERE rn <= 45
+ORDER BY repo, workflow, created, run_id
+`
+
+type CIRunWaitsParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type CIRunWaitsRow struct {
+	Repo     string
+	Workflow string
+	Wait     float64
+}
+
+// CIRunWaits gives, per workflow, how long the last 45 pull request runs took from the first job
+// start to the last job end of the first attempt, when every job of it passed; oldest first.
+func (q *Queries) CIRunWaits(ctx context.Context, arg CIRunWaitsParams) ([]CIRunWaitsRow, error) {
+	rows, err := q.db.Query(ctx, cIRunWaits, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CIRunWaitsRow{}
+	for rows.Next() {
+		var i CIRunWaitsRow
+		if err := rows.Scan(&i.Repo, &i.Workflow, &i.Wait); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cIRunsRead = `-- name: CIRunsRead :many
 
 SELECT run_id, run_attempt FROM book.ci_runs
@@ -179,6 +373,37 @@ func (q *Queries) CIRunsRead(ctx context.Context, arg CIRunsReadParams) ([]CIRun
 	return items, nil
 }
 
+const cISignalsSince = `-- name: CISignalsSince :many
+SELECT payload FROM book.events
+WHERE tenant = $1 AND kind = 'ci.signal' AND created_at >= $2
+ORDER BY id
+`
+
+type CISignalsSinceParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+func (q *Queries) CISignalsSince(ctx context.Context, arg CISignalsSinceParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, cISignalsSince, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var payload []byte
+		if err := rows.Scan(&payload); err != nil {
+			return nil, err
+		}
+		items = append(items, payload)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cISourceFailed = `-- name: CISourceFailed :exec
 INSERT INTO book.ci_sources (tenant, repo, last_error, last_error_at) VALUES ($1, $2, $3, now())
 ON CONFLICT (tenant, repo) DO UPDATE SET last_error = EXCLUDED.last_error, last_error_at = now()
@@ -208,4 +433,34 @@ type CISourceOKParams struct {
 func (q *Queries) CISourceOK(ctx context.Context, arg CISourceOKParams) error {
 	_, err := q.db.Exec(ctx, cISourceOK, arg.Tenant, arg.Repo)
 	return err
+}
+
+const cISources = `-- name: CISources :many
+SELECT repo, last_ok_at, last_error FROM book.ci_sources WHERE tenant = $1 ORDER BY repo
+`
+
+type CISourcesRow struct {
+	Repo      string
+	LastOkAt  pgtype.Timestamptz
+	LastError string
+}
+
+func (q *Queries) CISources(ctx context.Context, tenant string) ([]CISourcesRow, error) {
+	rows, err := q.db.Query(ctx, cISources, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CISourcesRow{}
+	for rows.Next() {
+		var i CISourcesRow
+		if err := rows.Scan(&i.Repo, &i.LastOkAt, &i.LastError); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

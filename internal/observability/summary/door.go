@@ -56,6 +56,8 @@ type Counters struct {
 	CacheReadTokens int64 `json:"cache_read_tokens"`
 	// Lead is how often Lead's spec needed a correction in the window (N20).
 	Lead LeadStats `json:"lead"`
+	// CI is how long CI takes per repository and which signals the judge raised (CH2).
+	CI CIHealth `json:"ci"`
 }
 
 // Count reads the counters of the window from since.
@@ -68,8 +70,12 @@ func Count(ctx context.Context, pool *pgxpool.Pool, tenant string, since time.Ti
 	if err != nil {
 		return Counters{}, err
 	}
+	ci, err := BuildCI(ctx, pool, tenant, since, time.Now())
+	if err != nil {
+		return Counters{}, err
+	}
 	return Counters{
-		Lead: lead, Since: since, TasksCreated: r.TasksCreated, TasksFinished: r.TasksFinished,
+		Lead: lead, CI: ci, Since: since, TasksCreated: r.TasksCreated, TasksFinished: r.TasksFinished,
 		Jobs: r.Jobs, Tokens: r.Tokens, CostUSD: r.CostUsd, LimitHits: r.LimitHits, CacheReadTokens: r.CacheReadTokens,
 	}, nil
 }

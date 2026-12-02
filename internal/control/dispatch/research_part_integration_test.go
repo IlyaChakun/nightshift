@@ -191,6 +191,7 @@ func TestEveryTaskOfASplitSpecCarriesTheSpec(t *testing.T) {
 const csvButtonQuoted = `{"title":"feat: CSV export button","goal":"Export the report as CSV.","prd_path":"docs/prd/csv.md",
  "acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner clicks Export","then":"a CSV file downloads","source_quote":"Add CSV export"}],
  "tasks":[{"id":"T-2","title":"feat: CSV export button"}]}`
+
 // K8: the pull request opens with why the change exists, taken by code from the approved spec.
 func TestThePullRequestOpensWithTheIntent(t *testing.T) {
 	r, _ := leadRig(t)

@@ -36,10 +36,12 @@ var (
 	// Only spaces and tabs may stand between the word and the number, never a line break.
 	refRe = regexp.MustCompile(`(?i)(?:[\w.-]+/[\w.-]+)?#\d+\b|\b(?:pr|pull request|issue|task)[ \t]*#?\d+\b|(?:^|[^\pL])(?:задач[аиеуы]?|пр)[ \t]*[#№]?[ \t]*\d+`)
 	// pointerRe is a pointer into a document or the spec rather than a value: "AC-4", "T-1",
-	// "option 2", "вариант 1", "phase 1", "фазы 1", "section 1.2", "раздел 1.2", "item 3", "пункт 3".
-	// A step number ("step 0.1.4") is not one: it names the work itself. The live replies of
-	// 2026-12-02 (task 1038) sent finished specs back for "AC-4", "фазу 1" and "разделу 1.2".
-	pointerRe = regexp.MustCompile(`(?i)\b(?:AC|T|HS)-\d+\b|(?:^|[^\pL])(?:option|вариант[аеуы]?|phase|фаз[аеуыой]{1,2}|section|раздел[аеу]?|item|пункт[аеу]?)[ \t]*[#№]?\d+(?:\.\d+)*`)
+	// "option 2", "вариант 1", "phase 1", "фазу 1", "section 1.2", "разделом 1.2", "item 3",
+	// "пункт 3". A phase, section or item number points at where the work is described; a step
+	// number ("step 0.1.4") names the work itself and stays checked. The word stands alone: a
+	// name such as "phase2_rollout" keeps its number. A live run of 2026-12-02 sent finished
+	// specs back for "AC-4", "фазу 1" and "разделу 1.2".
+	pointerRe = regexp.MustCompile(`(?i)\b(?:AC|T|HS)-\d+\b|(?:^|[^\pL\pN_])(?:options?|вариант(?:ом|ам|а|е|у|ы)?|phases?|фаз(?:ами|ой|ам|а|е|у|ы)?|sections?|раздел(?:ом|ам|а|е|у|ы)?|items?|пункт(?:ом|ам|а|е|у|ы)?)[ \t]+[#№]?\d+(?:\.\d+)*(?:$|[^\pL\pN_])`)
 	// bareAnswerRe is an owner message that only picks an option ("2", "option 2").
 	bareAnswerRe = regexp.MustCompile(`^[^\pL\pN]*(?:option\s*|вариант\s*)?\d+[^\pL\pN]*$`)
 )
@@ -57,9 +59,9 @@ var commonAbbreviation = map[string]bool{"e.g": true, "i.e": true, "a.m": true, 
 
 // specFields are the spec's own keys: an owner who asks for "adr_paths" means the field, which the
 // spec carries as its values, not as the word.
+// Only the fields whose values specHaystack reads are listed.
 var specFields = map[string]bool{
 	"non_goals": true, "prd_path": true, "adr_paths": true, "acceptance_criteria": true, "source_quote": true,
-	"blast_radius_tags": true, "depends_on": true, "not_before": true,
 }
 
 // coverageMisses lists what the owner wrote that the spec leaves out: each number, each name or code,
@@ -115,21 +117,33 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 	return misses
 }
 
-// quoteCovered reports whether a phrase the owner quoted is in the spec: whole, or with each word's
-// stem (all but its last two letters, at least four) present, so a Russian phrase in another case
-// still matches its source quote ("Состояние системы" and "На «Состоянии системы»", task 1038).
+// quoteCovered reports whether a phrase the owner quoted is in the spec: whole, or word by word,
+// where a word of five letters or more matches a spec word that starts with its stem (all but its
+// last two letters), and a shorter word or a number matches only a whole spec word. So a Russian
+// phrase in another case still matches its source quote ("Состояние системы" and
+// "На «Состоянии системы»"), while "read-only" never matches inside "already commonly".
 func quoteCovered(phrase, have string) bool {
 	phrase = normalize(phrase)
 	if strings.Contains(have, phrase) {
 		return true
 	}
-	words := strings.FieldsFunc(phrase, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	split := func(s string) []string {
+		return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
+	haveWords := split(have)
+	words := split(phrase)
 	for _, w := range words {
 		r := []rune(w)
-		if n := max(4, len(r)-2); n < len(r) {
-			r = r[:n]
+		stem, whole := w, len(r) < 5 || strings.IndexFunc(w, unicode.IsLetter) < 0
+		if !whole {
+			stem = string(r[:max(4, len(r)-2)])
 		}
-		if !strings.Contains(have, string(r)) {
+		if !slices.ContainsFunc(haveWords, func(h string) bool {
+			if whole {
+				return h == w
+			}
+			return strings.HasPrefix(h, stem)
+		}) {
 			return false
 		}
 	}

@@ -4,7 +4,7 @@ The one list of questions that wait for the owner. Other documents link here and
 lists. Limit: 80 lines.
 
 Each entry has a question, the recommended option, whether it can be undone, and the date it was asked.
-Rule (proposed, see the first entry): an entry marked **reversible** that is older than 24 hours is taken
+Rule (the owner's project instructions, see "Taken"): an entry marked **reversible** that is older than 24 hours is taken
 with its recommended option by the session that finds it, recorded in the PR, and moved to "Taken". An
 entry about secrets, egress, schemas, gates, the review policy, a new dependency or anything
 irreversible is never taken that way.

@@ -1,6 +1,6 @@
 {
  "title": "feat: add the local compose stack with web, api and the system status screen",
- "goal": "The owner runs `docker compose up`, opens the local address and sees the empty \"Brain\" screen in the landing's dark theme and a \"System status\" screen with the versions, commit and build time of `web` and `api` (step 0.1.1). The second PR adds Prometheus, Grafana and a \"Resources\" tile.",
+ "goal": "The owner runs `docker compose up`, opens the local address and sees the empty \"Home\" screen in the landing's dark theme and a \"System status\" screen with the versions, commit and build time of `web` and `api` (step 0.1.1). The second PR adds Prometheus, Grafana and a \"Resources\" tile.",
  "merge": "owner",
  "prd_path": "docs/prd/0.1.1-local-stack.md",
  "adr_paths": ["docs/adr/0001-postgres-driver-pgx.md", "docs/adr/0002-migrations-goose.md", "docs/adr/0003-http-stdlib.md"],
@@ -15,7 +15,7 @@
   "Running `docker compose` in the worker (no Docker there; the stand check or the owner runs it)"
  ],
  "acceptance_criteria": [
-  {"id": "AC-1", "given": "a clean checkout and Docker on the owner's machine", "source_quote": "я поднимаю стек `docker compose up`, открываю приложение", "then": "the web app (Expo web) shows a header, a menu and an empty \"Brain\" main screen in the dark theme of `docs/landing/`, with no login", "when": "the owner runs `docker compose up` and opens the local address named in README"},
+  {"id": "AC-1", "given": "a clean checkout and Docker on the owner's machine", "source_quote": "я поднимаю стек `docker compose up`, открываю приложение", "then": "the web app (Expo web) shows a header, a menu and an empty \"Home\" main screen in the dark theme of `docs/landing/`, with no login", "when": "the owner runs `docker compose up` and opens the local address named in README"},
   {"id": "AC-2", "given": "the stack is running", "source_quote": "На «Состоянии системы» хватит версии, коммита и времени сборки", "then": "it shows version, commit and build time for `web` and `api`; the `api` values equal those its version endpoint returns and the values passed at build time, and a PostgreSQL tile shows whether the database answers", "when": "the owner opens \"System status\" from the menu"},
   {"id": "AC-3", "given": "PostgreSQL started by compose", "then": "goose applies the SQL migrations embedded in `api`; the first table has `tenant_id` and `user_id`, row-level security is enabled and forced, `api` connects as a non-owner role, and an integration test shows a query under one tenant returns no rows of another; the single local owner's ids are constants", "when": "`api` starts"},
   {"id": "AC-4", "given": "the commands in README", "source_quote": "тесты и Playwright-смоук проходят локально командами из README, а в CI заработают после моего диффа", "then": "formatter, linter, type checker and unit tests for Go and TypeScript pass with zero findings; in CI they run after the owner applies the protected diff", "when": "they are run locally"},

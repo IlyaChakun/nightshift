@@ -39,6 +39,29 @@ type conductorDirs struct {
 	DoorHost                           string         // the remote door binds this name's address, not loopback
 	Outbox                             *outbox.Outbox // the Lead stage speaks through it
 	Trackers                           map[string]trackerapi.Tracker
+	Wake                               *waker // a finished job wakes the conductor through it
+}
+
+// waker passes the jobs API's "a job finished" to the conductor, which starts after the API.
+type waker struct {
+	mu sync.Mutex
+	tk *dispatch.Ticker
+}
+
+func (w *waker) set(tk *dispatch.Ticker) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.tk = tk
+}
+
+// Wake asks the conductor for a pass now; before the conductor runs it does nothing.
+func (w *waker) Wake() {
+	w.mu.Lock()
+	tk := w.tk
+	w.mu.Unlock()
+	if tk != nil {
+		tk.Wake()
+	}
 }
 
 // startConductor runs the conductor loop for every tenant with a GitHub credential. It stays off without a clone
@@ -119,6 +142,9 @@ func startConductor(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, p
 			Pool: pool, Outbox: d.Outbox, Merges: forge, Health: forge, Plan: forge, Log: log,
 			CanMessageOwner: canMessageOwner,
 		},
+	}
+	if d.Wake != nil {
+		d.Wake.set(tk)
 	}
 	wg.Go(func() { tk.Run(ctx) })
 	return nil

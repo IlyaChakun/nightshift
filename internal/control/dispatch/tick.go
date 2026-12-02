@@ -56,10 +56,17 @@ type Ticker struct {
 	// (`OpenPR`), every other side effect repeats (`sideeffects_test.go`), and a canceled git
 	// is stopped with SIGTERM so that it removes its lock files (`gitops`).
 	StepTimeout time.Duration
+	// Watch is how often each tenant's loop looks for new events in the book between two ticks;
+	// zero means a second. A new event of the tenant (an owner message, a move, a rejected reply)
+	// and a Wake (a finished job) start a pass over its tasks at once instead of at the next tick.
+	// At most quickPasses such passes run between two ticks, so a step that writes an event on
+	// every pass cannot spin, and the periodic jobs (tracker, digest, health) keep the tick.
+	Watch time.Duration
 
 	mu     sync.Mutex
-	pruned map[string]string    // tenant -> UTC date of the last memory prune
-	swept  map[string]time.Time // tenant -> last preview teardown sweep
+	wakes  map[string]chan struct{} // tenant -> its loop's wake signal, made by Run
+	pruned map[string]string        // tenant -> UTC date of the last memory prune
+	swept  map[string]time.Time     // tenant -> last preview teardown sweep
 }
 
 const defaultStepTimeout = 30 * time.Minute
@@ -127,11 +134,6 @@ func (t *Ticker) Tick(ctx context.Context) {
 }
 
 func (t *Ticker) tickTenant(ctx context.Context, name string, tenant config.Tenant) {
-	tasks, err := bookdb.New(t.Pool).ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: name, States: activeStates})
-	if err != nil {
-		t.Log.ErrorContext(ctx, "conductor: listing tasks failed", "tenant", name, "error", err)
-		return
-	}
 	t.pruneMemory(ctx, name)
 	if t.Projector != nil {
 		t.Projector.Run(ctx, tenant)
@@ -150,6 +152,17 @@ func (t *Ticker) tickTenant(ctx context.Context, name string, tenant config.Tena
 		if err := t.Health.Run(ctx, tenant); err != nil {
 			t.Log.ErrorContext(ctx, "conductor: health tasks failed", "tenant", name, "error", err)
 		}
+	}
+	t.stepTenant(ctx, name, tenant)
+}
+
+// stepTenant advances each active task of the tenant once: the part of a tick that a new event
+// or a Wake runs early.
+func (t *Ticker) stepTenant(ctx context.Context, name string, tenant config.Tenant) {
+	tasks, err := bookdb.New(t.Pool).ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: name, States: activeStates})
+	if err != nil {
+		t.Log.ErrorContext(ctx, "conductor: listing tasks failed", "tenant", name, "error", err)
+		return
 	}
 	for _, task := range runningFirst(tasks) {
 		if err := t.step(ctx, tenant, task); err != nil {
@@ -228,20 +241,88 @@ func (t *Ticker) teardownPreviews(ctx context.Context, tenant config.Tenant, wai
 func (t *Ticker) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	for name, tenant := range t.Tenants {
-		wg.Go(func() {
-			tk := time.NewTicker(t.Every)
-			defer tk.Stop()
-			for {
-				t.tickTenant(ctx, name, tenant)
-				select {
-				case <-ctx.Done():
-					return
-				case <-tk.C:
-				}
-			}
-		})
+		wake := t.wakeOf(name)
+		wg.Go(func() { t.loop(ctx, name, tenant, wake) })
 	}
 	wg.Wait()
+}
+
+// quickPasses bounds the passes that events and wakes start between two ticks.
+const quickPasses = 4
+
+// loop is one tenant's loop: a full tick on the interval, and a pass over its tasks as soon as
+// the book has a new event of the tenant or a job finished (Watch, Wake).
+func (t *Ticker) loop(ctx context.Context, name string, tenant config.Tenant, wake <-chan struct{}) {
+	tk := time.NewTicker(t.Every)
+	defer tk.Stop()
+	watch := time.NewTicker(t.watchEvery())
+	defer watch.Stop()
+	q := bookdb.New(t.Pool)
+	seen, err := q.LatestEventID(ctx)
+	if err != nil {
+		t.Log.WarnContext(ctx, "conductor: reading the newest event failed; passes wait for the tick", "tenant", name, "error", err)
+	}
+	t.tickTenant(ctx, name, tenant)
+	quick := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tk.C:
+			quick = 0
+			t.tickTenant(ctx, name, tenant)
+		case <-wake:
+			if quick < quickPasses {
+				quick++
+				t.stepTenant(ctx, name, tenant)
+			}
+		case <-watch.C:
+			if quick >= quickPasses {
+				continue
+			}
+			ev, err := q.EventsSince(ctx, bookdb.EventsSinceParams{After: seen, Tenant: name})
+			if err != nil {
+				continue
+			}
+			seen = ev.Latest
+			if ev.Mine {
+				quick++
+				t.stepTenant(ctx, name, tenant)
+			}
+		}
+	}
+}
+
+// wakeOf makes the wake signal of a tenant's loop.
+func (t *Ticker) wakeOf(name string) <-chan struct{} {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.wakes == nil {
+		t.wakes = map[string]chan struct{}{}
+	}
+	c := make(chan struct{}, 1)
+	t.wakes[name] = c
+	return c
+}
+
+// Wake asks every tenant's loop for a pass over its tasks now, as when a worker finished a job
+// whose result waits to be read. It never blocks; a loop that already has a wake pending keeps one.
+func (t *Ticker) Wake() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, c := range t.wakes {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (t *Ticker) watchEvery() time.Duration {
+	if t.Watch > 0 {
+		return t.Watch
+	}
+	return time.Second
 }
 
 // runningFirst puts the tasks that are already past the queue before the queued ones, each

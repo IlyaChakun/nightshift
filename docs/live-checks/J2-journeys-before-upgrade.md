@@ -9,7 +9,7 @@ Expect: each line reads `journey <name>: task #N in released: ok`, or the run fa
 
 Item J5: each spec of the run says `merge: factory` (or goes back once with that choice), so `large-doc` ends in `released`, not `human_review`.
 
-Item J7: `spec-edit` reaches `released` without an acceptance escalation; a journey that stops names the reason from the task's newest card.
+Item J9: `spec-edit` reaches `released` without an acceptance escalation; a journey that stops names the reason from the task's newest card.
 
 The thread note of #529 ("Builder opened pull request #N") is what satisfies `pr_in_thread`.
 

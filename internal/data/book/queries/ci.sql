@@ -65,7 +65,7 @@ SELECT repo, workflow, wait FROM (
     FROM book.ci_jobs
     WHERE tenant = @tenant AND run_created_at >= @since AND run_attempt = 1 AND event LIKE 'pull_request%'
     GROUP BY repo, workflow, run_id
-    HAVING bool_and(conclusion = 'success')
+    HAVING bool_and(conclusion IN ('success', 'neutral'))
 ) x
 WHERE rn <= 45
 ORDER BY repo, workflow, created, run_id;

@@ -140,8 +140,12 @@ func FlakyRuns(runs [][]string) int {
 	return n
 }
 
-// JudgeFlaky says flaky when FlakyRuns reaches 3 of the job's last 30 runs.
+// JudgeFlaky says flaky when FlakyRuns reaches 3 of the job's last 30 runs; a job with fewer than
+// 30 runs is still learning.
 func JudgeFlaky(runs [][]string) CIState {
+	if len(runs) < ciMinSamples {
+		return CILearning
+	}
 	if FlakyRuns(runs) >= ciFlakyRuns {
 		return CIFlaky
 	}
@@ -254,7 +258,7 @@ func BuildCI(ctx context.Context, pool *pgxpool.Pool, tenant string, since, now 
 
 // clean makes a tenant's name safe to show: one line, no quote marks, bounded.
 func clean(s string) string {
-	s = strings.NewReplacer("`", "'", "*", "", "_", " ", "<", "", ">", "", "|", "/").Replace(s)
+	s = strings.NewReplacer("`", "'", "*", "", "<", "", ">", "", "|", "/").Replace(s)
 	return short(s, ciNameLen)
 }
 
@@ -344,9 +348,15 @@ func (b *ciBuilder) repo(name string) *CIRepo {
 
 func (b *ciBuilder) health() CIHealth {
 	slices.Sort(b.names)
-	h := CIHealth{Signals: b.signals}
+	h := CIHealth{}
 	for _, n := range b.names {
 		h.Repos = append(h.Repos, *b.byRepo[n])
+	}
+	// A repository the factory cannot read has no judgment: its stored rows are old.
+	for _, sg := range b.signals {
+		if b.byRepo[sg.Repo].Unknown == "" {
+			h.Signals = append(h.Signals, sg)
+		}
 	}
 	return h
 }
@@ -354,7 +364,8 @@ func (b *ciBuilder) health() CIHealth {
 func (b *ciBuilder) addSources(rows []bookdb.CISourcesRow) {
 	for _, s := range rows {
 		r := b.repo(s.Repo)
-		if !s.LastOkAt.Valid {
+		// Numbers from before a failed read are stale: the repository shows as unknown.
+		if !s.LastOkAt.Valid || s.LastError != "" {
 			r.Unknown = short(s.LastError, 120)
 		}
 	}
@@ -411,7 +422,7 @@ func (b *ciBuilder) addWaits(rows []bookdb.CIRunWaitsRow) {
 		xs := by[k]
 		recent := xs[max(0, len(xs)-ciRecent):]
 		w := &CIWait{Workflow: k.workflow, State: waitState(xs), Median: median(recent), P90: p90(recent)}
-		if len(xs) > ciRecent {
+		if len(xs) >= ciRecent+ciBaseline {
 			w.Before = median(baseline(xs))
 		}
 		if r := b.repo(k.repo); r.Wait == nil || w.Median > r.Wait.Median {

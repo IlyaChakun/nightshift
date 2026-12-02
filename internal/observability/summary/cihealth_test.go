@@ -103,6 +103,12 @@ const gitCancel = "cancel" + "led"
 
 func TestFlakyRuns(t *testing.T) {
 	t.Parallel()
+	pad := func(runs [][]string) [][]string { // a job with 30 runs: the ones given, then passes
+		for len(runs) < 30 {
+			runs = append(runs, []string{"success"})
+		}
+		return runs
+	}
 	ff := []string{"failure", "success"} // failed, rerun, passed on the same commit
 	cases := []struct {
 		name string
@@ -116,8 +122,11 @@ func TestFlakyRuns(t *testing.T) {
 		{"a timeout then a pass counts", [][]string{{"timed_out", "success"}, ff, ff}, CIFlaky},
 		{"a cancel then a pass does not", [][]string{{gitCancel, "success"}, {gitCancel, "success"}, {gitCancel, "success"}}, CIOK},
 	}
+	if got := JudgeFlaky([][]string{ff, ff, ff}); got != CILearning {
+		t.Errorf("a job with 3 runs is learning, got %s", got)
+	}
 	for _, c := range cases {
-		if got := JudgeFlaky(c.runs); got != c.want {
+		if got := JudgeFlaky(pad(c.runs)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
@@ -171,9 +180,13 @@ func TestCILines(t *testing.T) {
 func insertJob(t *testing.T, q *bookdb.Queries, repo string, run int64, attempt int32, job, event, conclusion string, started time.Time, secs int) {
 	t.Helper()
 	ts := func(at time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: at, Valid: true} }
+	created := started
+	if attempt > 1 {
+		created = started.Add(-30 * time.Minute) // a rerun starts 30 minutes after its run was created
+	}
 	if _, err := q.CIInsertJob(t.Context(), bookdb.CIInsertJobParams{
-		Tenant: "example-solo", Repo: repo, RunID: run, RunAttempt: attempt, JobID: run*100 + int64(attempt)*10 + int64(len(job)), Workflow: "verify", Job: job, Event: event,
-		OnDefault: false, HeadSha: "abc", Conclusion: conclusion, StartedAt: ts(started), CompletedAt: ts(started.Add(time.Duration(secs) * time.Second)), RunCreatedAt: ts(started),
+		Tenant: "example-solo", Repo: repo, RunID: run, RunAttempt: attempt, JobID: run*1000 + int64(attempt)*100 + int64(len(job))*10 + int64(job[0]%10), Workflow: "verify", Job: job, Event: event,
+		OnDefault: false, HeadSha: "abc", Conclusion: conclusion, StartedAt: ts(started), CompletedAt: ts(started.Add(time.Duration(secs) * time.Second)), RunCreatedAt: ts(created),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +196,7 @@ func seedCIBook(t *testing.T, q *bookdb.Queries, now time.Time) {
 	t.Helper()
 	const repo = "example/app"
 	// 50 pull request runs, an hour apart: job `test` takes 100 s, then 200 s for the last 10;
-	// job `lint` is steady; every run waits as long as its test job. In runs 3, 5 and 7 `e2e` failed
+	// job `lint` is steady; every run waits as long as its test job. In runs 31, 34 and 37 `e2e` failed
 	// and passed on the rerun.
 	for i := range 50 {
 		at := now.Add(-time.Duration(50-i) * time.Hour)
@@ -194,9 +207,11 @@ func seedCIBook(t *testing.T, q *bookdb.Queries, now time.Time) {
 		run := int64(i + 1)
 		insertJob(t, q, repo, run, 1, "test", "pull_request", "success", at, secs)
 		insertJob(t, q, repo, run, 1, "lint", "pull_request", "success", at, 40)
-		if i == 3 || i == 5 || i == 7 {
+		if i == 30 || i == 33 || i == 36 {
 			insertJob(t, q, repo, run, 1, "e2e", "pull_request", "failure", at, 60)
 			insertJob(t, q, repo, run, 2, "e2e", "pull_request", "success", at.Add(30*time.Minute), 60)
+		} else {
+			insertJob(t, q, repo, run, 1, "e2e", "pull_request", "success", at, 60)
 		}
 	}
 	// A young repository, one that cannot be read, and a push to another branch.

@@ -24,6 +24,8 @@ irreversible is never taken that way.
 
 ## Taken
 
+- 2026-12-02 (owner, project chat 18:09 UTC: research how Lead is checked, "take the decision and improve"; decided by the research thread): Lead gets measured before it gets a second reviewer. Build N20 (Lead numbers from the book), N21 (real misses as graded cases, run and recorded on every Lead change) and N22 (a basis names files that exist), in that order (`docs/plan/phase-5/`). No second model reviews a spec before Approve for now, and the `reader` stays off: on market-brain one spec card of six passed clean, and all five misses were rules of the factory that a prompt fact or a code check covers. Revisit at 10 spec cards with a clean share under 70% and misses of judgment (`docs/research/lead-quality.md`). Lessons from past tasks stay in the knowledge stream (K3, K6).
+
 - 2026-12-02 (owner, 14:31 UTC, relayed by the coordinator): question 25 taken: the install proxy allows `unofficial-builds.nodejs.org`, so a project that pins Node gets its musl build (#552); the root cause and its fix are in #553 (ADR 0030).
 
 - 2026-12-02 (recorded by the audit thread from existing evidence): question 1, the 24-hour rule, stands in the owner's project instructions ("Reversible items there take the recommended option after 24 hours without an answer"); question 23, GitHub auto-merge, is on (`gh api repos/IlyaChakun/nightshift` gives `allow_auto_merge: true`); question 7 is answered live: decisions on market-brain task 1038 came from a claude.ai connector through the tunnel with the actor `mcp-remote:<owner>` (`docs/live-checks/I10-door-decisions.md`).

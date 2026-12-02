@@ -20,6 +20,7 @@ type ciSource struct {
 	jobs     map[int64][]codehost.JobAttempt
 	fail     map[string]error
 	jobCalls []int64
+	badRun   int64
 	done     chan struct{}
 }
 
@@ -45,6 +46,9 @@ func (s *ciSource) RunJobs(_ context.Context, _ string, id int64) ([]codehost.Jo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.jobCalls = append(s.jobCalls, id)
+	if id == s.badRun {
+		return nil, errors.New("github: 502")
+	}
 	return s.jobs[id], nil
 }
 
@@ -292,5 +296,43 @@ func TestCIHistoryRunReadsInTheBackgroundOnceAnHour(t *testing.T) {
 	}
 	if n := len(src.done); n != 0 {
 		t.Fatalf("%d extra reads", n)
+	}
+}
+
+func TestCIHistoryOneBadRunDoesNotBlockNewerOnes(t *testing.T) {
+	db := pgtest.Start(t)
+	pool := db.ServicePool(t)
+	tenant := soloTenant()
+	repo := "example-owner/example-solo"
+	src := &ciSource{badRun: 1}
+	for i := range 3 {
+		at := ciNow.Add(-time.Duration(3-i) * time.Hour)
+		src.add(repo, int64(i+1), at, ciJob("test", "success", at, 60))
+	}
+	h := &periodic.CIHistory{Pool: pool, Source: src, Now: func() time.Time { return ciNow }}
+	if err := h.Collect(t.Context(), tenant); err == nil {
+		t.Fatal("the bad run raised no error")
+	}
+	if n := countRows(t, db, "ci_runs"); n != 2 {
+		t.Fatalf("ci_runs = %d, want the 2 good runs stored past the bad one", n)
+	}
+}
+
+func TestCIHistoryDormantRepositoryIsNotReadAgainEveryHour(t *testing.T) {
+	db := pgtest.Start(t)
+	pool := db.ServicePool(t)
+	tenant := soloTenant()
+	repo := "example-owner/example-solo"
+	src := &ciSource{}
+	old := ciNow.Add(-200 * 24 * time.Hour)
+	src.add(repo, 1, old, ciJob("test", "success", old, 60))
+	h := &periodic.CIHistory{Pool: pool, Source: src, Now: func() time.Time { return ciNow }}
+	for range 2 {
+		if err := h.Collect(t.Context(), tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := src.calls(); n != 0 {
+		t.Fatalf("%d job calls for runs older than the retention, want 0", n)
 	}
 }

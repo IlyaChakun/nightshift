@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
@@ -27,7 +28,7 @@ type historyRunDoc struct {
 }
 
 // CompletedRuns lists the completed workflow runs created at or after since, newest first, at
-// most limit. The list needs the Actions read right; without it the error says so and the caller
+// most limit. A pull request run is never on the default branch, whatever its head branch is called: a fork's branch may be named like it. The list needs the Actions read right; without it the error says so and the caller
 // shows the repository as unknown, not as one without runs.
 func (c *Client) CompletedRuns(ctx context.Context, repo string, since time.Time, limit int) ([]codehost.WorkflowRun, error) {
 	base, err := repoPath(repo)
@@ -58,7 +59,7 @@ func (c *Client) CompletedRuns(ctx context.Context, repo string, since time.Time
 			}
 			out = append(out, codehost.WorkflowRun{
 				ID: r.ID, Workflow: bound(r.Name), Event: bound(r.Event), Branch: bound(r.HeadBranch),
-				OnDefault: doc.DefaultBranch != "" && r.HeadBranch == doc.DefaultBranch,
+				OnDefault: doc.DefaultBranch != "" && r.HeadBranch == doc.DefaultBranch && !strings.HasPrefix(r.Event, "pull_request"),
 				HeadSHA:   r.HeadSHA, Attempt: max1(r.Attempt), CreatedAt: r.CreatedAt,
 			})
 		}

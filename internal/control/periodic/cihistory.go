@@ -22,6 +22,8 @@ import (
 const (
 	// ciEvery is how often a tenant's repositories are read.
 	ciEvery = time.Hour
+	// ciRetry is when a failed read is tried again.
+	ciRetry = 10 * time.Minute
 	// ciFirstRuns is how many runs a repository's first read takes, so a new tenant starts with
 	// history.
 	ciFirstRuns = 100
@@ -80,6 +82,10 @@ func (h *CIHistory) Run(ctx context.Context, t config.Tenant) error {
 		}()
 		if err := h.Collect(ctx, t); err != nil && ctx.Err() == nil {
 			h.log().ErrorContext(ctx, "ci history not read", "tenant", t.Name, "error", err)
+			// A failed read is tried again in ten minutes, not in an hour.
+			h.mu.Lock()
+			h.last[t.Name] = h.now().Add(ciRetry - ciEvery)
+			h.mu.Unlock()
 		}
 	}()
 	return nil
@@ -93,7 +99,7 @@ func (h *CIHistory) Collect(ctx context.Context, t config.Tenant) error {
 	var errs error
 	for _, r := range t.Repos {
 		repo := config.RepoName(r)
-		if err := h.collectRepo(ctx, q, t.Name, repo); err != nil {
+		if err := h.collectRepo(ctx, q, t.Name, repo, now); err != nil {
 			errs = errors.Join(errs, fmt.Errorf("%s: %w", repo, err))
 			text := []rune(err.Error())
 			if len(text) > ciMaxError {
@@ -118,7 +124,7 @@ func (h *CIHistory) Collect(ctx context.Context, t config.Tenant) error {
 	return errs
 }
 
-func (h *CIHistory) collectRepo(ctx context.Context, q *bookdb.Queries, tenant, repo string) error {
+func (h *CIHistory) collectRepo(ctx context.Context, q *bookdb.Queries, tenant, repo string, now time.Time) error {
 	newest, err := q.CINewestRun(ctx, bookdb.CINewestRunParams{Tenant: tenant, Repo: repo})
 	if err != nil {
 		return err
@@ -127,6 +133,8 @@ func (h *CIHistory) collectRepo(ctx context.Context, q *bookdb.Queries, tenant, 
 	limit, listed := ciMoreRuns, ciListRuns
 	if newest.Runs == 0 {
 		limit, listed = ciFirstRuns, ciFirstRuns
+		// Nothing older than the retention is read: it would be pruned and read again every hour.
+		since = now.Add(-ciKeep)
 	} else {
 		since = newest.Newest.Time.Add(-ciLookback)
 	}
@@ -135,7 +143,7 @@ func (h *CIHistory) collectRepo(ctx context.Context, q *bookdb.Queries, tenant, 
 		return err
 	}
 	known := map[int64]int32{}
-	if !since.IsZero() {
+	if newest.Runs > 0 {
 		rows, err := q.CIRunsRead(ctx, bookdb.CIRunsReadParams{Tenant: tenant, Repo: repo, Since: pgtype.Timestamptz{Time: since, Valid: true}})
 		if err != nil {
 			return err
@@ -148,6 +156,7 @@ func (h *CIHistory) collectRepo(ctx context.Context, q *bookdb.Queries, tenant, 
 	// reaches through the look-back.
 	slices.SortFunc(runs, func(a, b codehost.WorkflowRun) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	read := 0
+	var errs error
 	for _, run := range runs {
 		if at, ok := known[run.ID]; ok && int(at) >= run.Attempt {
 			continue
@@ -156,11 +165,13 @@ func (h *CIHistory) collectRepo(ctx context.Context, q *bookdb.Queries, tenant, 
 			break
 		}
 		read++
+		// One run the code host will not give does not hold back the newer ones; it is tried
+		// again at the next read and the error marks the repository.
 		if err := h.storeRun(ctx, q, tenant, repo, run); err != nil {
-			return fmt.Errorf("run %d: %w", run.ID, err)
+			errs = errors.Join(errs, fmt.Errorf("run %d: %w", run.ID, err))
 		}
 	}
-	return nil
+	return errs
 }
 
 // storeRun stores the jobs of a run and then marks the run read, so an interrupted read repeats

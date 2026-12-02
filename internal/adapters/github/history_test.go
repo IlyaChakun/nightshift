@@ -100,3 +100,13 @@ func TestHistoryNamesAreBounded(t *testing.T) {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 }
+
+func TestForkPullRequestNamedMainIsNotOnTheDefaultBranch(t *testing.T) {
+	t.Parallel()
+	c, srv := setup(t)
+	srv.AddRun(repo, fake.HistoryRun{ID: 1, Workflow: "verify", Event: "pull_request", Branch: "main", Created: t0})
+	runs, err := c.CompletedRuns(t.Context(), repo, time.Time{}, 10)
+	if err != nil || len(runs) != 1 || runs[0].OnDefault {
+		t.Fatalf("runs = %+v, %v; a pull request run from a branch called main is not on the default branch", runs, err)
+	}
+}

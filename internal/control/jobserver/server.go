@@ -51,6 +51,9 @@ type Server struct {
 	ClaimableProviders map[string]BillingIdentity
 	ProviderCaps       map[string]int
 	TenantWeights      map[string]float64
+	// Completed, when set, is called with the job's tenant after its result is in the book, so
+	// the conductor reads it now instead of at its next tick. It must not block.
+	Completed func(tenant string)
 
 	validatorOnce sync.Once
 	validator     *config.Validator
@@ -431,6 +434,9 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(r.Context()); err != nil {
 		s.internal(w, r, err)
 		return
+	}
+	if s.Completed != nil {
+		s.Completed(job.Tenant)
 	}
 	reply(w, http.StatusOK, map[string]string{"state": state})
 }

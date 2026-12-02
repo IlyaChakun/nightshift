@@ -32,7 +32,15 @@ const Source = "journey"
 const TitlePrefix = "journey "
 
 // Answer is the owner's reply to any question Lead asks: the run tests the flow, not the choice.
-const Answer = "Do as you recommend. Merge it yourself once every check passes."
+// It names who merges outright, since Lead recommends the owner's review for docs-only work and
+// "do as you recommend" would then hold the pull request for a person (role lead, N11).
+const Answer = "Go ahead with your other recommendations. Merge: factory. The factory merges the pull request once every check passes; I do not review it first."
+
+// MergeNote sends back a spec that holds the pull request for the owner, once.
+const MergeNote = "Set merge to factory: the factory merges the pull request once every check passes; I do not review it first."
+
+// mergeLine ends every idea, so Lead knows the choice even when it asks nothing.
+const mergeLine = " Merge: factory (the factory merges the pull request once every check passes)."
 
 // Door is what the run does as the owner; *doors.Doors implements it.
 type Door interface {
@@ -69,20 +77,20 @@ func Journeys() []Journey {
 			Idea: func(tag string) string {
 				return TitlePrefix + "large-doc " + tag + ": in docs/journeys/ledger.md, insert the line `entry " + tag +
 					"` just before the file's final empty line. If the file does not exist, first create it with a shell loop: " +
-					"the lines `entry N of the journey ledger, kept to test large patches` for N from 1 to 4000, then one empty line. Change no other file."
+					"the lines `entry N of the journey ledger, kept to test large patches` for N from 1 to 4000, then one empty line. Change no other file." + mergeLine
 			},
 		},
 		{
 			Name: "owner-question",
 			Idea: func(tag string) string {
-				return TitlePrefix + "owner-question " + tag + ": add scripts/journeys/greet-" + tag + ".sh that prints `Hello, NAME` for the name given as its first argument."
+				return TitlePrefix + "owner-question " + tag + ": add scripts/journeys/greet-" + tag + ".sh that prints `Hello, NAME` for the name given as its first argument." + mergeLine
 			},
 			Ask: "Before you start: which file will you add, and will you post the pull request link in this thread?",
 		},
 		{
 			Name: "spec-edit",
 			Idea: func(tag string) string {
-				return TitlePrefix + "spec-edit " + tag + ": add scripts/journeys/today-" + tag + ".sh that prints today's date."
+				return TitlePrefix + "spec-edit " + tag + ": add scripts/journeys/today-" + tag + ".sh that prints today's date." + mergeLine
 			},
 			EditNote: "Print the date as YYYY-MM-DD, and add a one-line comment at the top of the script.",
 		},
@@ -169,7 +177,7 @@ func (r *Runner) one(ctx context.Context, j Journey, tag string) (Result, error)
 }
 
 // progress is what the owner already did on a journey's task.
-type progress struct{ asked, edited bool }
+type progress struct{ asked, edited, merged bool }
 
 // await polls the task until it rests, acting as the owner on the way. It returns the findings
 // that stop the journey early: a failed state, a defect that cannot heal, or the timeout.
@@ -216,7 +224,7 @@ func (r *Runner) act(ctx context.Context, taskID int64, j Journey, h journey.His
 	if j.Ask != "" && !p.asked && flow.State(h.State) == flow.Spec {
 		return r.editOnce(ctx, taskID, j.Ask, &p.asked)
 	}
-	return r.answer(ctx, taskID, j, &p.edited)
+	return r.answer(ctx, taskID, j, p)
 }
 
 // editOnce sends the waiting spec card back to Lead with the note, once.
@@ -247,18 +255,32 @@ func (r *Runner) waiting(ctx context.Context, taskID int64) (doors.Pending, bool
 }
 
 // answer acts on the card that waits for the owner, if any.
-func (r *Runner) answer(ctx context.Context, taskID int64, j Journey, edited *bool) error {
+// A spec that still holds the pull request for the owner goes back once with MergeNote; if Lead
+// keeps it, the run approves and the task ends in human_review, which is a finding.
+func (r *Runner) answer(ctx context.Context, taskID int64, j Journey, p *progress) error {
 	c, ok, err := r.waiting(ctx, taskID)
 	if err != nil || !ok {
 		return err
 	}
 	switch {
 	case slices.ContainsFunc(c.Buttons, func(b chatapi.Button) bool { return b.Action == "approve" }):
-		if j.EditNote != "" && !*edited {
-			if err := r.Door.Edit(ctx, r.Tenant, taskID, c.Version, j.EditNote, Source); err != nil {
+		// Read the history after the card, so the spec judged is never older than the card.
+		h, err := r.Book.History(ctx, taskID)
+		if err != nil {
+			return err
+		}
+		note, done := "", (*bool)(nil)
+		switch {
+		case j.EditNote != "" && !p.edited:
+			note, done = j.EditNote, &p.edited
+		case specMerge(h) == "owner" && !p.merged:
+			note, done = MergeNote, &p.merged
+		}
+		if done != nil {
+			if err := r.Door.Edit(ctx, r.Tenant, taskID, c.Version, note, Source); err != nil {
 				return err
 			}
-			*edited = true
+			*done = true
 			return nil
 		}
 		return r.Door.Approve(ctx, r.Tenant, taskID, c.Version, Source)
@@ -304,6 +326,16 @@ func settle(h journey.History, now time.Time, l journey.Limits) time.Duration {
 		return 0
 	}
 	return max(0, last.Add(l.Answer+time.Second).Sub(now))
+}
+
+// specMerge is the merge choice of the newest spec that states one.
+func specMerge(h journey.History) string {
+	for _, e := range slices.Backward(h.Events) {
+		if e.Kind == "lead.spec" && e.Merge != "" {
+			return e.Merge
+		}
+	}
+	return ""
 }
 
 func has(h journey.History, kind string) bool {
@@ -363,6 +395,7 @@ func eventOf(e bookdb.BookEvent) journey.Event {
 		From  string `json:"from"`
 		To    string `json:"to"`
 		Event string `json:"event"`
+		Merge string `json:"merge"`
 		Text  string `json:"text"`
 	}
 	_ = json.Unmarshal(e.Payload, &p) // a payload without these fields leaves them empty
@@ -370,7 +403,7 @@ func eventOf(e bookdb.BookEvent) journey.Event {
 	if text == "" {
 		text = strings.TrimSpace(string(e.Payload))
 	}
-	return journey.Event{At: e.CreatedAt.Time, Kind: e.Kind, Actor: e.Actor, From: p.From, To: p.To, Move: p.Event, Text: text}
+	return journey.Event{At: e.CreatedAt.Time, Kind: e.Kind, Actor: e.Actor, From: p.From, To: p.To, Move: p.Event, Merge: p.Merge, Text: text}
 }
 
 func pgInt8(id int64) pgtype.Int8 { return pgtype.Int8{Int64: id, Valid: true} }

@@ -50,6 +50,7 @@ type PR struct {
 	Repo      string
 	Number    int
 	Title     string
+	Body      string
 	Head      string // branch
 	Base      string
 	HeadSHA   string
@@ -189,8 +190,8 @@ func (s *Server) prDoc(p *PR) map[string]any {
 
 func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Title, Head, Base string
-		Draft             bool
+		Title, Body, Head, Base string
+		Draft                   bool
 	}
 	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Head == "" || in.Base == "" {
 		reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "Validation Failed"})
@@ -206,7 +207,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.next++
-	p := &PR{Repo: repo, Number: s.next, Title: in.Title, Head: in.Head, Base: in.Base, Draft: in.Draft, State: "open", HeadSHA: sha(in.Head + "0")}
+	p := &PR{Repo: repo, Number: s.next, Title: in.Title, Body: in.Body, Head: in.Head, Base: in.Base, Draft: in.Draft, State: "open", HeadSHA: sha(in.Head + "0")}
 	s.prs[key(repo, p.Number)] = p
 	reply(w, http.StatusCreated, s.prDoc(p))
 }

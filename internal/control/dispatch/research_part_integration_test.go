@@ -191,3 +191,34 @@ func TestEveryTaskOfASplitSpecCarriesTheSpec(t *testing.T) {
 const csvButtonQuoted = `{"title":"feat: CSV export button","goal":"Export the report as CSV.","prd_path":"docs/prd/csv.md",
  "acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner clicks Export","then":"a CSV file downloads","source_quote":"Add CSV export"}],
  "tasks":[{"id":"T-2","title":"feat: CSV export button"}]}`
+// K8: the pull request opens with why the change exists, taken by code from the approved spec.
+func TestThePullRequestOpensWithTheIntent(t *testing.T) {
+	r, _ := leadRig(t)
+	r.advance()
+	r.leadSays(specReply(csvStorageOnly))
+	r.advance()
+	inbox := &doors.Inbox{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	if err := inbox.Handle(t.Context(), r.tenant, chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "approve", TaskID: itoa(r.task.ID), CardVersion: int(r.task.Version)}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance() // Builder starts
+	r.finish(r.patchFor("feature.txt", "done\n"))
+	r.advance()
+	pr, ok := r.twin.PR("example/app", int(r.task.PrNumber.Int32))
+	if want := "Intent: Store the CSV export runs with pgx and goose.\n\nAdds the feature."; !ok || pr.Body != want {
+		t.Fatalf("pull request body %q, want %q", pr.Body, want)
+	}
+}
+
+// A task without a spec takes its intent from the first line of the owner's request.
+func TestAnIntentWithoutASpecIsTheRequest(t *testing.T) {
+	r := newRig(t)
+	r.say("task_created", "Add a feature\n\nwith a test")
+	r.advance()
+	r.finish(r.patchFor("feature.txt", "done\n"))
+	r.advance()
+	if pr, _ := r.twin.PR("example/app", 1); pr.Body != "Intent: Add a feature\n\nAdds the feature." {
+		t.Fatalf("pull request body %q", pr.Body)
+	}
+}

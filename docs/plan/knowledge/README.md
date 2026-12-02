@@ -6,8 +6,8 @@ Done when: on a real tenant a planned step reaches Builder after at most two Lea
 
 ## Status
 
-- Last done: K9, every task of a split spec carries the spec (live check pending).
-- Next: K8, then K2.
+- Last done: K8, every factory pull request opens with `Intent:` (live check pending); before it K9.
+- Next: K2.
 - Open: none for the owner.
 
 ## Rules for this stream
@@ -40,7 +40,7 @@ Order: K9, K8 and K2 first; K2 removes the measured waste; K3 makes history find
 - [ ] K5. `feat(context): earlier work in Builder's and Verifier's prompt` — one prompt part of at most 150 words: up to three outcomes that match the spec goal, and the rules that fired before on the paths the spec names (`book.findings`). Builder reads visibility `all`, Verifier also `lead_verifier`. Only `active` documents. A book event records which documents each job got, which later feeds the search eval of design section 13. T1, T4. Live check: a recorded Builder job whose prompt names an earlier task.
 - [ ] K6. `feat(search): factory lessons for every tenant` — a folder of lesson cards in this repository (symptom, cause, fix, how to notice; a word cap; no tenant, repository or person name). `nightshift` indexes them at start under a reserved factory scope; every reader's search adds that scope. A lesson arrives only by a reviewed PR here (design section 28). First cards come from real runs, written neutrally: a lockfile declared and absent, a spec that sends a Builder to protected paths, a stack the worker cannot start. T1 for the card format, T3 that two tenants find the same lesson and neither finds the other's outcome.
 - [ ] K7. `chore(book): no dead memory` — agent `notes[]` become `note` documents with status `proposed` (found at the doors as unverified, never in a prompt); `book.decisions`, which nothing writes, is dropped in a migration. T1, T3.
-- [ ] K8. `feat(pr): the intent line` — source: the owner, 2026-12-02. Every pull request the factory opens starts with one line `Intent:` that code takes from the spec's goal, before Builder's summary (`internal/control/dispatch/build.go` passes the summary as the body today), so a reader sees why the change exists first. The task outcome of K3 carries the same line. T1, a T4 assertion on the twin's pull request body. Live check: the next factory pull request.
+- [x] K8. `feat(pr): the intent line` — source: the owner, 2026-12-02. Every pull request the factory opens starts with one line `Intent:` that code takes from the spec's goal, before Builder's summary (`internal/control/dispatch/build.go` passes the summary as the body today), so a reader sees why the change exists first. The task outcome of K3 carries the same line. Built: a task without a spec takes the first line of the owner's request; the line is capped at 300 characters. T4 `TestThePullRequestOpensWithTheIntent`, `TestAnIntentWithoutASpecIsTheRequest`; the outcome line comes with K3. Merged, live check pending: [`K8-intent-line.md`](../../live-checks/K8-intent-line.md).
 
 ## Not in this stream
 

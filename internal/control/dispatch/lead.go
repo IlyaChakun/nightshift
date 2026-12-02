@@ -736,6 +736,52 @@ func (c *Conductor) specOf(ctx context.Context, task bookdb.BookTask) string {
 	return ""
 }
 
+// maxIntentRunes bounds the intent line of a pull request: one sentence, not the spec.
+const maxIntentRunes = 300
+
+// intentLine opens the body of a task's pull request with why the change exists (K8, the owner,
+// 2026-12-02): the goal of the approved spec, or the first line of the owner's request for a task
+// without one. Code writes it, so a reader sees the meaning before Builder's summary.
+func (c *Conductor) intentLine(ctx context.Context, task bookdb.BookTask) string {
+	intent := c.goalOf(ctx, task)
+	if intent == "" {
+		intent, _, _ = strings.Cut(c.requestOf(ctx, task), "\n")
+	}
+	intent = strings.Join(strings.Fields(intent), " ")
+	if intent == "" {
+		return ""
+	}
+	if r := []rune(intent); len(r) > maxIntentRunes {
+		intent = string(r[:maxIntentRunes]) + "…"
+	}
+	return "Intent: " + intent + "\n\n"
+}
+
+// goalOf is the goal of the spec a task was built from: its own newest spec, or the split spec
+// that made it.
+func (c *Conductor) goalOf(ctx context.Context, task bookdb.BookTask) string {
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return ""
+	}
+	raw, _, _ := c.splitSpec(ctx, task, events)
+	for _, e := range slices.Backward(events) {
+		if raw != nil {
+			break
+		}
+		if e.Kind == eventLeadSpec {
+			raw = e.Payload
+		}
+	}
+	var s struct {
+		Goal string `json:"goal"`
+	}
+	if raw == nil || json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s.Goal
+}
+
 // maxRequestRunes bounds the owner's text in Builder's prompt; a paste of a whole document
 // belongs in the repository, not in the task.
 const maxRequestRunes = 8000

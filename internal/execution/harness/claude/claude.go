@@ -30,7 +30,16 @@ const (
 	Subscription Auth = "subscription"
 	// APIKey runs with --bare and ANTHROPIC_API_KEY from RunRequest.Env.
 	APIKey Auth = "api_key"
+	// OrgAPIKey is an organization's API key, for example a company's on a work instance. The
+	// CLI runs it exactly like APIKey; the name keeps it apart in providers.yaml and pools.
+	OrgAPIKey Auth = "org_api_key" //nolint:gosec // the name of an auth mode, not a credential
 )
+
+// Known reports whether the adapter can run this auth mode.
+func (a Auth) Known() bool { return a == Subscription || a == APIKey || a == OrgAPIKey }
+
+// usesAPIKey reports whether the run pays with an API key: bare, with ANTHROPIC_API_KEY only.
+func (a Auth) usesAPIKey() bool { return a == APIKey || a == OrgAPIKey }
 
 // overrides are variables that would make the CLI ignore the subscription.
 var overrides = []string{
@@ -96,7 +105,7 @@ func toolSchema(raw []byte) ([]byte, error) {
 // Args builds the command line for a request. The prompt goes through stdin, never argv.
 func (h *Harness) Args(req harness.RunRequest) []string {
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompts", "none"}
-	if h.Auth == APIKey {
+	if h.Auth.usesAPIKey() {
 		args = append(args, "--bare")
 	}
 	if h.Model != "" {

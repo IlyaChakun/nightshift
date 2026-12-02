@@ -126,7 +126,7 @@ func TestEnvDropsTheKeysOfOtherProviders(t *testing.T) {
 	req.Env["http_proxy"] = "http://preview:3128"
 	req.Env["no_proxy"] = "localhost"
 	req.Env["OTEL_TRACES_EXPORTER"] = "otlp"
-	for _, auth := range []claude.Auth{claude.Subscription, claude.APIKey} {
+	for _, auth := range []claude.Auth{claude.Subscription, claude.APIKey, claude.OrgAPIKey} {
 		env := (&claude.Harness{Auth: auth}).Env(req)
 		for _, e := range env {
 			if strings.Contains(e, "sk-openai") || strings.Contains(e, "sk-deepseek") {
@@ -157,6 +157,20 @@ func TestArgsByAuthAndRole(t *testing.T) {
 	}
 	if env := api.Env(req); !slices.Contains(env, "ANTHROPIC_API_KEY=sk-must-not-leak") {
 		t.Errorf("the API provider lost its key: %v", env)
+	}
+}
+
+// An organization's API key (a work instance) runs like any API key: bare, with the key and
+// never the subscription token.
+func TestOrgAPIKeyRunsBare(t *testing.T) {
+	req := request(t)
+	org := &claude.Harness{Auth: claude.OrgAPIKey}
+	if args := strings.Join(org.Args(req), " "); !strings.Contains(args, "--bare") {
+		t.Errorf("an org API key run is not bare: %s", args)
+	}
+	env := org.Env(req)
+	if !slices.Contains(env, "ANTHROPIC_API_KEY=sk-must-not-leak") || slices.Contains(env, "CLAUDE_CODE_OAUTH_TOKEN=sub-token") {
+		t.Errorf("org API key env: %v", env)
 	}
 }
 

@@ -57,7 +57,7 @@
     },
     "duplicate_of": { "type": "integer", "minimum": 1, "description": "The number of an earlier task of this tenant that is the same request, from the book search in the prompt. The task then closes with a link and no spec." },
     "hidden_scenarios": {
-      "description": "Acceptance scenarios only Lead and Verifier see (skill hidden-scenarios): three to eight, kept in the book with the spec and never put in the spec, a card or the repository. Allowed only with spec_ready.",
+      "description": "Acceptance scenarios only Lead and Verifier see (skill hidden-scenarios): three to eight, or none for a change with nothing to see on the preview; kept in the book with the spec and never put in the spec, a card or the repository. Allowed only with spec_ready.",
       "type": "array", "maxItems": 8,
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "given", "when", "then"],

@@ -24,6 +24,8 @@ irreversible is never taken that way.
 
 ## Taken
 
+- 2026-12-02 (owner, Mac thread, 17:05 UTC: "Я разрешаю включить слияние без меня кроме защищенных файлов", "I allow merging without me, except protected files"): the tenant `market-brain` merges its own pull requests on green; a change to a protected path still waits for the owner. By the coordinator's account it is applied as `review.mode: off` with protected paths owner-reviewed (not read here). It replaces the entry of 2026-11-29 below (`review.mode: all`).
+
 - 2026-12-02 (owner, project chat 18:09 UTC: research how Lead is checked, "take the decision and improve"; decided by the research thread): Lead gets measured before it gets a second reviewer. Build N20 (Lead numbers from the book), N21 (real misses as graded cases, run and recorded on every Lead change) and N22 (a basis names files that exist), in that order (`docs/plan/phase-5/`). No second model reviews a spec before Approve for now, and the `reader` stays off: on market-brain one spec card of six passed clean, and all five misses were rules of the factory that a prompt fact or a code check covers. Revisit at 10 spec cards with a clean share under 70% and misses of judgment (`docs/research/lead-quality.md`). Lessons from past tasks stay in the knowledge stream (K3, K6).
 
 - 2026-12-02 (owner, 14:31 UTC, relayed by the coordinator): question 25 taken: the install proxy allows `unofficial-builds.nodejs.org`, so a project that pins Node gets its musl build (#552); the root cause and its fix are in #553 (ADR 0030).

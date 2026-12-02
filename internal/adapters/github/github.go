@@ -554,7 +554,7 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 	res := codehost.CIResult{State: codehost.CISuccess}
 	seen := map[string]int{}
 	reported := len(runs)
-	pending, refused := c.tallyRuns(ctx, base, runs, &res, seen)
+	pending, refused, failingRuns := c.tallyRuns(ctx, base, runs, &res, seen)
 	for _, s := range combined.Statuses {
 		if strings.HasPrefix(s.Context, ownStatusPrefix) {
 			continue
@@ -575,8 +575,9 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 	ambiguous := func(id string) bool { return id == "" || seen[id] != 1 }
 	res.FailedChecks = slices.DeleteFunc(res.FailedChecks, ambiguous)
 	res.PassedChecks = slices.DeleteFunc(res.PassedChecks, ambiguous)
-	// Every failing check is one the code host never started: the account, not the patch, is at fault.
-	res.NotStarted = refused > 0 && refused == len(res.Failing)
+	// Every failing check is a run the code host never started: the account, not the patch, is
+	// at fault. Only the first maxDetailRuns failing runs are read; a refusal fails them all alike.
+	res.NotStarted = refused > 0 && refused == min(failingRuns, maxDetailRuns) && failingRuns == len(res.Failing)
 	if reported == 0 {
 		reported = c.waitingRuns(ctx, base, sha) // a run held in a queue has no check yet
 		pending = pending || reported > 0
@@ -593,8 +594,8 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 }
 
 // tallyRuns sorts the runs into res and seen; it says whether one is still going and how many
-// failing runs the code host never started.
-func (c *Client) tallyRuns(ctx context.Context, base string, runs []run, res *codehost.CIResult, seen map[string]int) (pending bool, refused int) {
+// failing runs it read the code host never started, out of how many failing runs.
+func (c *Client) tallyRuns(ctx context.Context, base string, runs []run, res *codehost.CIResult, seen map[string]int) (pending bool, refused, failing int) {
 	for _, r := range runs {
 		id := r.checkIdentity()
 		seen[id]++
@@ -604,6 +605,7 @@ func (c *Client) tallyRuns(ctx context.Context, base string, runs []run, res *co
 		case failed(r.Conclusion):
 			res.Failing = append(res.Failing, r.Name)
 			res.FailedChecks = append(res.FailedChecks, id)
+			failing++
 			if len(res.Failing) <= maxDetailRuns {
 				d, notStarted := c.runDetail(ctx, base, r)
 				res.Detail += d
@@ -615,7 +617,7 @@ func (c *Client) tallyRuns(ctx context.Context, base string, runs []run, res *co
 			res.PassedChecks = append(res.PassedChecks, id)
 		}
 	}
-	return pending, refused
+	return pending, refused, failing
 }
 
 func statusIdentity(name string, creator *repoRef) string {

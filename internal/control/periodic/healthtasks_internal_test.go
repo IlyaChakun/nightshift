@@ -199,3 +199,21 @@ func TestPlanIgnoresPullRequestsOfOutsideAuthors(t *testing.T) {
 		t.Fatalf("create = %+v, want only the owner's pull request", p.Create)
 	}
 }
+
+// Review of #542: approvers given as a team or as CODEOWNERS have no logins here, so a team
+// member's idle pull request must still get a task.
+func TestTrustedAuthorsKeepsTeamTenantsOpen(t *testing.T) {
+	t.Parallel()
+	if trustedAuthors("example-owner", []string{"owner", "github-team:example/maintainers"}) != nil {
+		t.Fatal("a team approver must trust every author")
+	}
+	if trustedAuthors("example-owner", []string{"codeowners"}) != nil {
+		t.Fatal("codeowners must trust every author")
+	}
+	trusted := trustedAuthors("Example-Owner", []string{"owner", "github:Example-Reviewer"})
+	for login, want := range map[string]bool{"example-owner": true, "example-reviewer": true, "dependabot[bot]": true, "stranger": false, "": false} {
+		if trusted(login) != want {
+			t.Errorf("trusted(%q) = %v, want %v", login, !want, want)
+		}
+	}
+}

@@ -56,7 +56,7 @@ reading as the digest's "Factory health"). For each open code-scanning alert it 
 "Fix code-scanning alert #N in owner/name", and for each non-draft pull request idle for 24 hours
 that has no task of its own, "Unstick pull request #N in owner/name", at priority -5 and at most
 3 new tasks per run. A pull request gets no task when its author is not the tenant's owner, an approver or a bot (an
-outside contributor's PR is data, not work), when it carries the label `on-hold` or `parked`,
+outside contributor's PR is data, not work; a tenant whose approvers include a team or `codeowners` trusts every author), when it carries the label `on-hold` or `parked`,
 when it was opened before a person first gave the tenant work (so connecting a project adopts none
 of its open pull requests), or when its CI is green, still running or could not be read (it waits for a person or a later
 run; the digest lists it). Code reads the CI, and a task opens only on failing checks, naming them

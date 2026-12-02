@@ -252,12 +252,7 @@ func (h *HealthTasks) Run(ctx context.Context, t config.Tenant) error {
 		return fmt.Errorf("health tasks: %w", err)
 	}
 	have, taken, since := readHealthTasks(tasks)
-	facts := h.readFacts(ctx, health, have, taken, since, func(login string) bool {
-		// GitHub logins ignore case, so the tenant file and the API may spell one differently.
-		return login != "" && (strings.EqualFold(login, t.People.Owner.GitHub) || slices.ContainsFunc(t.People.Approvers, func(a string) bool {
-			return strings.EqualFold(a, "github:"+login) || (a == "owner" && strings.EqualFold(login, t.People.Owner.GitHub))
-		}) || strings.HasSuffix(login, "[bot]"))
-	})
+	facts := h.readFacts(ctx, health, have, taken, since, trustedAuthors(t.People.Owner.GitHub, t.People.Approvers))
 	plan := planHealthTasks(health, have, taken, facts, maxHealthNew)
 	var errs error
 	for _, n := range plan.Create {
@@ -347,4 +342,19 @@ func (h *HealthTasks) log() *slog.Logger {
 		return h.Log
 	}
 	return slog.Default()
+}
+
+// trustedAuthors says whose pull requests are the factory's work: the owner, approvers named by
+// login, and bots. An approver given as a team or as CODEOWNERS cannot be resolved to logins
+// here, so such a tenant trusts every author (nil), as before the filter existed.
+func trustedAuthors(owner string, approvers []string) func(string) bool {
+	if slices.ContainsFunc(approvers, func(a string) bool { return a == "codeowners" || strings.HasPrefix(a, "github-team:") }) {
+		return nil
+	}
+	return func(login string) bool {
+		// GitHub logins ignore case, so the tenant file and the API may spell one differently.
+		return login != "" && (strings.EqualFold(login, owner) || slices.ContainsFunc(approvers, func(a string) bool {
+			return strings.EqualFold(a, "github:"+login)
+		}) || strings.HasSuffix(login, "[bot]"))
+	}
 }

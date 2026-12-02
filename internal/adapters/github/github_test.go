@@ -340,6 +340,15 @@ func TestCINamesChecksThatNeverStarted(t *testing.T) {
 	if r, err := c.CI(t.Context(), repo, head); err != nil || r.State != codehost.CIFailure || !r.NotStarted {
 		t.Fatalf("refused run: %+v, %v", r, err)
 	}
+	// Review of #542: a refusal fails every job, more than the runs whose detail is read.
+	var many []fake.Check
+	for i := range 7 { // more than the 5 runs whose detail is read
+		many = append(many, fake.Check{Name: fmt.Sprintf("job-%d", i), Status: "completed", Conclusion: "failure", HostNote: refusal})
+	}
+	srv.SetChecks(repo, head, many...)
+	if r, err := c.CI(t.Context(), repo, head); err != nil || !r.NotStarted {
+		t.Fatalf("many refused runs: %+v, %v", r, err)
+	}
 	// A real failure beside it is Builder's; a test that prints the words on a line is too.
 	srv.SetChecks(repo, head,
 		fake.Check{Name: "verify", Status: "completed", Conclusion: "failure", HostNote: refusal},

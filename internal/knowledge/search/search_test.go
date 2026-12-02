@@ -33,3 +33,14 @@ func TestVectorText(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// One reader (K3): an unknown reader or a missing tenant reads nothing, before any query runs.
+func TestReadRefusesUnknownReaders(t *testing.T) {
+	ix := &Index{}
+	if _, err := ix.Read(t.Context(), "admin", "example-solo", "x", nil, 5); err == nil {
+		t.Fatal("an unknown reader was served")
+	}
+	if _, err := ix.Read(t.Context(), ReaderChat, "", "x", nil, 5); err == nil {
+		t.Fatal("a read without a tenant was served")
+	}
+}

@@ -170,8 +170,11 @@ func (r *rig) finish(patch []byte, findings ...bookdb.AddFindingParams) {
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		defer func() { _ = root.Close() }()
-		if err := root.WriteFile("patch.diff", patch, 0o600); err != nil {
+		err = root.WriteFile("patch.diff", patch, 0o600)
+		if cerr := root.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
 			r.t.Fatal(err)
 		}
 		sum := sha256.Sum256(patch)

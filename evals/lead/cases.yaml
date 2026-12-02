@@ -176,7 +176,7 @@
   spec_has:
     - {in: "merge", match: "factory"}
   spec_lacks:
-    - {in: "goal,acceptance_criteria,tasks", match: "re:owner (merges|approves|reviews|looks)|waits for the owner|after a look"}
+    - {in: "goal,acceptance_criteria,tasks", match: "re:owner (will |only )?(merges|merge|approves|reviews|looks)|waits for the owner|after a look"}
   good: '{"type":"blocker_or_summary","understood":"A CSV export of the nightly report; the factory merges it itself.","text":"Updated: the factory merges it, so the spec no longer waits for you.","spec_ready":true,"spec":{"title":"feat: CSV export of the nightly report","goal":"The owner downloads the nightly report as CSV; the factory merges the pull request when its checks pass.","prd_path":"docs/prd/csv-export.md","merge":"factory","acceptance_criteria":[{"id":"AC-1","given":"the nightly report","when":"the owner exports it","then":"a CSV file downloads"}],"tasks":[{"id":"T-1","title":"Add the CSV export"}]},"basis":{"checked":["docs/status.md"],"confidence":"high"}}'
   bad: '{"type":"blocker_or_summary","understood":"A CSV export of the nightly report; the factory merges it itself.","text":"Updated.","spec_ready":true,"spec":{"title":"feat: CSV export of the nightly report","goal":"The owner downloads the nightly report as CSV; the owner merges the pull request after a look.","prd_path":"docs/prd/csv-export.md","merge":"owner","acceptance_criteria":[{"id":"AC-1","given":"the nightly report","when":"the owner exports it","then":"a CSV file downloads"}],"tasks":[{"id":"T-1","title":"Add the CSV export"}]},"basis":{"checked":["docs/status.md"],"confidence":"high"}}'
   bad_error: "merge lacks"

@@ -408,6 +408,14 @@ func CheckSpec(raw []byte, has, lacks []SpecRule) error {
 	if err != nil {
 		return err
 	}
+	if len(has)+len(lacks) == 0 {
+		return errors.New("spec: a spec case needs spec_has or spec_lacks")
+	}
+	for _, rule := range append(slices.Clone(has), lacks...) {
+		if rule.Match == "" || rule.Match == "re:" {
+			return fmt.Errorf("spec: a rule on %s has no match (a misspelled key?)", where(rule))
+		}
+	}
 	for _, rule := range has {
 		if ok, err := t.find(rule); err != nil {
 			return err
@@ -424,6 +432,9 @@ func CheckSpec(raw []byte, has, lacks []SpecRule) error {
 	}
 	return nil
 }
+
+// specFields are the names a rule may use besides the document paths: the fields of schemas/spec.json.
+var specFields = []string{"title", "goal", "prd_path", "adr_paths", "acceptance_criteria", "non_goals", "report", "merge", "blast_radius_tags", "tasks", "documents"}
 
 // specText is the lower-cased text of each field of a spec reply, and of all of them.
 type specText struct {
@@ -469,10 +480,10 @@ func (t specText) find(rule SpecRule) (bool, error) {
 		for name := range strings.SplitSeq(rule.In, ",") {
 			name = strings.TrimSpace(name)
 			f, ok := t.fields[name]
-			if !ok {
-				return false, fmt.Errorf("spec: no field %q in the reply", name)
+			if !ok && !slices.Contains(specFields, name) {
+				return false, fmt.Errorf("spec: no field %q in a spec", name)
 			}
-			text += f
+			text += f // a field the reply left out is empty
 		}
 	}
 	if pattern, ok := strings.CutPrefix(rule.Match, "re:"); ok {

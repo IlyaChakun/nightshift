@@ -118,6 +118,10 @@ func TestCheckSpec(t *testing.T) {
 		"forbidden text":           {lacks: []SpecRule{{In: "goal", Match: "ship"}}, want: `goal carries "ship"`},
 		"forbidden in another one": {lacks: []SpecRule{{In: "tasks", Match: "ship"}}},
 		"unknown field":            {has: []SpecRule{{In: "taskz", Match: "a"}}, want: `no field "taskz"`},
+		"left-out field is empty":  {lacks: []SpecRule{{In: "non_goals", Match: "x"}}},
+		"left-out field has none":  {has: []SpecRule{{In: "non_goals", Match: "x"}}, want: `non_goals lacks "x"`},
+		"empty match":              {has: []SpecRule{{In: "tasks"}}, want: "no match"},
+		"no rules":                 {want: "needs spec_has"},
 		"broken pattern":           {lacks: []SpecRule{{Match: "re:("}}, want: "pattern"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"bytes"
 	"os"
 	"regexp"
 	"strings"
@@ -14,8 +15,12 @@ import (
 )
 
 type leadCase struct {
-	ID       string   `yaml:"id"`
-	Owner    string   `yaml:"owner"`
+	ID     string `yaml:"id"`
+	Owner  string `yaml:"owner"`
+	Thread []struct {
+		From string `yaml:"from"`
+		Text string `yaml:"text"`
+	} `yaml:"thread"`
 	Must     []string `yaml:"must"`
 	Good     string   `yaml:"good"`
 	Bad      string   `yaml:"bad"`
@@ -36,8 +41,11 @@ func TestLeadCasesPinTheChatRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A misspelled key (`matc:`, `spec_hass:`) would drop a check silently, so the file is read strictly.
 	var cases []leadCase
-	if err := yaml.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cases); err != nil || len(cases) == 0 {
 		t.Fatalf("cases: %v", err)
 	}
 	v := config.NewValidator()

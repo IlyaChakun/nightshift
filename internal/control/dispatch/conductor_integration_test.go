@@ -165,7 +165,16 @@ func (r *rig) finish(patch []byte, findings ...bookdb.AddFindingParams) {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			r.t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "patch.diff"), patch, 0o600); err != nil { //nolint:gosec // test helper: the path is a temp dir and a job id
+		// os.Root confines the write to dir, so gosec needs no directive here.
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		err = root.WriteFile("patch.diff", patch, 0o600)
+		if cerr := root.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
 			r.t.Fatal(err)
 		}
 		sum := sha256.Sum256(patch)

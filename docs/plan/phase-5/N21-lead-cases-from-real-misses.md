@@ -2,7 +2,7 @@
 
 State: open
 
-Built: steps 1, 2 and 5 (`spec_has` and `spec_lacks`, four cases, the `finish-task` rule). Open: steps 3 and 4. The live row is in [N21-lead-cases.md](../../live-checks/N21-lead-cases.md).
+Built: steps 1, 2, 3 and 5 (`spec_has` and `spec_lacks`, four cases, the dependency-group rule in `to-spec`, the `finish-task` rule). Open: step 4, the live run on a real Lead. The live row is in [N21-lead-cases.md](../../live-checks/N21-lead-cases.md).
 
 Source: owner, 2026-12-02; decision and research as in [N20](N20-lead-quality-numbers.md). Design section 20 already asks for it: a changed role prompt runs that role's E1 cases (`evals/selection.yaml`).
 

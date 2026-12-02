@@ -444,25 +444,25 @@ func (c *Conductor) lengthBack(ctx context.Context, task bookdb.BookTask, job bo
 	return true, c.sendReplyBack(ctx, task, job, why)
 }
 
-// checkReply checks a Lead reply against the chat rules; back means it went back to Lead.
-func (c *Conductor) checkReply(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) (leadreply.Reply, bool, error) {
-	reply, err := leadreply.Check(c.Validator, job.Result)
+// checkReply checks a Lead reply against the chat rules and the files it names (N22); back means it
+// went back to Lead, and note is the line for the owner when a named file is still missing.
+func (c *Conductor) checkReply(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) (reply leadreply.Reply, note string, back bool, err error) {
+	reply, err = leadreply.Check(c.Validator, job.Result)
 	if errors.Is(err, leadreply.ErrTooLong) {
 		if back, e := c.lengthBack(ctx, task, job, err); back || e != nil {
-			return reply, true, e
+			return reply, "", true, e
 		}
-		return reply, false, nil
+	} else if err != nil {
+		return reply, "", true, c.sendReplyBack(ctx, task, job, err)
 	}
-	if err != nil {
-		return reply, true, c.sendReplyBack(ctx, task, job, err)
-	}
-	return reply, false, nil
+	note, back, err = c.basisPathsStep(ctx, task, job)
+	return reply, note, back, err
 }
 
 // consumeLead sends a finished Lead reply to the thread. An invalid reply escalates: the owner
 // never sees a message that broke the chat rules.
 func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob) error {
-	reply, back, err := c.checkReply(ctx, task, job)
+	reply, pathsNote, back, err := c.checkReply(ctx, task, job)
 	if back || err != nil {
 		return err
 	}
@@ -475,10 +475,6 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 	}
 	if err := json.Unmarshal(job.Result, &withSpec); err != nil {
 		return c.leadFailed(ctx, task, job, "the Lead result is not JSON")
-	}
-	pathsNote, back, err := c.basisPathsStep(ctx, task, job)
-	if back || err != nil {
-		return err
 	}
 	dup, err := c.checkDuplicate(ctx, task, reply)
 	if err != nil {

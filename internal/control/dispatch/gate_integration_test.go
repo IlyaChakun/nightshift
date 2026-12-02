@@ -398,6 +398,15 @@ func TestTeamHandsOffAndWatchesTheMerge(t *testing.T) {
 	if r.task.State != "merged_by_team" {
 		t.Fatalf("after the team merged: %s", r.task.State)
 	}
+	// K3: the next tick writes the ended task's outcome, which names its pull request.
+	r.tenant.Name = r.task.Tenant
+	tk := &dispatch.Ticker{Pool: r.c.Pool, Tenants: map[string]config.Tenant{r.task.Tenant: r.tenant}, Every: time.Hour, Log: slog.New(slog.DiscardHandler)}
+	tk.Tick(t.Context())
+	var body string
+	if err := r.c.Pool.QueryRow(t.Context(), `SELECT body FROM book.documents WHERE kind = 'task_outcome' AND status = 'active' AND source_url = 'task:' || $1::bigint`, r.task.ID).Scan(&body); err != nil ||
+		!strings.Contains(body, "Result: merged_by_team") || !strings.Contains(body, "Pull request: example/app#1") {
+		t.Fatalf("outcome %q, %v", body, err)
+	}
 }
 
 func TestRulesComeFromTheRepositoryAndTheTickerDrivesTasks(t *testing.T) {

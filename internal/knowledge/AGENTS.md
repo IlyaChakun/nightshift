@@ -6,6 +6,7 @@ Knowledge plane (ADR 0026, design file `docs/design/04-knowledge.md`): what the 
 |---|---|
 | `search` | full-text and optional vector search over `book.documents` |
 | `memory` | the capped project memory page, written by compare-and-swap |
+| `outcome` | one `task_outcome` document per ended task, built from the book |
 
 ## Rules
 

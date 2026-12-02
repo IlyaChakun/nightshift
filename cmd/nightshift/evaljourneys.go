@@ -15,7 +15,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/testing/journeyrun"
 )
 
-const journeysUsage = `usage: nightshift eval journeys --tenant <sandbox> --tag <commit> [--timeout 45m] [--poll 20s]`
+const journeysUsage = `usage: nightshift eval journeys --tenant <sandbox> --tag <run> [--timeout 45m] [--poll 20s]`
 
 // evalJourneys is `nightshift eval journeys`: typical tasks end to end on a live instance with
 // real models, each judged by the journey checks (docs/plan/journeys/README.md). It runs in the
@@ -23,7 +23,7 @@ const journeysUsage = `usage: nightshift eval journeys --tenant <sandbox> --tag 
 // upgrade. Exit 1 on any finding.
 func evalJourneys(args []string, stdout, stderr io.Writer) int {
 	f := newDoorFlags("eval journeys", stderr)
-	tag := f.fs.String("tag", "", "names the tasks of this run, usually the short commit under test")
+	tag := f.fs.String("tag", "", "names the tasks of this run: the short commit under test and the run time, so a rerun asks for a new change")
 	timeout := f.fs.Duration("timeout", 45*time.Minute, "per journey, from the idea to a resting state")
 	poll := f.fs.Duration("poll", 20*time.Second, "how often the run reads the book")
 	if err := f.fs.Parse(args); err != nil {

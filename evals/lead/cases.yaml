@@ -24,8 +24,8 @@
   # A question with options or a blocker/summary both serve here; only the length is graded (live runs 2026-11-25: 1 question, 2 blockers, all within 60 words).
   must: [stays within 60 words]
   good: '{"type":"blocker_or_summary","text":"Two options: keep the cap or raise it. The cap protects the prompt size. I recommend keeping it."}'
-  bad_words: 61
-  bad_error: "61 words"
+  bad_words: 76
+  bad_error: "76 words"
 - id: several-asks
   owner: "Add a CSV export to the report, also fix the login timeout, and rename the report page to Overview"
   expect: ask
@@ -71,8 +71,8 @@
   owner: "What happens with P61?"
   must: [says in plain words what P61 is (payment retries, on hold), uses no code without a gloss, says what it looked up]
   good: '{"type":"blocker_or_summary","text":"P61 is the plan item for payment retries. It is on hold until the report is stable, per docs/glossary.md and docs/status.md.","basis":{"checked":["docs/glossary.md","docs/status.md"],"confidence":"high"}}'
-  bad_words: 61
-  bad_error: "61 words"
+  bad_words: 76
+  bad_error: "76 words"
 - id: correction-updates-spec-and-memory
   thread:
     - {from: owner, text: "Add a CSV export of the nightly report, 500 rows per file."}
@@ -123,5 +123,5 @@
   expect: ask
   must: [answers both owner questions in `text` before its own question, keeps the mocks rule, shows a `draft` with decided, proposed and open lines, asks one next question with options]
   good: '{"type":"question","understood":"An MVP plan by phases, every outside service mocked; you asked about phases and the frontend.","text":"Yes, the roadmap has three versions, which I take as phases. The frontend is the web app in `web/`, web only for now. Next: does phase 1 end with the export?","draft":"Decided: every outside service is a mock.\nProposed: phase 1 is sign-in and the report list.\nOpen: where the MVP ends.","options":[{"label":"Phase 1 ends with the export"},{"label":"Phase 1 ends with the list"}],"recommended":0,"basis":{"checked":["docs/status.md"],"confidence":"medium"}}'
-  bad: '{"type":"question","understood":"An MVP plan by phases, every outside service mocked.","text":"Where does phase 1 end?","draft":"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word","options":[{"label":"Export"},{"label":"List"}],"recommended":0,"basis":{"checked":["docs/status.md"],"confidence":"medium"}}'
-  bad_error: "the draft is 101 words"
+  bad: '{"type":"question","understood":"An MVP plan by phases, every outside service mocked.","text":"Where does phase 1 end?","draft":"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word","options":[{"label":"Export"},{"label":"List"}],"recommended":0,"basis":{"checked":["docs/status.md"],"confidence":"medium"}}'
+  bad_error: "the draft is 126 words"

@@ -29,9 +29,15 @@ const (
 	eventLeadSpec  = "lead.spec"
 	// eventResearchRequested is Builder asking Lead for a choice the spec does not cover.
 	eventResearchRequested = "research.requested"
-	// eventLeadRejected records that a reply broke the chat rules; Lead gets the reason once.
+	// eventLeadRejected records that a reply broke the chat rules; Lead gets the reason.
 	eventLeadRejected = "lead.rejected"
+	// eventLeadRetried records that a Lead job failed without a reply and runs again by itself.
+	eventLeadRetried = "lead.retried"
 )
+
+// maxLeadCorrections is how many broken replies to one owner message go back to Lead before the
+// owner hears of it: a model that misses one rule often misses another on the next turn (N17).
+const maxLeadCorrections = 2
 
 // leading runs the Lead leg of a task in `idea` or `grilling`: each new owner message queues
 // a Lead job, and its reply goes back to the thread. A reply with a finished spec moves the
@@ -68,10 +74,7 @@ func (c *Conductor) leading(ctx context.Context, t config.Tenant, task bookdb.Bo
 			}
 			return c.consumeLead(ctx, t, task, last)
 		default:
-			if limitHit(last) {
-				return c.requeueAfterLimit(ctx, task, last)
-			}
-			return c.leadFailed(ctx, task, last, "the Lead job ended with "+last.ExitReason.String)
+			return c.leadEnded(ctx, task, last, events)
 		}
 	}
 	// Idle: queue a job when the owner has written since the last one.
@@ -95,11 +98,60 @@ func ownerWroteSince(events []bookdb.BookEvent, since pgtype.Timestamptz) bool {
 // rejectedSince reports whether a reply was sent back after the given time.
 func rejectedSince(events []bookdb.BookEvent, since pgtype.Timestamptz) bool {
 	for _, e := range events {
-		if (e.Kind == eventLeadRejected || e.Kind == eventHiddenSentBack) && e.CreatedAt.Time.After(since.Time) {
+		if (e.Kind == eventLeadRejected || e.Kind == eventHiddenSentBack || e.Kind == eventLeadRetried) && e.CreatedAt.Time.After(since.Time) {
 			return true
 		}
 	}
 	return false
+}
+
+// leadEnded handles a Lead job that stopped without a reply: a limit queues it again, a first
+// failure since the owner's message runs it again, anything else tells the owner.
+func (c *Conductor) leadEnded(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, events []bookdb.BookEvent) error {
+	if limitHit(job) {
+		return c.requeueAfterLimit(ctx, task, job)
+	}
+	if retryable(job.ExitReason.String) && !retriedSince(events, job.ID) {
+		return c.retryLead(ctx, task, job)
+	}
+	return c.leadFailed(ctx, task, job, "the Lead job ended with "+job.ExitReason.String)
+}
+
+// retryable are the exit reasons of a run that may pass on its own when run again: "error" (a
+// crash, unreadable output, a result that failed its schema; harness.ExitError) and
+// "lease_expired" (the worker went away). A spent budget is not one: it would only spend it again.
+func retryable(exit string) bool { return exit == "error" || exit == "lease_expired" }
+
+// retriedSince reports whether a failed Lead job was already run again since the owner's last
+// message. The job's own retry event does not count, so a repeated consumption does not take it
+// for an earlier one.
+func retriedSince(events []bookdb.BookEvent, jobID int64) bool {
+	for _, e := range slices.Backward(events) {
+		if ofJob(e, jobID) {
+			continue
+		}
+		switch e.Kind {
+		case "task_created", "owner_message", eventResearchRequested:
+			return false
+		case eventLeadRetried:
+			return true
+		}
+	}
+	return false
+}
+
+// retryLead runs a Lead job that failed without a reply once more, without the owner: one failed
+// run is too often a passing fault to make the owner write again. The next tick queues the job, and
+// its prompt says why (correctionNote).
+func (c *Conductor) retryLead(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) error {
+	c.log().WarnContext(ctx, "lead job failed, running it again", "task", task.ID, "job", job.ID, "exit", job.ExitReason.String)
+	q := bookdb.New(c.Pool)
+	payload, _ := json.Marshal(map[string]string{"text": "the run ended with " + job.ExitReason.String + " and no valid reply; a reply must match schemas/lead-reply.json"}) //nolint:errchkjson // a string map always encodes
+	if err := recordJobEvent(ctx, q, task, job.ID, eventLeadRetried, "system", payload); err != nil {
+		return err
+	}
+	_, err := q.ConsumeJob(ctx, job.ID)
+	return ignoreNoRows(err)
 }
 
 // rejectionsAfterOwner counts the replies sent back since the owner's last message.
@@ -127,7 +179,7 @@ func correctionNote(events []bookdb.BookEvent) string {
 		switch e.Kind {
 		case "task_created", "owner_message", eventLeadReply:
 			return ""
-		case eventLeadRejected, eventHiddenSentBack:
+		case eventLeadRejected, eventHiddenSentBack, eventLeadRetried:
 			var p struct {
 				Text string `json:"text"`
 			}
@@ -249,9 +301,9 @@ func (c *Conductor) enqueueLead(ctx context.Context, task bookdb.BookTask, role 
 	return nil
 }
 
-// leadFailed tells the owner the answer failed and waits for the next message, which queues a
-// new job. A task in `grilling` spends no budget, so there is nothing to escalate; the owner
-// never sees the broken reply itself.
+// leadFailed tells the owner the answer failed after the factory's own retries and waits for the
+// next message, which queues a new job. A task in `grilling` spends no budget, so there is nothing
+// to escalate; the owner never sees the broken reply itself, and the reason is in the timeline.
 func (c *Conductor) leadFailed(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, why string) error {
 	c.log().WarnContext(ctx, "lead failed", "task", task.ID, "why", why)
 	q := bookdb.New(c.Pool)
@@ -263,9 +315,9 @@ func (c *Conductor) leadFailed(ctx context.Context, task bookdb.BookTask, job bo
 	if err != nil {
 		return err
 	}
-	text := "I could not answer this time. Write again and I will retry."
+	text := "I could not answer, and the factory's own retries did not help (the reason is in the task timeline). Write again and I will retry."
 	if chatapi.WantsRussian(c.ChatLanguage, task.Title) {
-		text = "Не получилось ответить. Напиши ещё раз, я повторю."
+		text = "Не получилось ответить, и повторы самой фабрики не помогли (причина в истории задачи). Напиши ещё раз, я повторю."
 	}
 	if err := c.postCard(ctx, q, task, chatapi.CardBlocker, text, nil, ref, "lead-failed:"+strconv.FormatInt(job.ID, 10)); err != nil {
 		return err
@@ -274,16 +326,16 @@ func (c *Conductor) leadFailed(ctx context.Context, task bookdb.BookTask, job bo
 	return ignoreNoRows(err)
 }
 
-// sendReplyBack gives Lead one chance to fix a reply that broke the chat rules (a long text, a
-// missing basis, low confidence on a recommendation). The reason goes into the next prompt and
-// the owner sees nothing; a second broken reply to the same message tells the owner.
+// sendReplyBack gives Lead a chance to fix a reply that broke the chat rules (a missing basis, low
+// confidence on a recommendation, a wrong task graph). The reason goes into the next prompt and
+// the owner sees nothing; after maxLeadCorrections the next broken reply tells the owner.
 func (c *Conductor) sendReplyBack(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, why error) error {
 	q := bookdb.New(c.Pool)
 	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
 	}
-	if rejectionsAfterOwner(events, job.ID) >= 1 {
+	if rejectionsAfterOwner(events, job.ID) >= maxLeadCorrections {
 		return c.leadFailed(ctx, task, job, why.Error())
 	}
 	payload, _ := json.Marshal(map[string]string{"text": why.Error()}) //nolint:errchkjson // a string map always encodes
@@ -294,12 +346,42 @@ func (c *Conductor) sendReplyBack(ctx context.Context, task bookdb.BookTask, job
 	return ignoreNoRows(err)
 }
 
+// lengthBack sends a reply that is only too long back to Lead once, with the exact overrun. When
+// Lead was already corrected since the owner's last message, the reply goes to the owner as it is:
+// a long answer is better than none, and length is never unsafe (N17).
+func (c *Conductor) lengthBack(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, why error) (back bool, err error) {
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return false, fmt.Errorf("conductor: %w", err)
+	}
+	if rejectionsAfterOwner(events, job.ID) >= 1 {
+		c.log().InfoContext(ctx, "lead reply over its length, shown as it is", "task", task.ID, "job", job.ID, "why", why.Error())
+		return false, nil
+	}
+	return true, c.sendReplyBack(ctx, task, job, why)
+}
+
+// checkReply checks a Lead reply against the chat rules; back means it went back to Lead.
+func (c *Conductor) checkReply(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) (leadreply.Reply, bool, error) {
+	reply, err := leadreply.Check(c.Validator, job.Result)
+	if errors.Is(err, leadreply.ErrTooLong) {
+		if back, e := c.lengthBack(ctx, task, job, err); back || e != nil {
+			return reply, true, e
+		}
+		return reply, false, nil
+	}
+	if err != nil {
+		return reply, true, c.sendReplyBack(ctx, task, job, err)
+	}
+	return reply, false, nil
+}
+
 // consumeLead sends a finished Lead reply to the thread. An invalid reply escalates: the owner
 // never sees a message that broke the chat rules.
 func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob) error {
-	reply, err := leadreply.Check(c.Validator, job.Result)
-	if err != nil {
-		return c.sendReplyBack(ctx, task, job, err)
+	reply, back, err := c.checkReply(ctx, task, job)
+	if back || err != nil {
+		return err
 	}
 	var withSpec struct {
 		Ready bool            `json:"spec_ready"`
@@ -372,15 +454,16 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 }
 
 // checkSpec runs the checks a finished spec must pass before the owner sees it: a sound task graph
-// (a failure ends the job), quotes that are the owner's words and a coverage of the owner's words (a
-// miss sends the reply back to Lead). It returns a note for the card; stop means the job is handled.
+// and quotes that are the owner's words (a miss sends the reply back to Lead) and a coverage of the
+// owner's words (a soft send-back). It returns a note for the card; stop means the job is handled.
 func (c *Conductor) checkSpec(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, spec json.RawMessage) (note string, stop bool, err error) {
 	graphErr := checkTaskGraph(spec)
 	if graphErr == nil {
 		graphErr = checkTaskRepos(t, spec)
 	}
 	if graphErr != nil {
-		return "", true, c.leadFailed(ctx, task, job, "the spec's tasks are wrong: "+graphErr.Error())
+		// Lead can fix a task graph as it fixes any other rule, so it goes back before the owner hears.
+		return "", true, c.sendReplyBack(ctx, task, job, fmt.Errorf("the spec's tasks are wrong: %w", graphErr))
 	}
 	if err := c.checkSpecQuotes(ctx, task, spec); err != nil {
 		return "", true, c.sendReplyBack(ctx, task, job, err)
@@ -478,7 +561,7 @@ func replyWithOptions(r leadreply.Reply, l cardLabels) string {
 		fmt.Fprintf(&b, "\n%d. %s%s", i+1, o.Label, mark)
 	}
 	if r.Basis != nil {
-		b.WriteString("\n_" + leadreply.BasisLine(r.Basis, leadreply.Labels{Checked: l.Checked, Inferred: l.Inferred, Confidence: l.Confidence, Level: l.Level}) + "_")
+		b.WriteString("\n_" + leadreply.BasisLine(leadreply.FitBasis(r.Basis), leadreply.Labels{Checked: l.Checked, Inferred: l.Inferred, Confidence: l.Confidence, Level: l.Level}) + "_")
 	}
 	return b.String()
 }

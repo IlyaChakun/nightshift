@@ -188,7 +188,7 @@ func TestLeadIsToldToAnswerInTheOwnersLanguage(t *testing.T) {
 
 // TestLeadReplyThatBreaksTheRulesGoesBackOnce: the first broken reply is sent back to Lead with
 // the reason and the owner sees nothing; a second one to the same message tells the owner.
-func TestLeadReplyThatBreaksTheRulesGoesBackOnce(t *testing.T) {
+func TestLeadReplyThatBreaksTheRulesGoesBackTwice(t *testing.T) {
 	r, rec := leadRig(t)
 	r.advance()
 	r.leadSays(`{"type":"decision_needed","understood":"The owner wants the change described in the task.","text":"Pick one."}`)
@@ -204,6 +204,15 @@ func TestLeadReplyThatBreaksTheRulesGoesBackOnce(t *testing.T) {
 		t.Fatalf("the owner saw %d card(s) after the first broken reply", len(rec.cards))
 	}
 	r.leadSays(`{"type":"decision_needed","understood":"The owner wants the change described in the task.","text":"Pick one again."}`)
+	r.advance() // the second correction (N17)
+	r.advance()
+	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.cards) != 0 {
+		t.Fatalf("the owner saw %d card(s) after the second broken reply", len(rec.cards))
+	}
+	r.leadSays(`{"type":"decision_needed","understood":"The owner wants the change described in the task.","text":"Pick one a third time."}`)
 	r.advance()
 	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
 		t.Fatal(err)

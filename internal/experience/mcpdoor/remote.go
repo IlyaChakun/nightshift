@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -25,6 +26,8 @@ type Door struct {
 	Backend Backend
 	Token   string
 	Name    string
+	// Off names the tools this door does not offer, besides Options.Off.
+	Off []string
 }
 
 // RemoteHandler serves one tenant's tools over streamable HTTP; see RemoteMux.
@@ -57,7 +60,9 @@ func RemoteMux(doors []Door, o Options) (http.Handler, error) {
 		if err := unique(doors[:i], h, d.Name); err != nil {
 			return nil, fmt.Errorf("mcp remote: door %d: %w", i+1, err)
 		}
-		srv := New(d.Backend, o)
+		own := o
+		own.Off = append(slices.Clip(o.Off), d.Off...)
+		srv := New(d.Backend, own)
 		routes = append(routes, route{hash: h, name: d.Name, inner: mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

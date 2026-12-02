@@ -85,12 +85,8 @@ func (in *Inbox) memoryText(ctx context.Context, t config.Tenant) (string, error
 	if err != nil {
 		return "", fmt.Errorf("memory: %w", err)
 	}
-	now := time.Now()
 	var b strings.Builder
-	for _, e := range page.Entries {
-		if !e.ExpiresAt.IsZero() && e.ExpiresAt.Before(now) {
-			continue
-		}
+	for _, e := range LiveEntries(page.Entries, time.Now()) {
 		fmt.Fprintf(&b, "- %s (%s)\n", chatapi.Escape(e.Text), chatapi.Escape(e.Source))
 	}
 	if b.Len() == 0 {

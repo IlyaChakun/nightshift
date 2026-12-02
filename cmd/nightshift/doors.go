@@ -282,7 +282,7 @@ func mcpCmd(args []string, stderr io.Writer) int {
 		return exitUsage
 	}
 	err := withDoors(context.Background(), f, func(ctx context.Context, d *doors.Doors, t config.Tenant) error {
-		return mcpdoor.Serve(ctx, mcpdoor.New(mcpdoor.Doors{Doors: d, Tenant: t, Source: "mcp"}, mcpdoor.Options{Version: version}))
+		return mcpdoor.Serve(ctx, mcpdoor.New(mcpdoor.Doors{Doors: d, Tenant: t, Source: "mcp"}, mcpdoor.Options{Version: version, Off: t.MCP.ToolsOff}))
 	})
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "nightshift mcp: %v\n", err)
@@ -456,7 +456,7 @@ func startRemoteDoors(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger,
 		ds := make([]mcpdoor.Door, 0, len(l.tenants))
 		for i, t := range l.tenants {
 			names = append(names, t.Name)
-			ds = append(ds, mcpdoor.Door{Backend: mcpdoor.Doors{Doors: d, Tenant: t, Source: mcpdoor.SourceRemote}, Token: l.tokens[i], Name: t.Name})
+			ds = append(ds, mcpdoor.Door{Backend: mcpdoor.Doors{Doors: d, Tenant: t, Source: mcpdoor.SourceRemote}, Token: l.tokens[i], Name: t.Name, Off: t.MCP.ToolsOff})
 		}
 		h, err := mcpdoor.RemoteMux(ds, mcpdoor.Options{Version: version})
 		if err != nil {

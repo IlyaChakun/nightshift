@@ -70,8 +70,8 @@
       }
     },
     "documents": {
-      "description": "The PRD and ADRs of the spec as Markdown files, only with spec_ready. They pass doc-lint (`nightshift check` rules for docs/prd and docs/adr) before the owner sees the spec; findings come back to you once. After Approve they go into the task's pull request.",
-      "type": "array", "maxItems": 4,
+      "description": "The PRD and ADRs of the spec as Markdown files, only with spec_ready. They pass doc-lint (`nightshift check` rules for docs/prd and docs/adr) before the owner sees the spec; findings come back to you once. After Approve they go into the task's pull request. Up to a PRD and seven ADRs, so a spec never renumbers its ADRs to fit.",
+      "type": "array", "maxItems": 8,
       "items": {
         "type": "object", "additionalProperties": false, "required": ["path", "body"],
         "properties": {

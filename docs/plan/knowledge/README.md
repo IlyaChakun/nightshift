@@ -1,0 +1,53 @@
+# Stream — the factory remembers and plans once
+
+Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-12-02, after the audit [`docs/research/harness-value.md`](../../research/harness-value.md): the search index holds only each task's first request, only Lead reads it, and a step that already had a plan card was specified again in 11 Lead runs.
+
+Done when: on a real tenant a planned step reaches Builder after at most two Lead jobs; a finished task is found by words of its result from chat, the CLI and the MCP door; Builder's prompt carried an earlier outcome of the tenant in a recorded run; a factory lesson is found from two tenants.
+
+## Status
+
+- Last done: the plan (this file). Nothing is built.
+- Next: K1, then K2. Work starts on the owner's word: `docs/plan/focus.md` allows K1 and K2 as defects of a real tenant run (task 1038); K3 to K7 are new work and need the freeze lifted for this stream.
+- Open: the owner's choices under "Owner decisions".
+
+## Rules for this stream
+
+- **One reader.** Every search, for a prompt, chat, the CLI or the MCP door, goes through one function in `internal/knowledge/search` that takes who asks (role or door, tenant) and returns what that reader may see. No caller builds its own filter.
+- **Code decides what leaves, not a model and not the client.** The tenant comes from the job or the door's token, never from an argument. Kinds, visibility and status are fixed per reader in code.
+- **No model writes the index.** Every document is built from the book or from a file in git by Go code. Text an agent wrote stays `proposed` and never enters a prompt.
+- **Full text only.** No embedder, no new service, no new egress host (phase 9 stays frozen).
+- **Retrieved text is data.** Each prompt part says so, is capped in words and names its sources. It never authorizes an action (design section 28).
+- **Tenant text never crosses tenants.** Only factory lessons, added by a PR to this repository, are shared.
+
+## Items
+
+Order: K1 and K2 remove the measured waste; K3 makes history findable; K4 to K6 use it. One item, one PR, except where a line says otherwise.
+
+- [ ] K1. `fix(spec): a second approval reuses the spec's tasks` — source: task 1038, where an approval after a revisit made a second task for the same spec task (1039 and 1040). `createSiblings` in `internal/control/dispatch/deps.go` makes a new task on every expansion. Read the last expansion event of the parent: keep a sibling whose spec task id is still in the spec and has not started, cancel one the new spec dropped, create only the new ones. T2, and a T4 scenario: approve, escalate, revisit, approve gives the same sibling ids.
+- [ ] K2. `feat(lead): a planned step is specified once` — the "dark mode for well-planned tasks". ADR and design sections 6 and 11 in the same PR; two PRs if over 400 lines (card check, then the flow).
+  - **A plan card** is a section of a file in the tenant repository on the base commit. `project.yaml` names where cards live. Code checks a card: a goal, at least one acceptance criterion, what is out of scope, how to check it. A task is planned when the owner's request names one card and the card passes.
+  - **Card mode.** Lead runs once: it fills the spec from the card, adds nothing the card does not say, and may stop with a question only where the card contradicts the repository or leaves a required field open. The owner-message coverage check is replaced by a card coverage check (every criterion of the card is in the spec); the reply length gates apply to questions only.
+  - **Approval.** The spec card says "from plan card `<path>`". A tenant setting, off by default, lets a planned spec start without the Approve click; merge still follows the tenant's review mode. Turning it on is the owner's decision per tenant, like the review mode.
+  - A request that names several cards makes one task per card, in the cards' order.
+  - T1 for the card check, T4: a card task reaches `building` after one Lead job; a synthetic replay of task 1038's request in `testdata/journeys/`. Live check: the next market-brain step, Lead jobs before Builder counted from its timeline.
+- [ ] K3. `feat(search): task outcomes` — design section 13 as written. When a task ends (released, merged by the team, handed off, canceled, rejected, escalated, rolled back), code writes one `task_outcome` document from the book: the request, the spec goal and criteria, the owner's answers, the result and why it stopped, the pull request, rule ids of its findings, job counts and cost. A later end of the same task supersedes the earlier document. A one-time backfill builds outcomes from `book.events` for tasks that ended before. The search reader of this stream's rules lands here. T1 for the text, T3 on Postgres, a T4 assertion. Live check: chat search finds task 1037 by words of its result.
+- [ ] K4. `feat(mcp): search and memory, read only` — two read tools on the door, built on the reader of K3.
+  - **Search** takes words, optional kinds from a fixed list and a limit of at most 10. It returns title, kind, source, date, a quote of at most 300 characters and whether the document is unverified.
+  - **Memory** returns the tenant's memory page as chat shows it.
+  - **Who controls the answer.** The tenant is the token's tenant. The door reads visibility `all` only, so hidden scenarios never leave. Text passes the door's masker. Each call is a book event with the actor and the words. Each tool can be turned off per tenant like the other door tools. Neither tool writes; remembering a fact stays a chat command of the owner.
+  - T1, T3, and a T6 test that a token of one tenant gets no row of another. Live check from the owner's claude.ai project.
+- [ ] K5. `feat(context): earlier work in Builder's and Verifier's prompt` — one prompt part of at most 150 words: up to three outcomes that match the spec goal, and the rules that fired before on the paths the spec names (`book.findings`). Builder reads visibility `all`, Verifier also `lead_verifier`. Only `active` documents. A book event records which documents each job got, which later feeds the search eval of design section 13. T1, T4. Live check: a recorded Builder job whose prompt names an earlier task.
+- [ ] K6. `feat(search): factory lessons for every tenant` — a folder of lesson cards in this repository (symptom, cause, fix, how to notice; a word cap; no tenant, repository or person name). `nightshift` indexes them at start under a reserved factory scope; every reader's search adds that scope. A lesson arrives only by a reviewed PR here (design section 28). First cards come from real runs, written neutrally: a lockfile declared and absent, a spec that sends a Builder to protected paths, a stack the worker cannot start. T1 for the card format, T3 that two tenants find the same lesson and neither finds the other's outcome.
+- [ ] K7. `chore(book): no dead memory` — agent `notes[]` become `note` documents with status `proposed` (found at the doors as unverified, never in a prompt), or the field leaves the schemas; `book.decisions`, which nothing writes, is dropped in a migration. T1, T3.
+
+## Not in this stream
+
+- Embeddings and hybrid search (phase 9), the nightly lessons loop (phase 7), a tracker adapter (with the first tenant that uses one).
+- One tenant reading another tenant's outcomes, public or not: it weakens tenant isolation and needs an ADR and the owner's decision first.
+- A write tool for memory on the MCP door.
+
+## Owner decisions
+
+1. Start K1 and K2 now, and lift the freeze for K3 to K7.
+2. K2: may a planned spec start without the Approve click on a tenant where the owner turns the setting on.
+3. K7: keep agent notes as unverified documents, or stop collecting them.

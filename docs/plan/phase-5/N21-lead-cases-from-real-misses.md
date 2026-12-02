@@ -2,6 +2,8 @@
 
 State: open
 
+Built: steps 1, 2 and 5 (`spec_has` and `spec_lacks`, four cases, the `finish-task` rule). Open: steps 3 and 4. The live row is in [N21-lead-cases.md](../../live-checks/N21-lead-cases.md).
+
 Source: owner, 2026-12-02; decision and research as in [N20](N20-lead-quality-numbers.md). Design section 20 already asks for it: a changed role prompt runs that role's E1 cases (`evals/selection.yaml`).
 
 Why: `roles/lead.md` says each rule has a frozen case, "so they are measured, not trusted". Today `nightshift eval run --role lead` grades the form, `expect`, `keep` and `drop`, prints the `must` lines for a reader, and no run is recorded for the Lead changes of 2026-12-02. The five real misses on market-brain have no case.

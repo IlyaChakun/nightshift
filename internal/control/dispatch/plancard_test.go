@@ -159,3 +159,12 @@ func TestAnEllipsisQuoteOfOneWordMatchesNothing(t *testing.T) {
 		t.Fatalf("card misses %v", got)
 	}
 }
+
+// K2c review: the plan file the cards come from is a pointer, like the tag; other paths stay.
+func TestWithoutCardRefsDropsThePlanPath(t *testing.T) {
+	cards := []planCard{{Path: "docs/plan/phase-1.md", ID: "0.1.1"}}
+	got := withoutCardRefs([]string{"Do #0.1.1 of docs/plan/phase-1.md, keep docs/x.md"}, cards)
+	if want := "Do  of , keep docs/x.md"; len(got) != 1 || got[0] != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

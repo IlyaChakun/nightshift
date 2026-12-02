@@ -1,0 +1,7 @@
+id: stack-worker-cannot-start
+title: A stack the worker cannot start
+symptom: Builder or the checks fail at once with a missing tool or runtime, before any code change is tried.
+cause: The project uses a stack or tool version the worker image and the project's declared tools do not provide, so the job has nothing to run its checks with.
+fix: Declare every tool and version the project needs in its tool file, with a lockfile, and let onboarding check that the worker can install them before the first task.
+notice: A job that fails in its first minute with "command not found" or an unsupported version, on a project's first tasks.
+status: active

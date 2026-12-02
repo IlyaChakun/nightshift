@@ -1,0 +1,11 @@
+# A factory lesson is found from two tenants
+
+Plan: `docs/plan/knowledge/README.md`, item K6; design section 28. Runs on the owner's Mac stable instance, on a tag that holds K6, with two tenants (market-brain and the factory's own).
+
+1. After the upgrade, read the start log: `scripts/stable.sh compose logs nightshift | grep "lesson cards indexed"`.
+2. In the market-brain channel, send `/ns search lockfile`; in the factory's channel, the same.
+3. From the owner's claude.ai project, ask each connector's `search` for "protected paths".
+
+Expect: step 1 names 3 cards; steps 2 and 3 list `[learning] lesson:...` for both tenants, and neither lists the other tenant's task outcome. Not proven on fakes: the image's `/lessons` folder, and how a real request's words find a card.
+
+Status: pending

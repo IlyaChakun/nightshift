@@ -1,0 +1,7 @@
+id: lockfile-declared-absent
+title: A project asks for a tool lockfile it does not commit
+symptom: The first code task stops before Builder runs; the install log shows a download from a host that is not on the install list.
+cause: The tool manager is told to keep a lockfile, but none is committed, so it resolves archives for every platform, including ones the worker never uses, from hosts nobody reviewed.
+fix: Commit the lockfile for the platforms the project uses, or turn the lockfile setting off; the factory installs only the worker's own platform.
+notice: An install that reaches a new host on the first task of a project, with a lockfile setting and no lockfile in the repository.
+status: active

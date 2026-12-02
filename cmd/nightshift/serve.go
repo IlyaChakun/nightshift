@@ -42,6 +42,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/knowledge/lessons"
 )
 
 // Secrets that hold Postgres connection URLs. Only the one-shot --migrate-only step reads
@@ -69,6 +70,7 @@ func serve(args []string, stderr io.Writer) int {
 	artifacts := fs.String("artifacts", "/artifacts", "job artifacts written by the worker (read-only)")
 	rolesDir := fs.String("roles", "/roles", "role definitions (roles/<name>.yaml)")
 	standardsDir := fs.String("standards", "/standards", "standards packs for the L0 checklist; the same pages as the worker image's /standards")
+	lessonsDir := fs.String("lessons", "/lessons", "the factory's lesson cards, indexed at start for every tenant's search; a missing folder is skipped")
 	deployerURL := fs.String("deployer-url", "", "address of the deploy service; empty disables previews and holds configured releases")
 	doorHost := fs.String("remote-door-host", "", "bind the remote MCP door on this name's address (the tunnel's network) instead of loopback")
 	migrateOnly := fs.Bool("migrate-only", false, "apply migrations as the schema owner and exit")
@@ -83,7 +85,7 @@ func serve(args []string, stderr io.Writer) int {
 	if *migrateOnly {
 		err = migrate(ctx, sec)
 	} else {
-		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, DeployerURL: *deployerURL, DoorHost: *doorHost})
+		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost})
 	}
 	if err != nil {
 		log.Error("serve failed", "error", err)
@@ -107,6 +109,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 	}
 	defer pool.Close()
 
+	indexLessons(ctx, log, pool, dirs.Lessons)
 	routes, chats, known, err := chatRoutes(inst, sec, log, pool)
 	if err != nil {
 		return err
@@ -359,4 +362,23 @@ func trackerFor(inst *config.Instance, log *slog.Logger) map[string]trackerapi.T
 		out[name] = tr
 	}
 	return out
+}
+
+// indexLessons brings the factory scope of the search index in line with the lesson cards. A
+// missing folder is skipped and a bad card is logged: lessons help search, they do not gate the
+// start, and the repository test refuses a bad card before it ships.
+func indexLessons(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, dir string) {
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		log.InfoContext(ctx, "no lesson cards to index", "dir", dir)
+		return
+	}
+	cards, err := lessons.Load(os.DirFS(dir))
+	if err == nil {
+		var added, dropped int
+		if added, dropped, err = lessons.Index(ctx, pool, cards); err == nil {
+			log.InfoContext(ctx, "lesson cards indexed", "cards", len(cards), "added", added, "dropped", dropped)
+			return
+		}
+	}
+	log.ErrorContext(ctx, "lesson cards not indexed", "dir", dir, "error", err)
 }

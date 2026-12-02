@@ -33,7 +33,9 @@ type Index struct {
 // Query asks for documents. Visible lists the visibility levels the caller may read: a
 // Builder gets only "all", Lead and Verifier also "lead_verifier".
 type Query struct {
-	Tenant            string
+	Tenant string
+	// Factory adds the factory scope: lessons every tenant may read (design section 28).
+	Factory           bool
 	Text              string
 	Kinds             []string // empty: every kind
 	Visible           []string
@@ -96,7 +98,7 @@ const QuoteLen = 300
 
 const selectHit = `SELECT id, kind, title, source_url, body, coalesce(quoted_at, created_at), status FROM book.documents`
 
-const filter = ` WHERE tenant = $1 AND visibility = ANY($2) AND ($3::text[] IS NULL OR kind = ANY($3)) AND ($4 OR status <> 'superseded')`
+const filter = ` WHERE tenant = ANY($1) AND visibility = ANY($2) AND ($3::text[] IS NULL OR kind = ANY($3)) AND ($4 OR status <> 'superseded')`
 
 // Search runs full text and, when configured, vector search, and returns at most Limit hits.
 func (ix *Index) Search(ctx context.Context, q Query) ([]Hit, error) {
@@ -113,7 +115,7 @@ func (ix *Index) Search(ctx context.Context, q Query) ([]Hit, error) {
 	text, err := ix.query(ctx, selectHit+filter+
 		` AND tsv @@ (websearch_to_tsquery('russian', $5) || websearch_to_tsquery('english', $5))
 		 ORDER BY ts_rank(tsv, websearch_to_tsquery('russian', $5) || websearch_to_tsquery('english', $5)) DESC, id LIMIT $6`,
-		q.Tenant, q.Visible, kinds, q.IncludeSuperseded, q.Text, q.Limit)
+		scopes(q), q.Visible, kinds, q.IncludeSuperseded, q.Text, q.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +129,7 @@ func (ix *Index) Search(ctx context.Context, q Query) ([]Hit, error) {
 	}
 	near, err := ix.query(ctx, selectHit+filter+` AND embedding IS NOT NULL AND embedding_model = $5
 		 ORDER BY embedding <=> $6::vector LIMIT $7`,
-		q.Tenant, q.Visible, kinds, q.IncludeSuperseded, model, vectorText(vec), q.Limit)
+		scopes(q), q.Visible, kinds, q.IncludeSuperseded, model, vectorText(vec), q.Limit)
 	if err != nil {
 		return text, nil //nolint:nilerr // degrade to full text on purpose
 	}
@@ -215,6 +217,18 @@ func vectorText(v []float32) string {
 		parts[i] = strconv.FormatFloat(float64(f), 'g', -1, 32)
 	}
 	return "[" + strings.Join(parts, ",") + "]"
+}
+
+// FactoryScope is the tenant column of the factory's own documents, lessons every tenant may
+// read. No tenant can be named so: tenant names start with a letter or a digit.
+const FactoryScope = "_factory"
+
+// scopes are the tenant values a query reads.
+func scopes(q Query) []string {
+	if q.Factory && q.Tenant != FactoryScope {
+		return []string{q.Tenant, FactoryScope}
+	}
+	return []string{q.Tenant}
 }
 
 // cut keeps the first n characters of s.

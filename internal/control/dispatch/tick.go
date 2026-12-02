@@ -46,6 +46,9 @@ type Ticker struct {
 	// Health, when set, opens a task per open code-scanning alert and per idle pull request
 	// (periodic.HealthTasks).
 	Health TenantJob
+	// CIHistory, when set, stores the job history of each tenant repository's CI runs
+	// (periodic.CIHistory).
+	CIHistory TenantJob
 	// Welcome, when set, tells a new tenant's owner once how to work with the factory
 	// (periodic.Welcome).
 	Welcome TenantJob
@@ -189,6 +192,11 @@ func (t *Ticker) tickTenant(ctx context.Context, name string, tenant config.Tena
 	if t.Health != nil {
 		if err := t.Health.Run(ctx, tenant); err != nil {
 			t.Log.ErrorContext(ctx, "conductor: health tasks failed", "tenant", name, "error", err)
+		}
+	}
+	if t.CIHistory != nil {
+		if err := t.CIHistory.Run(ctx, tenant); err != nil {
+			t.Log.ErrorContext(ctx, "conductor: ci history failed", "tenant", name, "error", err)
 		}
 	}
 	return t.stepTenant(ctx, name, tenant)

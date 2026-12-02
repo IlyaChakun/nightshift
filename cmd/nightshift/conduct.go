@@ -137,8 +137,9 @@ func startConductor(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, p
 			Pool: pool, Outbox: d.Outbox, Mover: &flow.Mover{Pool: pool}, Log: log,
 			Tracker: func(t config.Tenant) trackerapi.Tracker { return d.Trackers[t.Name] },
 		},
-		Health:  &periodic.HealthTasks{Pool: pool, Mover: &flow.Mover{Pool: pool}, Source: forge, Checks: forge, Log: log},
-		Welcome: &periodic.Welcome{Pool: pool, Outbox: d.Outbox, CanMessageOwner: canMessageOwner},
+		Health:    &periodic.HealthTasks{Pool: pool, Mover: &flow.Mover{Pool: pool}, Source: forge, Checks: forge, Log: log},
+		CIHistory: &periodic.CIHistory{Pool: pool, Source: forge, Log: log},
+		Welcome:   &periodic.Welcome{Pool: pool, Outbox: d.Outbox, CanMessageOwner: canMessageOwner},
 		Morning: &periodic.Morning{
 			Pool: pool, Outbox: d.Outbox, Merges: forge, Health: forge, Plan: forge, Log: log,
 			CanMessageOwner: canMessageOwner,

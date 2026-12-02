@@ -35,6 +35,7 @@ const secretGitHubToken = "github_token"
 // and what roles and standards it needs. An empty Repos turns the conductor off.
 type conductorDirs struct {
 	Repos, Artifacts, Roles, Standards string
+	Lessons                            string         // the factory's lesson cards, indexed at start
 	DeployerURL                        string         // the deploy service; a release target requires it
 	DoorHost                           string         // the remote door binds this name's address, not loopback
 	Outbox                             *outbox.Outbox // the Lead stage speaks through it

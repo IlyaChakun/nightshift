@@ -49,6 +49,7 @@ levels:
       - "internal/**"
       - "roles/**"
       - "standards/**"
+      - "lessons/**"         # read by every tenant's search
       - "stacks/**"
       - "skills/**"
       - "evals/**"

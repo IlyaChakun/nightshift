@@ -1,0 +1,7 @@
+id: spec-asks-for-protected-paths
+title: A spec or a review sends Builder to protected paths
+symptom: Every Builder patch is rejected for touching a protected file; Continue repeats the loop until the budget is spent and the pull request stays a draft.
+cause: The spec or a Verifier finding asks for a change to a path the project protects, such as its agent instructions or CI files, which only a person may change.
+fix: Keep protected paths out of the spec's tasks; a change there goes to the owner as a separate protected-change request, and a review finding on such a path is a warning, not a return.
+notice: A finding or a criterion that names a protected path, or two Builder rejections in a row for the same path.
+status: active

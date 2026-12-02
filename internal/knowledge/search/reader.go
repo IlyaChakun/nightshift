@@ -43,7 +43,7 @@ var visible = map[Reader][]string{
 	ReaderDoor:     {"all"},
 }
 
-// Read searches the tenant's documents as the reader: the visibility comes from the reader, the
+// Read searches the tenant's documents and the factory's lessons as the reader: the visibility comes from the reader, the
 // tenant from the caller's job, door or command, never from words of the query.
 func (ix *Index) Read(ctx context.Context, r Reader, tenant, text string, kinds []string, limit int) ([]Hit, error) {
 	v, ok := visible[r]
@@ -63,5 +63,9 @@ func (ix *Index) Read(ctx context.Context, r Reader, tenant, text string, kinds 
 			kinds = only
 		}
 	}
-	return ix.Search(ctx, Query{Tenant: tenant, Text: text, Kinds: kinds, Visible: v, Limit: limit})
+	if tenant == FactoryScope {
+		return nil, fmt.Errorf("search: reader %s names the factory scope as its tenant", r)
+	}
+	// Every reader also reads the factory's lessons; tenant text never crosses tenants.
+	return ix.Search(ctx, Query{Tenant: tenant, Factory: true, Text: text, Kinds: kinds, Visible: v, Limit: limit})
 }

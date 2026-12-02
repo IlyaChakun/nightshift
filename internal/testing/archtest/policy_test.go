@@ -63,6 +63,7 @@ var planes = map[string]plane{
 	"internal/knowledge/search":                         knowledge,
 	"internal/knowledge/memory":                         knowledge,
 	"internal/knowledge/outcome":                        knowledge,
+	"internal/knowledge/lessons":                        knowledge,
 	"internal/assurance/check":                          assurance,
 	"internal/assurance/policy":                         assurance,
 	"internal/assurance/standards":                      assurance,

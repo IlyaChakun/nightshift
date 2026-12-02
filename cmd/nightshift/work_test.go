@@ -54,6 +54,7 @@ func TestCodexAuth(t *testing.T) {
 // loaded settings and CLAUDE.md from the HOME and worktree; it runs like an API key now, and an
 // auth the adapter does not know is refused instead of running unbare.
 func TestClaudeAuth(t *testing.T) {
+	t.Parallel()
 	pick := harnessFor("", 20001, 20001)
 	h, err := pick(jobsapi.Job{Harness: "claude", Auth: "org_api_key", Tenant: "example-team"})
 	if err != nil {

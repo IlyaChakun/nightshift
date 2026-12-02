@@ -59,3 +59,13 @@ func TestClaudeReadsOnlyItsOwnKeyVariable(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// Review of #564: the key_env rule is about API keys; a subscription provider is not refused
+// for naming its token variable.
+func TestTheKeyEnvRuleSkipsTheSubscription(t *testing.T) {
+	t.Parallel()
+	inst := Instance{Name: "personal", TrustDomain: "personal", Providers: map[string]Provider{"p": {Harness: "claude", Auth: "subscription", KeyEnv: "CLAUDE_CODE_OAUTH_TOKEN"}}}
+	if err := inst.check(); err != nil {
+		t.Fatalf("got %v", err)
+	}
+}

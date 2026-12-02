@@ -259,7 +259,7 @@ func (inst *Instance) providerErrors(name string) []error {
 	if inst.TrustDomain == "work" && personalPlans[p.Auth] {
 		errs = append(errs, fmt.Errorf("provider %s: auth %s is a personal plan, and instance %s is a work instance: company code never runs on a personal subscription (design section 12); use api_key or org_api_key", name, p.Auth, inst.Name))
 	}
-	if p.Harness == "claude" && p.KeyEnv != "" && p.KeyEnv != "ANTHROPIC_API_KEY" {
+	if p.Harness == "claude" && p.Auth != "subscription" && p.KeyEnv != "" && p.KeyEnv != "ANTHROPIC_API_KEY" {
 		errs = append(errs, fmt.Errorf("provider %s: the claude harness reads only ANTHROPIC_API_KEY, not %s; one instance holds one Anthropic key", name, p.KeyEnv))
 	}
 	if _, ok := inst.Pools[p.Pool]; p.Pool != "" && !ok {

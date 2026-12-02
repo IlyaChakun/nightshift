@@ -14,7 +14,7 @@ func TestSetupWritesAnInstanceThatLoads(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr strings.Builder
 	// The repository comes as a flag, the rest from the questions; empty lines keep defaults.
-	answers := "\n\n\nU0OWNER\nC0TASKS\nclaude-sub, codex-api\noff\n2.1.0\n\n"
+	answers := "\n\nU0OWNER\nC0TASKS\nclaude-sub, codex-api\noff\n2.1.0\n\n"
 	code := setupInstance([]string{"--out", dir, "--repo", "example-owner/app"}, strings.NewReader(answers), &stdout, &stderr)
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, stderr.String())

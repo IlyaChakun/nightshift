@@ -44,7 +44,6 @@ func setupInstance(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		value          *string
 		name, def, ask string
 	}{
-		{&a.domain, "trust-domain", "personal", "Trust domain: personal (your own projects) or work (a company's projects and credentials)"},
 		{&a.tenant, "tenant", "example-solo", "Tenant name"},
 		{&a.repo, "repo", "", "Repository the factory works on (owner/name)"},
 		{&a.owner, "owner", "", "Your GitHub login (empty: the repository's owner)"},
@@ -54,6 +53,7 @@ func setupInstance(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		{&a.review, "review", "all", "Review mode (all, blast_radius, off)"},
 		{&a.claude, "claude-version", "", "Claude Code version for the worker (empty: leave out)"},
 		{&a.codex, "codex-version", "", "Codex version for the worker (empty: leave out)"},
+		{&a.domain, "trust-domain", "personal", "Trust domain: personal (your own projects) or work (a company's projects and credentials)"},
 	}
 	for _, q := range questions {
 		fs.StringVar(q.value, q.name, q.def, q.ask)
@@ -92,6 +92,7 @@ func setupInstance(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 // defaultProviders checks the trust domain and, with no providers given, picks its default: a
 // subscription on a personal instance, an API key on a work one (design section 12).
 func defaultProviders(domain, providers string) (string, error) {
+	domain = strings.TrimSpace(domain)
 	if domain != "personal" && domain != "work" {
 		return "", fmt.Errorf("the trust domain is personal or work, not %q", domain)
 	}

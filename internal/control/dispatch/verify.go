@@ -296,7 +296,8 @@ func (c *Conductor) verifierContext(ctx context.Context, task bookdb.BookTask) s
 	}
 	var b strings.Builder
 	spec := ""
-	if raw, id, of := c.splitSpec(ctx, task, events); raw != nil {
+	if splitTask(events) {
+		raw, id, of := c.splitSpec(ctx, task, events)
 		b.WriteString(partBrief(raw, id, of))
 	} else if spec = c.specOf(ctx, task); spec != "" {
 		b.WriteString("\n\nThe spec the owner approved:\n" + spec)

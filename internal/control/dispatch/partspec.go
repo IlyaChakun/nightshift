@@ -77,7 +77,10 @@ func partSpecText(raw json.RawMessage, id string, of int) string {
 	if text == "" || id == "" {
 		return text
 	}
-	text = strings.Replace(text, "\n• "+id+": ", "\n• "+id+" (this task): ", 1)
+	// Only in the task list, which comes last: a non-goal may start with a task id too.
+	if i := strings.LastIndex(text, "\n\n*"+labelsFor(false).Tasks+"*"); i >= 0 {
+		text = text[:i] + strings.Replace(text[i:], "\n• "+id+": ", "\n• "+id+" (this task): ", 1)
+	}
 	return fmt.Sprintf("This change is %s, one of the %d tasks of the spec below. Build %s only: the other tasks are built on their own, "+
 		"so a criterion that only another task can meet is not this change's.\n", id, of, id) + text
 }

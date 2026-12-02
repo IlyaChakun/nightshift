@@ -19,6 +19,14 @@ func TestPartSpecTextNamesTheTask(t *testing.T) {
 	}
 }
 
+func TestPartSpecTextMarksOnlyTheTaskList(t *testing.T) {
+	spec := `{"title":"t","goal":"g","non_goals":["T-2: no styling"],"tasks":[{"id":"T-1","title":"a"},{"id":"T-2","title":"b"}]}`
+	got := partSpecText(json.RawMessage(spec), "T-2", 2)
+	if !strings.Contains(got, "• T-2: no styling") || !strings.Contains(got, "• T-2 (this task): b") {
+		t.Fatalf("marks:\n%s", got)
+	}
+}
+
 func TestPartBriefLeavesOutTheCriteria(t *testing.T) {
 	got := partBrief(json.RawMessage(twoTaskSpec), "T-2", 2)
 	if !strings.Contains(got, "T-2 (feat: button), one of the 2 tasks") || !strings.Contains(got, "Export the report as CSV.") || strings.Contains(got, "AC-1") {

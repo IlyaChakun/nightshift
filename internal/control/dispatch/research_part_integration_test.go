@@ -179,4 +179,15 @@ func TestEveryTaskOfASplitSpecCarriesTheSpec(t *testing.T) {
 	if second.countEvents("lead.rejected") != 1 {
 		t.Fatalf("a spec of several tasks on T-2 was not sent back: state %s", second.task.State)
 	}
+	// A criterion that quotes the owner's request, said on T-1, is the owner's words on T-2 too.
+	second.advance()
+	second.leadSays(specReply(csvButtonQuoted))
+	second.advance()
+	if flow.State(second.task.State) != flow.Spec || second.countEvents("lead.rejected") != 1 {
+		t.Fatalf("T-2's one-task spec quoting the request: state %s, %d rejections", second.task.State, second.countEvents("lead.rejected"))
+	}
 }
+
+const csvButtonQuoted = `{"title":"feat: CSV export button","goal":"Export the report as CSV.","prd_path":"docs/prd/csv.md",
+ "acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner clicks Export","then":"a CSV file downloads","source_quote":"Add CSV export"}],
+ "tasks":[{"id":"T-2","title":"feat: CSV export button"}]}`

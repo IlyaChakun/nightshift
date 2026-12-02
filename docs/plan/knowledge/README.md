@@ -6,9 +6,9 @@ Done when: on a real tenant a planned step reaches Builder after at most two Lea
 
 ## Status
 
-- Last done: the plan (this file). Nothing is built.
-- Next: K1, then K2. Work starts on the owner's word: `docs/plan/focus.md` allows K1 and K2 as defects of a real tenant run (task 1038); K3 to K7 are new work and need the freeze lifted for this stream.
-- Open: the owner's choices under "Owner decisions".
+- Last done: the plan and ADR 0031 (proposed). Nothing is built. The owner started the stream on 2026-12-02 and took the three decisions below.
+- Next: K1, then K8, then K2.
+- Open: none for the owner.
 
 ## Rules for this stream
 
@@ -24,7 +24,7 @@ Done when: on a real tenant a planned step reaches Builder after at most two Lea
 Order: K1 and K2 remove the measured waste; K3 makes history findable; K4 to K6 use it. One item, one PR, except where a line says otherwise.
 
 - [ ] K1. `fix(spec): a second approval reuses the spec's tasks` — source: task 1038, where an approval after a revisit made a second task for the same spec task (1039 and 1040). `createSiblings` in `internal/control/dispatch/deps.go` makes a new task on every expansion. Read the last expansion event of the parent: keep a sibling whose spec task id is still in the spec and has not started, cancel one the new spec dropped, create only the new ones. T2, and a T4 scenario: approve, escalate, revisit, approve gives the same sibling ids.
-- [ ] K2. `feat(lead): a planned step is specified once` — the "dark mode for well-planned tasks". ADR and design sections 6 and 11 in the same PR; two PRs if over 400 lines (card check, then the flow).
+- [ ] K2. `feat(lead): a planned step is specified once` — the "dark mode for well-planned tasks" (ADR 0031). The ADR turns accepted and design sections 6 and 11 change in the same PR; two PRs if over 400 lines (card check, then the flow).
   - **A plan card** is a section of a file in the tenant repository on the base commit. `project.yaml` names where cards live. Code checks a card: a goal, at least one acceptance criterion, what is out of scope, how to check it. A task is planned when the owner's request names one card and the card passes.
   - **Card mode.** Lead runs once: it fills the spec from the card, adds nothing the card does not say, and may stop with a question only where the card contradicts the repository or leaves a required field open. The owner-message coverage check is replaced by a card coverage check (every criterion of the card is in the spec); the reply length gates apply to questions only.
   - **Approval.** The spec card says "from plan card `<path>`". A tenant setting, off by default, lets a planned spec start without the Approve click; merge still follows the tenant's review mode. Turning it on is the owner's decision per tenant, like the review mode.
@@ -38,7 +38,8 @@ Order: K1 and K2 remove the measured waste; K3 makes history findable; K4 to K6 
   - T1, T3, and a T6 test that a token of one tenant gets no row of another. Live check from the owner's claude.ai project.
 - [ ] K5. `feat(context): earlier work in Builder's and Verifier's prompt` — one prompt part of at most 150 words: up to three outcomes that match the spec goal, and the rules that fired before on the paths the spec names (`book.findings`). Builder reads visibility `all`, Verifier also `lead_verifier`. Only `active` documents. A book event records which documents each job got, which later feeds the search eval of design section 13. T1, T4. Live check: a recorded Builder job whose prompt names an earlier task.
 - [ ] K6. `feat(search): factory lessons for every tenant` — a folder of lesson cards in this repository (symptom, cause, fix, how to notice; a word cap; no tenant, repository or person name). `nightshift` indexes them at start under a reserved factory scope; every reader's search adds that scope. A lesson arrives only by a reviewed PR here (design section 28). First cards come from real runs, written neutrally: a lockfile declared and absent, a spec that sends a Builder to protected paths, a stack the worker cannot start. T1 for the card format, T3 that two tenants find the same lesson and neither finds the other's outcome.
-- [ ] K7. `chore(book): no dead memory` — agent `notes[]` become `note` documents with status `proposed` (found at the doors as unverified, never in a prompt), or the field leaves the schemas; `book.decisions`, which nothing writes, is dropped in a migration. T1, T3.
+- [ ] K7. `chore(book): no dead memory` — agent `notes[]` become `note` documents with status `proposed` (found at the doors as unverified, never in a prompt); `book.decisions`, which nothing writes, is dropped in a migration. T1, T3.
+- [ ] K8. `feat(pr): the intent line` — source: the owner, 2026-12-02. Every pull request the factory opens starts with one line `Intent:` that code takes from the spec's goal, before Builder's summary (`internal/control/dispatch/build.go` passes the summary as the body today), so a reader sees why the change exists first. The task outcome of K3 carries the same line. T1, a T4 assertion on the twin's pull request body. Live check: the next factory pull request.
 
 ## Not in this stream
 
@@ -46,8 +47,8 @@ Order: K1 and K2 remove the measured waste; K3 makes history findable; K4 to K6 
 - One tenant reading another tenant's outcomes, public or not: it weakens tenant isolation and needs an ADR and the owner's decision first.
 - A write tool for memory on the MCP door.
 
-## Owner decisions
+## Owner decisions (taken 2026-12-02)
 
-1. Start K1 and K2 now, and lift the freeze for K3 to K7.
-2. K2: may a planned spec start without the Approve click on a tenant where the owner turns the setting on.
-3. K7: keep agent notes as unverified documents, or stop collecting them.
+1. The stream starts now; the freeze of `docs/plan/focus.md` does not hold it.
+2. K2: a planned spec may start without the Approve click on a tenant where the owner turns the setting on; off by default.
+3. K7: agent notes are kept as unverified documents.

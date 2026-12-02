@@ -1,0 +1,11 @@
+# The check tenant has every role, and a missing role stops a task at once
+
+Plan: `docs/plan/journeys/README.md`, item J4; source: the Mac upgrade of 2026-12-02, where the check tenant had no Lead provider and journey task #86 waited in `idea` until it was canceled. Runs on the owner's Mac, with `deploy/upgrade.sh` of a commit that holds J4.
+
+1. Copy the check tenant's `tenant.yaml` aside, remove `lead` from its `providers`, and run `deploy/upgrade.sh --check-only`. Put the file back.
+2. On the development stack, add a task to a tenant without a lead provider (`nightshift task add <tenant> "<text>"` from a chat thread, or a Slack task in a sandbox channel whose tenant lacks `lead`).
+3. Read it with `nightshift status --task <id>`.
+
+Expect: step 1 stops before the stable worker pauses, with "names no lead provider" and the list `lead builder verifier`; step 2 ends `canceled` within a tick or two, with a `lead.unavailable` event and, for a chat task, a card that names the reason. Not proven on fakes: the message on the Mac's real config and a card in Slack.
+
+Status: pending

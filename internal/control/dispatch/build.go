@@ -42,7 +42,12 @@ func (c *Conductor) building(ctx context.Context, t config.Tenant, task bookdb.B
 		return fmt.Errorf("conductor: jobs of task %d: %w", task.ID, err)
 	}
 	if len(jobs) == 0 || jobs[len(jobs)-1].ConsumedAt.Valid {
-		return c.enqueueBuilder(ctx, task)
+		err := c.enqueueBuilder(ctx, task)
+		if errors.Is(err, errNoBuilder) || errors.Is(err, routing.ErrNoProvider) {
+			// A configuration gap does not heal by waiting: the owner hears of it at once (2026-12-02).
+			return c.escalateTask(ctx, t, task, flow.Escalate, "no Builder can run this task: "+strings.TrimPrefix(err.Error(), "conductor: ")+"; add a builder provider to the tenant, then Continue")
+		}
+		return err
 	}
 	last := jobs[len(jobs)-1]
 	switch last.State {
@@ -420,12 +425,15 @@ func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.B
 	return head, nil
 }
 
+// errNoBuilder means the factory has no builder role.
+var errNoBuilder = errors.New("conductor: no builder role")
+
 // enqueueBuilder queues the next Builder job: the task, the findings it must fix and the
 // harness session of the earlier rounds.
 func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) error {
 	role, ok := c.Roles["builder"]
 	if !ok {
-		return errors.New("conductor: no builder role")
+		return errNoBuilder
 	}
 	choice, err := c.Router.ChooseFor(ctx, "builder", c.fallbackOK(task))
 	if err != nil {

@@ -39,7 +39,7 @@ A fine-grained token in `deploy/secrets/github_token` (same permissions) also wo
 
 ### Queue, cancel and schedule tasks
 
-The conductor checks for work every 15 seconds; with a Lead provider a chat idea goes through spec approval.
+The conductor checks for work every 15 seconds; a chat idea goes through Lead and spec approval; a tenant without a Lead provider gets a card that says so, and the task is canceled.
 
 | Do | Command |
 |---|---|

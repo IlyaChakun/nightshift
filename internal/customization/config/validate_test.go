@@ -93,6 +93,8 @@ schedule: { timezone: Etc/UTC }
 		{"chatgpt reaches only OpenAI", KindProviders, "gpt: { harness: codex, auth: chatgpt, concurrency: 1, base_url: https://api.example.test/ }\n"},
 		{"unknown auth", KindProviders, "p: { harness: claude, auth: password }\n"},
 		{"preview script needs down", KindProject, "name: p\nstack: [go]\nverify: make verify\nblast_radius: b.yaml\ncapabilities: { merge_train: true, preview: { kind: script, up: ./up.sh } }\n"},
+		{"plan cards live inside the repository", KindProject, projectWith("") + "plan: { cards: [../plan.md] }\n"},
+		{"plan labels are the four fields", KindProject, projectWith("") + "plan: { cards: [p.md], labels: { owner: [x] } }\n"},
 		{"compose-local preview needs file and entry", KindProject, projectWith("preview: { kind: compose-local, file: deploy/compose.yaml }")},
 		{"compose-local recipe is not absolute", KindProject, projectWith("preview: { kind: compose-local, file: /etc/compose.yaml, entry: web }")},
 		{"compose-local recipe cannot leave the repository", KindProject, projectWith("preview: { kind: compose-local, file: ../x.yaml, entry: web }")},
@@ -224,6 +226,14 @@ func TestShippedRolesAreValid(t *testing.T) {
 
 func projectWith(caps string) string {
 	return "name: p\nstack: [go]\nverify: make verify\nblast_radius: b.yaml\ncapabilities: { merge_train: true, " + caps + " }\n"
+}
+
+func TestPlanCardsAreValid(t *testing.T) {
+	t.Parallel()
+	doc := projectWith("") + "plan: { cards: [docs/plan/phase-0.md], labels: { goal: [Цель], check: [Проверка] } }\n"
+	if err := NewValidator().ValidateYAML(KindProject, []byte(doc)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestComposeLocalCapabilitiesAreValid(t *testing.T) {

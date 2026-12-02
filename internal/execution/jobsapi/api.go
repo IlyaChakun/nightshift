@@ -81,6 +81,10 @@ type Job struct {
 	NoRepo       bool            `json:"no_repo,omitempty"`   // the role works in an empty directory: it must not see the repository or its instruction files
 
 	ReviewFindingIDs []int64 `json:"review_finding_ids,omitempty"` // findings listed for recheck in the review prompt
+
+	// StartPatch is the work of an earlier round of the same role that the checks sent back
+	// before it was pushed; the worker applies it on BaseSHA before the role starts.
+	StartPatch []byte `json:"start_patch,omitempty"`
 }
 
 // Price is dollars per million tokens.

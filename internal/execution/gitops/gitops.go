@@ -166,6 +166,14 @@ func (g *Git) Checkout(ctx context.Context, mirror, dest, sha string) error {
 	return err
 }
 
+// Apply puts a patch that nightshift kept from an earlier round into the checkout's index and
+// tree, so the next round starts from that work; the round's own patch is still taken against
+// the base and so carries it.
+func (g *Git) Apply(ctx context.Context, dir string, patch []byte) error {
+	_, err := g.run(ctx, dir, patch, nil, "apply", "--index", "--whitespace=nowarn", "-")
+	return err
+}
+
 // shellQuote makes s one word of the shell command git runs for --upload-pack.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"

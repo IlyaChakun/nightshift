@@ -1,6 +1,7 @@
 package check_test
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -95,6 +96,71 @@ func TestATestSuitesOwnNetworkErrorIsTheCodes(t *testing.T) {
 	}
 	r = run(t, check.Options{Verify: "echo 'npm ERR! canceled' >&2; exit 1"})
 	if len(r.New) != 1 || r.New[0].RuleID != "verify"+check.EnvironmentSuffix {
+		t.Fatalf("report: %+v", r.New)
+	}
+}
+
+// A tool of a stack in a subdirectory runs there, and its findings point into the worktree:
+// the same rule in two directories is two findings.
+func TestAToolRunsInItsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"api", "web"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withPath := `printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[{"ruleId":"R1","message":{"text":"bad in %s"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"main.go"}}}]}]}]}' "$(basename "$PWD")" > "$NIGHTSHIFT_SARIF"`
+	same := `printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t"}},"results":[{"ruleId":"R1","message":{"text":"bad"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"x.go"}}}]}]}]}' > "$NIGHTSHIFT_SARIF"`
+	r, err := check.Run(t.Context(), check.Options{Dir: dir, Out: filepath.Join(t.TempDir(), "out"), Tools: []check.Tool{
+		{Name: "lint-api", Command: withPath, Category: "code", Dir: "api"},
+		{Name: "same-api", Command: same, Category: "code", Dir: "api"},
+		{Name: "same-web", Command: same, Category: "code", Dir: "web"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.New) != 3 || r.New[0].Message != "bad in api" || r.New[0].Location.Path != "api/main.go" || r.New[2].Location.Path != "web/x.go" {
+		t.Fatalf("findings: %+v", r.New)
+	}
+	if r.New[1].Fingerprint == r.New[2].Fingerprint {
+		t.Fatal("the same finding in api/ and web/ has one fingerprint, so one of them would hide the other")
+	}
+}
+
+func TestRunRejectsADirectoryOutsideTheWorktree(t *testing.T) {
+	for _, d := range []string{"../x", "/tmp"} {
+		_, err := check.Run(t.Context(), check.Options{Dir: t.TempDir(), Out: t.TempDir(), Tools: []check.Tool{{Name: "x", Command: "true", Dir: d}}})
+		if err == nil {
+			t.Errorf("directory %q was accepted", d)
+		}
+	}
+}
+
+// Review of J12: a patch that turns a stack's directory into a symlink must not let the tool
+// check other code and pass.
+func TestAToolDirectoryThatIsASymlinkFails(t *testing.T) {
+	dir, elsewhere := t.TempDir(), t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(dir, "api")); err != nil {
+		t.Fatal(err)
+	}
+	r, err := check.Run(t.Context(), check.Options{Dir: dir, Out: filepath.Join(t.TempDir(), "out"), Tools: []check.Tool{{Name: "x", Command: "true", Category: "code", Dir: "api"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.New) != 1 || r.New[0].RuleID != "x.failed" || r.Complete {
+		t.Errorf("report %+v, want one blocking x.failed", r)
+	}
+	// A patch that deleted the module leaves its tool nothing to do, not a finding Builder cannot fix.
+	r, err = check.Run(t.Context(), check.Options{Dir: dir, Out: filepath.Join(t.TempDir(), "out"), Tools: []check.Tool{{Name: "x", Command: "false", Category: "code", Dir: "gone"}}})
+	if err != nil || len(r.New) != 0 || !r.Complete {
+		t.Errorf("deleted directory: report %+v (%v), want nothing", r, err)
+	}
+}
+
+// A stack tool that could not install the project's dependencies blocks as the environment's.
+func TestMissingDependenciesAreTheEnvironments(t *testing.T) {
+	r := run(t, check.Options{Tools: []check.Tool{{Name: "tsc", Command: `echo "npm error code EUSAGE"; echo "` + check.DependenciesMissing + `"; exit 1`, Category: "code"}}})
+	if len(r.New) != 1 || r.New[0].RuleID != "tsc"+check.EnvironmentSuffix {
 		t.Fatalf("report: %+v", r.New)
 	}
 }

@@ -5,4 +5,7 @@ tools:
   - name: tsc
     requires: npx
     category: code
-    command: npx --no-install tsc --noEmit
+    # A checkout has no node_modules unless the project's setup installed them; tsc needs them.
+    # The lockfile pins what is installed, and no package script runs. A failed install is the
+    # environment's, not the patch's (check.DependenciesMissing).
+    command: '{ [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund || { echo "nightshift: dependencies not installed"; exit 1; }; } && npx --no-install tsc --noEmit'

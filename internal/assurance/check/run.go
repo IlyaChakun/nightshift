@@ -3,10 +3,13 @@ package check
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -23,6 +26,9 @@ type Tool struct {
 	Name     string
 	Command  string
 	Category string // finding category, see schemas/finding.json
+	// Dir is the directory of the worktree the command runs in, relative to it; empty is the
+	// root. Paths in its report are relative to Dir and come back relative to the worktree.
+	Dir string `json:",omitempty"`
 }
 
 // Options of one run.
@@ -150,9 +156,25 @@ func runTool(ctx context.Context, o Options, t Tool) (toolResult, error) {
 	if err := os.Remove(sarif); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return toolResult{}, fmt.Errorf("check: %w", err)
 	}
+	dir := o.Dir
+	if t.Dir != "" {
+		if !filepath.IsLocal(t.Dir) {
+			return toolResult{}, fmt.Errorf("check: tool %s: directory %q is not inside the worktree", t.Name, t.Dir)
+		}
+		dir = filepath.Join(o.Dir, t.Dir)
+		// A patch that deleted the directory left the tool nothing to check. One that turned it
+		// into a symlink would have the tool check whatever it points to, and pass.
+		fi, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return toolResult{complete: true}, nil
+		}
+		if err != nil || !fi.IsDir() {
+			return toolResult{failures: []Finding{failure(t, "cannot run: "+t.Dir+" is not a directory of the worktree (a symlink or a file)", nil)}}, nil
+		}
+	}
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "sh", "-c", t.Command) //nolint:gosec // G204: the command comes from the runner, not from the agent
-	cmd.Dir, cmd.Stdout, cmd.Stderr = o.Dir, &out, &out
+	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, &out, &out
 	cmd.WaitDelay = time.Second                                                                               // a child that keeps the pipe open must not outlive the timeout
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "NIGHTSHIFT_SARIF=" + sarif} //nolint:forbidigo // the tool needs the runner's PATH and HOME, nothing else
 	if o.Agent != nil {
@@ -171,13 +193,30 @@ func runTool(ctx context.Context, o Options, t Tool) (toolResult, error) {
 		if err != nil {
 			return toolResult{failures: []Finding{failure(t, "wrote an invalid report: "+err.Error(), out.Bytes())}, sarif: true}, nil
 		}
-		return toolResult{findings: found, sarif: true, complete: runErr == nil}, nil
+		return toolResult{findings: underDir(found, t.Dir), sarif: true, complete: runErr == nil}, nil
 	}
 	reportPresent := !errors.Is(perr, os.ErrNotExist)
 	if runErr != nil {
 		return toolResult{failures: []Finding{failure(t, "failed: "+runErr.Error(), out.Bytes())}, sarif: reportPresent}, nil
 	}
 	return toolResult{sarif: reportPresent, complete: !reportPresent}, nil
+}
+
+// underDir makes the findings of a tool that ran in dir point into the worktree: a relative
+// path gets dir in front, and the fingerprint includes dir, so the same problem in two parts
+// of the repository counts twice.
+func underDir(found []Finding, dir string) []Finding {
+	if dir == "" {
+		return found
+	}
+	for i := range found {
+		if l := found[i].Location; l != nil && !path.IsAbs(l.Path) && !filepath.IsAbs(l.Path) {
+			l.Path = path.Join(filepath.ToSlash(dir), l.Path)
+		}
+		sum := sha256.Sum256([]byte(dir + "\n" + found[i].Fingerprint))
+		found[i].Fingerprint = hex.EncodeToString(sum[:])[:32]
+	}
+	return found
 }
 
 // EnvironmentSuffix ends the rule id of a failure the environment caused (the network, the
@@ -190,8 +229,12 @@ const EnvironmentSuffix = ".environment"
 var environmentMarkers = []string{
 	"npm ERR! canceled", "npm error canceled", "npm ERR! network", "npm error network",
 	"Could not resolve host", "Temporary failure in name resolution", "TLS handshake timeout",
-	"proxyconnect tcp", "No space left on device",
+	"proxyconnect tcp", "No space left on device", DependenciesMissing,
 }
+
+// DependenciesMissing is the line a stack pack's tool prints when it could not install the
+// project's dependencies, which the project's setup must provide: a new Builder round cannot.
+const DependenciesMissing = "nightshift: dependencies not installed"
 
 // networkErrnos mean the same in a tool's own output, but a test suite prints them when the
 // patch broke a server or tests offline handling, so they do not count for `verify`.

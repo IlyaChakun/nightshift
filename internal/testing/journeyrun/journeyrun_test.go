@@ -213,11 +213,11 @@ func TestAnEscalatedTaskIsAFindingThatSaysWhy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := res[0].Findings[0].Detail; d != "the task stopped in escalated: Decision needed Why: the preview cannot show any scenario" {
-		t.Fatalf("detail %q", d)
-	}
 	if len(res[0].Findings) != 1 || res[0].Findings[0].Rule != "state" || f.did[len(f.did)-1] != "cancel" {
 		t.Fatalf("got %+v, the owner did %q", res, f.did)
+	}
+	if d := res[0].Findings[0].Detail; d != "the task stopped in escalated: Decision needed Why: the preview cannot show any scenario" {
+		t.Fatalf("detail %q", d)
 	}
 }
 

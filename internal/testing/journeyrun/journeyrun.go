@@ -331,8 +331,9 @@ func settle(h journey.History, now time.Time, l journey.Limits) time.Duration {
 // whyLimit caps the reason quoted in a finding, so one line of output stays readable.
 const whyLimit = 600
 
-// why quotes the newest card of the task, which names the reason of an escalation, a cancel or
-// a review hold, so the run's output says why the task stopped, not only where.
+// why quotes the newest card of the task, so the run's output says why the task stopped, not
+// only where. For an escalation that card is usually the Decision needed card with its reason;
+// it can be an older card when the poll comes between the move and the card.
 func why(h journey.History) string {
 	if len(h.Cards) == 0 {
 		return ""

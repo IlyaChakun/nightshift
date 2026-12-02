@@ -115,6 +115,10 @@ Google design docs, Nygard ADRs, MADR, the SRE postmortem chapter, Diátaxis, an
 - We take: the project's lockfiles as the record of what to install; mise resolves only the worker's platform; named refused hosts (ADR 0030).
 - We do not take now: a registry per ecosystem, per-tenant allowlists, `locked` mode as a default (a lock without the worker's platform would stop every task).
 
+### Harness value against a plain agent session (code audit, 2026-12-02)
+
+Report: `docs/research/harness-value.md`. No outside page read. It reuses the entries above: Symphony (Linear as the state machine, not taken), Sortie and Cyrus (tracker adapters), LangMem, mem0, Zep and Letta (memory types). We keep the book as task memory and a tracker as an optional projection; Linear's current agent features are unverified.
+
 ## Mentioned, not researched
 
 - [Clio](https://arxiv.org/abs/2412.13678): cited in ADR 0016; only its title was opened.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -42,17 +43,17 @@ func checkQuotes(events []bookdb.BookEvent, spec json.RawMessage) error {
 			Text string `json:"text"`
 		}
 		if json.Unmarshal(e.Payload, &m) == nil {
-			owner = append(owner, normalize(m.Text))
+			owner = append(owner, quoteKey(m.Text))
 		}
 	}
 	for _, c := range s.Criteria {
-		quote := normalize(c.Quote)
-		if quote == "" {
+		parts := quoteParts(c.Quote)
+		if len(parts) == 0 {
 			continue
 		}
 		found := false
 		for _, m := range owner {
-			if strings.Contains(m, quote) {
+			if containsInOrder(m, parts) {
 				found = true
 				break
 			}
@@ -62,4 +63,34 @@ func checkQuotes(events []bookdb.BookEvent, spec json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+// quoteKey reduces a text to its words, lower-cased and single-spaced: a quote differs from the
+// owner's message in quote marks, dashes, trailing dots or chat formatting far more often than in
+// words, and none of those change what the owner said.
+func quoteKey(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+}
+
+// quoteParts splits a quote at an ellipsis ("...", "…") into the runs of words it shortens.
+func quoteParts(quote string) []string {
+	var parts []string
+	for p := range strings.SplitSeq(strings.ReplaceAll(quote, "...", "…"), "…") {
+		if k := quoteKey(p); k != "" {
+			parts = append(parts, k)
+		}
+	}
+	return parts
+}
+
+// containsInOrder reports whether every part occurs in text, each after the one before.
+func containsInOrder(text string, parts []string) bool {
+	for _, p := range parts {
+		i := strings.Index(text, p)
+		if i < 0 {
+			return false
+		}
+		text = text[i+len(p):]
+	}
+	return true
 }

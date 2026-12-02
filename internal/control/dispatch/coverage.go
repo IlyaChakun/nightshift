@@ -28,6 +28,11 @@ var (
 		"never": true, "without": true, "don't": true, "dont": true, "без": true, "нельзя": true, "никогда": true,
 	}
 	urlRe = regexp.MustCompile(`https?://\S+`)
+	// refRe is a reference to a pull request, an issue or a task: "#15", "acme/web#15", "PR 15",
+	// "task 1030", "задача 1030". The owner names it to point at context, not as a value the spec
+	// must carry (N17: "15" and "1030" sent a finished spec back in a live run).
+	// Go's \b knows only ASCII letters, so the Russian words have no \b in front.
+	refRe = regexp.MustCompile(`(?i)(?:[\w.-]+/[\w.-]+)?#\d+\b|\b(?:pr|pull request|issue|task)\s*#?\d+\b|(?:задач[аиеуы]?|пр)\s*[#№]?\s*\d+`)
 	// bareAnswerRe is an owner message that only picks an option ("2", "option 2").
 	bareAnswerRe = regexp.MustCompile(`^[^\pL\pN]*(?:option\s*|вариант\s*)?\d+[^\pL\pN]*$`)
 )
@@ -39,8 +44,9 @@ func normNumber(n string) string {
 
 var thousandsRe = regexp.MustCompile(`(\d),(\d{3})\b`)
 
-// commonAbbreviation are dotted words that are not names.
-var commonAbbreviation = map[string]bool{"e.g": true, "i.e": true, "a.m": true, "p.m": true}
+// commonAbbreviation are dotted words and acronyms that are not names: "PR" is how the owner
+// says "the pull request".
+var commonAbbreviation = map[string]bool{"e.g": true, "i.e": true, "a.m": true, "p.m": true, "pr": true}
 
 // coverageMisses lists what the owner wrote that the spec leaves out: each number, each name or code,
 // and a negation when the spec has no out-of-scope entry and no negation of its own. It is a floor,
@@ -66,7 +72,7 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 	var kept []string
 	for _, m := range owner {
 		if !bareAnswerRe.MatchString(m) {
-			kept = append(kept, urlRe.ReplaceAllString(m, " "))
+			kept = append(kept, refRe.ReplaceAllString(urlRe.ReplaceAllString(m, " "), " "))
 		}
 	}
 	text := strings.Join(kept, "\n")

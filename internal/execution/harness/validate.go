@@ -3,6 +3,7 @@ package harness
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -23,10 +24,16 @@ func (v Validating) Run(ctx context.Context, req RunRequest) (RunResult, error) 
 	if err != nil || res.ExitReason != ExitDone {
 		return res, err
 	}
-	if err := ValidateOutput(req.OutputSchema, res.Output); err != nil {
-		return res, err
+	err = ValidateOutput(req.OutputSchema, res.Output)
+	if errors.Is(err, ErrInvalidOutput) {
+		// A near miss (an empty optional string, a text a little long, an enum in the wrong case)
+		// is repaired and checked again rather than throwing away the whole run.
+		if fixed, ok := Normalize(req.OutputSchema, res.Output); ok && ValidateOutput(req.OutputSchema, fixed) == nil {
+			res.Output = fixed
+			return res, nil
+		}
 	}
-	return res, nil
+	return res, err
 }
 
 // ValidateOutput checks output against a JSON Schema document. A nil schema

@@ -86,7 +86,7 @@ The skill: (1) search the book, the repository and the standard library; (2) sta
 
 **When to add a role:** a mode needs a different model, a context grows too large, a conflict of interest appears, or an agent becomes a bottleneck. Candidates: a Critic on another model, Triage, a Taste Judge with a blind test of ≥ 90%.
 
-**A role is config** (`roles/<name>.yaml`, for example `roles/verifier.yaml`): access mode, skills, output schema and limits, which the runner reads. When a role runs and what it may see (hidden scenarios only for Verifier) are fixed in conductor code, not config. Providers per role are `providers.<role>` in `tenant.yaml`, in priority order.
+**A role is config** (`roles/<name>.yaml`, for example `roles/verifier.yaml`): access mode, skills, output schema and limits, which the runner reads. When a role runs and what it may see (hidden scenarios only for Verifier) are fixed in conductor code, not config. Providers per role are `providers.<role>` in `tenant.yaml`, in priority order. A result that misses its schema by a detail (an empty optional string, a free text over its length, an enum value in the wrong case, a role's own notes over their count) is repaired and validated again before it counts as a failed run; a missing field, an unknown enum value or a pattern miss still fails it.
 
 A project may brief a role in `.nightshift/roles/<name>.yaml` with `instructions` (repository files, at most 8) and `skills` (shared skill ids, at most 8); both only add, and schema, limits, access and gates stay the factory's. A file with another key, a bad path or id, or a non-regular instruction file is skipped whole with a warning. Instruction files come from the checked-out worktree, so Verifier reads those of the change under review.
 

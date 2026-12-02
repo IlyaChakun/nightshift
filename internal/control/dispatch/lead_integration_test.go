@@ -57,6 +57,12 @@ func leadRig(t *testing.T) (*rig, *cardRecorder) {
 
 func leadRigOnBook(t *testing.T, db *pgtest.DB) (*rig, *cardRecorder) {
 	t.Helper()
+	return leadRigAsking(t, db, "Add CSV export")
+}
+
+// leadRigAsking is a leadRig whose task starts with the owner's words ask.
+func leadRigAsking(t *testing.T, db *pgtest.DB, ask string) (*rig, *cardRecorder) {
+	t.Helper()
 	r := newRigOnBook(t, db)
 	rec := &cardRecorder{}
 	r.c.Roles["lead"] = config.Role{Name: "lead", OutputSchema: "schemas/lead-reply.json"}
@@ -65,13 +71,13 @@ func leadRigOnBook(t *testing.T, db *pgtest.DB) (*rig, *cardRecorder) {
 	r.c.Outbox = &outbox.Outbox{Pool: r.c.Pool, Senders: map[string]outbox.Sender{outbox.ChatTarget: rec}, Mask: mask.NewMasker()}
 	r.tenant.People.Owner.Chat = "U1"
 	task, err := r.q.CreateTask(t.Context(), bookdb.CreateTaskParams{
-		Tenant: "example-solo", Repo: "example/app", Title: "Add CSV export", ThreadRef: pgtype.Text{String: "C1/100.1", Valid: true},
+		Tenant: "example-solo", Repo: "example/app", Title: ask, ThreadRef: pgtype.Text{String: "C1/100.1", Valid: true},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.task = task
-	r.say("task_created", "Add CSV export")
+	r.say("task_created", ask)
 	return r, rec
 }
 

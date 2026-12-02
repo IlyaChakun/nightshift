@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-02
 ---
 
@@ -23,7 +23,7 @@ Chosen option: "Card mode", because it removes the repeated work where the plan 
 - **Plan card.** A section of a file in the project repository on the base commit, in a place `project.yaml` names. Code checks it: a goal, at least one acceptance criterion, what is out of scope, how to check the result. A task is planned when the owner's request names exactly one card and the card passes. Anything else takes the usual intake.
 - **One Lead job.** Lead fills the spec from the card and adds nothing the card does not say. It may stop with a question only when the card contradicts the repository or leaves a required spec field open; such a task returns to the usual intake.
 - **Checks.** The check of the owner's message against the spec is replaced by a check of the card against the spec: every criterion of the card is in the spec. The reply length limits apply to questions only. Document checks, protected paths, hidden scenarios and every gate after the spec stay as they are.
-- **Approval.** The spec card names its plan card. A tenant setting, off by default, lets a planned spec start without the Approve click. Only the owner turns it on, as with the review mode (section 11); each switch is a book event. Merge follows the tenant's review mode in every case.
+- **Approval.** The spec card names its plan card. A tenant setting, off by default, lets a planned spec start without the Approve click. It is `review.planned_autostart` in `tenant.yaml`, a file only the owner puts in place (a session proposes a change beside it), and the schema refuses it for `team`. It applies only to a task's first spec, with no owner word after the cards and no warning on the card, and only when the plan files are protected paths, so the factory cannot have merged a card itself. Each start is a book event by `system:plan-card`. Merge follows the tenant's review mode in every case.
 - **Intent line.** Every pull request the factory opens starts with one line, `Intent:`, taken by code from the spec's goal, so a reader sees why the change exists before what changed. This holds for every task, planned or not.
 
 ### Consequences

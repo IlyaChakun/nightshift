@@ -57,7 +57,7 @@
     },
     "duplicate_of": { "type": "integer", "minimum": 1, "description": "The number of an earlier task of this tenant that is the same request, from the book search in the prompt. The task then closes with a link and no spec." },
     "hidden_scenarios": {
-      "description": "Acceptance scenarios only Lead and Verifier see (skill hidden-scenarios): three to eight, kept in the book with the spec and never put in the spec, a card or the repository. Allowed only with spec_ready.",
+      "description": "Acceptance scenarios only Lead and Verifier see (skill hidden-scenarios): three to eight, or none for a change with nothing to see on the preview; kept in the book with the spec and never put in the spec, a card or the repository. Allowed only with spec_ready.",
       "type": "array", "maxItems": 8,
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "given", "when", "then"],
@@ -70,8 +70,8 @@
       }
     },
     "documents": {
-      "description": "The PRD and ADRs of the spec as Markdown files, only with spec_ready. They pass doc-lint (`nightshift check` rules for docs/prd and docs/adr) before the owner sees the spec; findings come back to you once. After Approve they go into the task's pull request.",
-      "type": "array", "maxItems": 4,
+      "description": "The PRD and ADRs of the spec as Markdown files, only with spec_ready. They pass doc-lint (`nightshift check` rules for docs/prd and docs/adr) before the owner sees the spec; findings come back to you once. After Approve they go into the task's pull request. Up to a PRD and seven ADRs, so a spec never renumbers its ADRs to fit.",
+      "type": "array", "maxItems": 8,
       "items": {
         "type": "object", "additionalProperties": false, "required": ["path", "body"],
         "properties": {

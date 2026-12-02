@@ -173,3 +173,16 @@ func (c *Conductor) checkProtectedWork(ctx context.Context, task bookdb.BookTask
 	}
 	return "\n\nBuilder cannot change these protected paths: " + list + ". The owner changes them in a separate pull request.", false, nil
 }
+
+// SetupNote is the setup note of a Lead prompt for the project file and mise.toml of a repository,
+// for a Lead eval that runs outside the conductor. A project file that does not parse gives the
+// built-in paths, as in a real run.
+func SetupNote(projectDoc, miseDoc string) (string, error) {
+	pats, err := policy.ProjectProtected(projectDoc)
+	if err != nil {
+		if pats, err = policy.ProjectProtected(""); err != nil {
+			return "", fmt.Errorf("setup note: %w", err)
+		}
+	}
+	return projectSetup{protected: pats, tools: pinnedTools(miseDoc)}.note(), nil
+}

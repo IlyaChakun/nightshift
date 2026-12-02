@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v3"
@@ -16,6 +17,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/golden"
 )
 
@@ -197,6 +199,8 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		Preview string
 		// Production is the live revision: "merge" (the task's merge commit) or "previous".
 		Production string
+		// Lead is the line of Lead's numbers for the tenant (N20).
+		Lead string
 	}
 	if err := n.Decode(&e); err != nil {
 		t.Fatalf("%s: %v", name, err)
@@ -213,6 +217,15 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		t.Fatalf("%s: the task is in %s, want %s", name, r.task.State, e.State)
 	}
 	r.expectDeploy(t, name, e.Preview, e.Production)
+	if e.Lead != "" {
+		stats, err := summary.BuildLead(t.Context(), r.c.Pool, r.task.Tenant, time.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stats.Line(); got != e.Lead {
+			t.Fatalf("%s: Lead line is %q, want %q", name, got, e.Lead)
+		}
+	}
 	if e.GithubStatus != "" {
 		status, want, _ := strings.Cut(e.GithubStatus, "=")
 		if got := r.twin.Status("example/app", r.task.HeadSha.String, status); got != want {

@@ -200,3 +200,47 @@ func TestEvalRunLeadRejectsAThreadTurnFromNobody(t *testing.T) {
 		t.Fatalf("exit %d, stderr %s", code, stderr.String())
 	}
 }
+
+// TestEvalRunLeadGradesTheSpecAndSendsTheSetupNote: `spec_has` and `spec_lacks` fail a spec that
+// misses a required record or carries a forbidden path, and the prompt names the fixture's
+// protected paths and pinned tools like a real Lead prompt does.
+func TestEvalRunLeadGradesTheSpecAndSendsTheSetupNote(t *testing.T) {
+	cases := filepath.Join(t.TempDir(), "cases.yaml")
+	doc := `- id: deps
+  owner: "Add a chart."
+  expect: spec
+  spec_has:
+    - {in: adr_paths, match: "re:chart"}
+  spec_lacks:
+    - {in: tasks, match: "Makefile"}
+  must: [a record]
+`
+	if err := os.WriteFile(cases, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spec := func(adr, task string) string {
+		return `{"type":"blocker_or_summary","understood":"A chart.","text":"Ready.","spec_ready":true,"spec":{"title":"feat: chart","goal":"g","prd_path":"docs/prd/x.md","adr_paths":[` + adr + `],"acceptance_criteria":[{"id":"AC-1","given":"a","when":"b","then":"c"}],"tasks":[{"id":"T-1","title":"` + task + `"}]},"basis":{"checked":["docs/status.md"],"confidence":"high"}}`
+	}
+	for name, c := range map[string]struct {
+		reply string
+		want  int
+	}{
+		"complete":  {spec(`"docs/adr/0001-chart-library.md"`, "Add the page"), exitOK},
+		"missing":   {spec(``, "Add the page"), exitFailure},
+		"forbidden": {spec(`"docs/adr/0001-chart-library.md"`, "Edit the Makefile"), exitFailure},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &stubHarness{res: harness.RunResult{Output: json.RawMessage(c.reply), ExitReason: harness.ExitDone}}
+			var stdout, stderr bytes.Buffer
+			code := evalRunLead(t.Context(), h, leadEvalOptions{Cases: cases, RolesDir: "../../roles", SkillsDir: "../../skills", Fixture: "../../evals/lead/repo", Out: t.TempDir()}, &stdout, &stderr)
+			if code != c.want {
+				t.Fatalf("exit %d, want %d: %s %s", code, c.want, stdout.String(), stderr.String())
+			}
+			for _, want := range []string{"Protected paths of this project:", "deploy/**", "pins go, node"} {
+				if !strings.Contains(h.req.Prompt, want) {
+					t.Errorf("the prompt lacks %q:\n%s", want, h.req.Prompt)
+				}
+			}
+		})
+	}
+}

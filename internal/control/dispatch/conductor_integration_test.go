@@ -165,7 +165,14 @@ func (r *rig) finish(patch []byte, findings ...bookdb.AddFindingParams) {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			r.t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "patch.diff"), patch, 0o600); err != nil { //nolint:gosec // test helper: the path is a temp dir and a job id
+		// os.Root keeps the write inside dir without a nolint: gosec's taint check flags a joined
+		// path in one build and not in another, so a directive was unused in CI (main, d5328b4).
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		defer func() { _ = root.Close() }()
+		if err := root.WriteFile("patch.diff", patch, 0o600); err != nil {
 			r.t.Fatal(err)
 		}
 		sum := sha256.Sum256(patch)

@@ -24,6 +24,8 @@ irreversible is never taken that way.
 
 ## Taken
 
+- 2026-12-02 (owner, Mac thread, 17:05 UTC: "Я разрешаю включить слияние без меня кроме защищенных файлов", "I allow merging without me, except protected files"): the tenant `market-brain` merges its own pull requests on green; a change to a protected path still waits for the owner. By the coordinator's account it is applied as `review.mode: off` with protected paths owner-reviewed (not read here). It replaces the entry of 2026-11-29 below (`review.mode: all`).
+
 - 2026-12-02 (owner, 14:31 UTC, relayed by the coordinator): question 25 taken: the install proxy allows `unofficial-builds.nodejs.org`, so a project that pins Node gets its musl build (#552); the root cause and its fix are in #553 (ADR 0030).
 
 - 2026-12-02 (recorded by the audit thread from existing evidence): question 1, the 24-hour rule, stands in the owner's project instructions ("Reversible items there take the recommended option after 24 hours without an answer"); question 23, GitHub auto-merge, is on (`gh api repos/IlyaChakun/nightshift` gives `allow_auto_merge: true`); question 7 is answered live: decisions on market-brain task 1038 came from a claude.ai connector through the tunnel with the actor `mcp-remote:<owner>` (`docs/live-checks/I10-door-decisions.md`).

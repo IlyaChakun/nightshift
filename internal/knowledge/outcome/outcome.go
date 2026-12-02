@@ -7,6 +7,7 @@ package outcome
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -16,8 +17,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/ilyachakun/nightshift/internal/knowledge/search"
 )
 
 // Kind is the document kind of a task outcome.
@@ -50,6 +49,8 @@ func (w Writer) Sweep(ctx context.Context, tenant string, batch int) (int, error
 		  AND NOT EXISTS (SELECT 1 FROM book.documents d
 		    WHERE d.tenant = t.tenant AND d.kind = $3 AND d.source_url = 'task:' || t.id
 		      AND d.status = 'active' AND d.provenance->>'version' = t.version::text)
+		   OR t.tenant = $1 AND t.state = ANY($2) AND (SELECT count(*) FROM book.documents d
+		    WHERE d.tenant = t.tenant AND d.kind = $3 AND d.source_url = 'task:' || t.id AND d.status = 'active') > 1
 		ORDER BY t.updated_at DESC, t.id DESC LIMIT $4`, tenant, ends, Kind, batch)
 	if err != nil {
 		return 0, fmt.Errorf("outcome: %w", err)
@@ -59,13 +60,15 @@ func (w Writer) Sweep(ctx context.Context, tenant string, batch int) (int, error
 		return 0, err
 	}
 	n := 0
+	var errs []error
 	for _, id := range ids {
 		if err := w.write(ctx, tenant, id); err != nil {
-			return n, err
+			errs = append(errs, err) // one bad task must not hold back the others
+			continue
 		}
 		n++
 	}
-	return n, nil
+	return n, errors.Join(errs...)
 }
 
 func collectIDs(rows pgx.Rows) ([]int64, error) {
@@ -99,17 +102,20 @@ func (w Writer) write(ctx context.Context, tenant string, id int64) error {
 		return fmt.Errorf("outcome: task %d: %w", id, err)
 	}
 	source := "task:" + strconv.FormatInt(id, 10)
-	doc, err := (&search.Index{Pool: w.Pool}).Add(ctx, search.Document{
-		Tenant: tenant, Kind: Kind, Source: source, Title: f.title, Body: body(f), QuotedAt: f.ended, Provenance: prov,
+	// One transaction: a new outcome without the supersede would leave two active outcomes.
+	// Outcomes are full text only; no embedder is configured on any instance (design section 13).
+	return pgx.BeginFunc(ctx, w.Pool, func(tx pgx.Tx) error {
+		var doc int64
+		if err := tx.QueryRow(ctx, `INSERT INTO book.documents (tenant, kind, source_url, title, body, quoted_at, provenance)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`, tenant, Kind, source, f.title, body(f), f.ended, prov).Scan(&doc); err != nil {
+			return fmt.Errorf("outcome: task %d: %w", id, err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE book.documents SET status = 'superseded', superseded_by = $4
+			WHERE tenant = $1 AND kind = $2 AND source_url = $3 AND status = 'active' AND id <> $4`, tenant, Kind, source, doc); err != nil {
+			return fmt.Errorf("outcome: task %d: supersede: %w", id, err)
+		}
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("outcome: task %d: %w", id, err)
-	}
-	if _, err := w.Pool.Exec(ctx, `UPDATE book.documents SET status = 'superseded', superseded_by = $4
-		WHERE tenant = $1 AND kind = $2 AND source_url = $3 AND status = 'active' AND id <> $4`, tenant, Kind, source, doc); err != nil {
-		return fmt.Errorf("outcome: task %d: supersede: %w", id, err)
-	}
-	return nil
 }
 
 // record is what an outcome says, read from the book.
@@ -221,6 +227,7 @@ func (f *record) fromEvents(events []event) {
 			if t := field(e.payload, "text"); t != "" {
 				f.answers = append(f.answers, t)
 			}
+			f.why = "" // the owner spoke after it: an earlier failure is not why the task ended
 		case "task.moved":
 			f.move = field(e.payload, "event")
 			if !slices.Contains(ends, field(e.payload, "to")) {

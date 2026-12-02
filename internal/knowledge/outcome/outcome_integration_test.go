@@ -121,3 +121,40 @@ func TestOutcomesOfEndedTasks(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Review of K3: two active outcomes of one task (a write cut off between insert and supersede by
+// an older build) are healed by the next sweep; the backfill goes batch by batch; an owner's cancel
+// after a failed job does not name that failure as the reason.
+func TestOutcomeSweepHealsAndBackfills(t *testing.T) {
+	db := pgtest.Start(t)
+	b := book{t: t, pool: db.ServicePool(t)}
+	ctx := t.Context()
+	w := outcome.Writer{Pool: b.pool}
+	var ids []int64
+	for _, title := range []string{"One", "Two", "Three"} {
+		id := b.task("example-solo", title, "Do "+title)
+		b.event("example-solo", id, "lead.failed", map[string]any{"note": "reply was not valid JSON"})
+		b.event("example-solo", id, "owner_message", map[string]any{"text": "drop it"})
+		b.end("example-solo", id, "canceled", "cancel")
+		ids = append(ids, id)
+	}
+	if n, err := w.Sweep(ctx, "example-solo", 2); err != nil || n != 2 {
+		t.Fatalf("first batch wrote %d, %v", n, err)
+	}
+	if n, err := w.Sweep(ctx, "example-solo", 2); err != nil || n != 1 {
+		t.Fatalf("second batch wrote %d, %v", n, err)
+	}
+	if hits, _ := (&search.Index{Pool: b.pool}).Read(ctx, search.ReaderChat, "example-solo", "JSON", nil, 5); len(hits) != 0 {
+		t.Fatalf("a failure before the owner's cancel is named as the reason: %+v", hits)
+	}
+	if _, err := b.pool.Exec(ctx, `INSERT INTO book.documents (tenant, kind, source_url, title, body, provenance)
+		VALUES ('example-solo', 'task_outcome', $1, 'stale', 'stale outcome', '{}')`, "task:"+itoa(ids[0])); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.Sweep(ctx, "example-solo", 20); err != nil || n != 1 {
+		t.Fatalf("healing sweep wrote %d, %v", n, err)
+	}
+	if a, _ := b.outcomes("example-solo", ids[0]); a != 1 {
+		t.Fatalf("%d active outcomes after the healing sweep", a)
+	}
+}

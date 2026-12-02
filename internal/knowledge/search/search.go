@@ -49,12 +49,10 @@ type Hit struct {
 	Status   string // proposed means unverified
 }
 
-// Document is a row to index. Provenance is JSON naming where the row came from (a task and
-// its version, a job); empty means none.
+// Document is a row to index.
 type Document struct {
 	Tenant, Kind, Source, Title, Body, Visibility, Status string
 	QuotedAt                                              time.Time
-	Provenance                                            []byte
 }
 
 // rrfK is the constant of Reciprocal Rank Fusion; 60 is the value of the original paper.
@@ -175,14 +173,10 @@ func (ix *Index) Add(ctx context.Context, d Document) (int64, error) {
 	if !d.QuotedAt.IsZero() {
 		quoted = &d.QuotedAt
 	}
-	prov := d.Provenance
-	if len(prov) == 0 {
-		prov = []byte("{}")
-	}
 	var id int64
-	err := ix.Pool.QueryRow(ctx, `INSERT INTO book.documents (tenant, kind, source_url, title, body, quoted_at, visibility, status, provenance)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-		d.Tenant, d.Kind, d.Source, d.Title, d.Body, quoted, d.Visibility, d.Status, prov).Scan(&id)
+	err := ix.Pool.QueryRow(ctx, `INSERT INTO book.documents (tenant, kind, source_url, title, body, quoted_at, visibility, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		d.Tenant, d.Kind, d.Source, d.Title, d.Body, quoted, d.Visibility, d.Status).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("search: add: %w", err)
 	}

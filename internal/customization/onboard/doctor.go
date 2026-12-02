@@ -173,9 +173,10 @@ func (d Doctor) tools(p projectFile, ok bool) []Result {
 }
 
 // toolchainLock warns when a mise config has no lockfile: the tool archives then carry no
-// checksum pin (ADR 0030).
+// checksum pin (ADR 0030). mise reads `mise.lock` for both `mise.toml` and `.mise.toml`, never a
+// `.mise.lock`; a `.tool-versions` alone gets no lockfile from mise, so it is not warned.
 func (d Doctor) toolchainLock(file string) []Result {
-	if file == ".tool-versions" || exists(d.Repo, "mise.lock") || exists(d.Repo, ".mise.lock") {
+	if file == ".tool-versions" || exists(d.Repo, "mise.lock") {
 		return nil
 	}
 	return []Result{{"toolchain lock", Warn, "no mise.lock: tool downloads are not pinned by checksum", "run `mise lock --platform linux-x64,linux-arm64` plus your own machine's platform and commit `mise.lock`"}}

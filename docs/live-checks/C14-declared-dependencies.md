@@ -1,6 +1,6 @@
 # A Node project without mise.lock installs, and a refused host is named
 
-Plan: `docs/plan/tenants/C14-declared-dependencies.md`, items C14a and C14c; source: the tenant run of 2026-12-02 that stopped on `unofficial-builds.nodejs.org`. Runs on the owner's Mac stable instance, on a tag that holds C14a.
+Plan: `docs/plan/tenants/C14-declared-dependencies.md`, items C14a and C14c; source: the tenant run of 2026-12-02 that stopped on `unofficial-builds.nodejs.org`. Runs on the owner's Mac stable instance, on a tag that holds C14a and C14c.
 
 1. Continue the stopped tenant task, or add a sandbox task whose checkout has `mise.toml` with `[settings] lockfile = true` and `[tools] node = "26.14.0"`, and no `mise.lock`.
 2. Read `docker compose logs egress-install` for the install.

@@ -122,8 +122,16 @@ func TestDoctorAcceptsAPinnedToolchainAndWarnsOnAStackWithoutAPack(t *testing.T)
 		t.Fatalf("toolchain lock: %+v", r)
 	}
 	locked := fstest.MapFS{".nightshift/project.yaml": repo[".nightshift/project.yaml"], "x": repo["x"], "mise.toml": repo["mise.toml"], "mise.lock": file("[tools]\n")}
-	if _, ok := byName(doctor(locked, "cargo", "", "chat-app").Run(), "toolchain lock"); ok {
+	lockedRun := doctor(locked, "cargo", "", "chat-app").Run()
+	if r, _ := byName(lockedRun, "toolchain"); r.Status != onboard.OK {
+		t.Fatalf("toolchain with a lock: %+v", r)
+	}
+	if _, ok := byName(lockedRun, "toolchain lock"); ok {
 		t.Fatal("a committed mise.lock was still reported")
+	}
+	dotLock := fstest.MapFS{".nightshift/project.yaml": repo[".nightshift/project.yaml"], "x": repo["x"], "mise.toml": repo["mise.toml"], ".mise.lock": file("[tools]\n")}
+	if _, ok := byName(doctor(dotLock, "cargo", "", "chat-app").Run(), "toolchain lock"); !ok {
+		t.Fatal("a .mise.lock, which mise never reads, silenced the warning")
 	}
 	if r, ok := byName(rs, "stack rust"); !ok || r.Status != onboard.Warn || !strings.Contains(r.Fix, ".nightshift/stacks/rust") {
 		t.Fatalf("stack rust: %+v", r)

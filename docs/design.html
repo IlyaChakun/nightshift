@@ -17,7 +17,7 @@
 §3 covered beec1386add1 Architecture of the first version
 §4 covered 1ce95fa9cbd5 Components
 §5 skipped Stack and tools
-§6 covered b2494798a127 Roles
+§6 covered 9ec68e12f657 Roles
 §7 covered de46d8332815 Task flow
 §8 covered 2c27f7c72cef Quality loop before a human
 §9 covered bbfda54c7414 Standards: where they live and how they change
@@ -184,6 +184,7 @@ employer project <code>team</code>. The switch above changes the profile.</p>
 <h2>2. Roles <span class="muted">(design §6)</span></h2>
 <p class="muted">Three agents plus a nightly job. A role is a YAML config; everything else is Go code.</p>
 <div class="cards" id="roles"></div>
+<p class="muted">A planned step is specified once: when the owner names a complete plan card from the project repository, Lead writes the spec from the card in one reply, and the checks hold the spec to the card's criteria.</p>
 
 <h2>3. Quality loop before a human <span class="muted">(design §8)</span></h2>
 <p class="muted">Cheap checks first. The owner sees a task only when every layer is green.</p>

@@ -29,6 +29,11 @@ func (c *Conductor) checkSpecQuotes(ctx context.Context, task bookdb.BookTask, s
 		}
 		events = append(from, events...)
 	}
+	// On a planned task the criteria quote the cards, which the owner merged as the plan.
+	for _, card := range planCardsOf(events) {
+		text, _ := json.Marshal(map[string]string{"text": card.text()}) //nolint:errchkjson // a string map always encodes
+		events = append(events, bookdb.BookEvent{Kind: "owner_message", Payload: text})
+	}
 	return checkQuotes(events, spec)
 }
 

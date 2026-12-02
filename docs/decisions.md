@@ -13,19 +13,19 @@ irreversible is never taken that way.
 
 | # | Question | Recommended | Undoable | Asked |
 |---|---|---|---|---|
-| 1 | Adopt the 24-hour rule above (needs a line in `AGENTS.md`) | Yes, reversible items only | yes | 2026-11-25 |
 | 3 | Repository licence | Pick one before outside contributions | no | 2026-11-25 |
 | 4 | The commit email in public history | Leave it, or rewrite history (breaks PR refs) | no | 2026-11-25 |
 | 5 | Delete branch `test/ci-red` and merged branches | Delete | yes | 2026-11-24 |
-| 7 | Remote MCP door: check live that the organization has the bearer-token beta and a connector reaches the tunnel (design section 25) | Check once on the Mac | yes | 2026-11-25 |
 | 9 | Security leftovers after #202: CI verdict edge cases that fail closed or are unverified; details in the thread "Harden public repo security" | Handle in a follow-up PR | yes | 2026-11-25 |
 | 20 | Lead at `medium` effort while grilling, `high` for the spec turn (you chose `high` for Lead on 2026-11-26) | Yes, after L7a's numbers | yes | 2026-11-26 |
 | 21 | Project threads: hand off near ~200k tokens of context (not ~250k; a fresh thread starts near ~93k), and routine threads (relays, status, docs-only PRs, Mac briefs) on Sonnet 5.5 | Yes | yes | 2026-11-26 |
 | 22 | A write boundary for Verifier review jobs that does not depend on the CLI's tool settings: a read-only worktree mount and a private HOME and temporary directory per job (ADR 0029 covers acceptance jobs only) | Plan it as a follow-up item | yes | 2026-11-28 |
-| 23 | Turn on GitHub auto-merge for the repository, so a PR merges itself once its required checks pass (`docs/plan/mvp-validation/S4-merge-on-green.md`); the checks and the review do not change | Yes | yes | 2026-11-28 |
 | 24 | A fourth button "Review as is" on the Decision needed card of an escalated task with an open pull request: mark it ready and move the task to `human_review`, so the owner judges the change past the Verifier's objection (market-brain #1030 stayed a draft). It touches the review gate | Not yet: the card now says "(draft)"; add the button only if the owner wants it | yes | 2026-11-29 |
+| 25 | Open `unofficial-builds.nodejs.org` in the toolchain install allowlist (`deploy/egress-install-acl.yaml`): the worker is musl, and Node has musl builds only there, so a project that pins Node cannot install it (market-brain task 1038, job 159 failed on the musl tarball, 2026-12-02) | Owner's call: it widens egress | yes | 2026-12-02 |
 
 ## Taken
+
+- 2026-12-02 (recorded by the audit thread from existing evidence): question 1, the 24-hour rule, stands in the owner's project instructions ("Reversible items there take the recommended option after 24 hours without an answer"); question 23, GitHub auto-merge, is on (`gh api repos/IlyaChakun/nightshift` gives `allow_auto_merge: true`); question 7 is answered live: decisions on market-brain task 1038 came from a claude.ai connector through the tunnel with the actor `mcp-remote:<owner>` (`docs/live-checks/I10-door-decisions.md`).
 
 - 2026-11-29 (coordinator, under the merge rule; it keeps a protection, so it needs no owner): `AGENTS.md` stays a path no Builder patch may touch. Builder names the `AGENTS.md` change a task needs in its pull request summary, and Lead follows up with a separate small pull request that waits for the owner (`standards/industry/all/agents-md.md`). Reason: `AGENTS.md` steers every later agent, so the steered agent must not edit it; the rule "update it in the same pull request" had looped market-brain task #1030 to a spent budget.
 

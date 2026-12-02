@@ -7,7 +7,7 @@ Done when: every file in `scripts/doc-budget-baseline.txt` fits its kind's max a
 ## Status
 
 - Last done: D2d: design §21, §22, §23 and §25 moved to `docs/design/00-roadmap.md`; the overview `docs/design.md` has 3,967 words. D3: `docs/runbook.md` is an index of seven topic files under `docs/runbook/`.
-- Next: D4.
+- Next: D4, frozen until a tenant run needs it (`docs/plan/focus.md`).
 - Open: the overview stays above ~2,000 words: §0, §1, §2 and §18 overlap the plane files only in single sentences, each carrying a detail found nowhere else (limits table, subscription terms, 401 handling), so a cut would lose meaning.
 
 ## Items

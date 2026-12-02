@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -34,6 +35,11 @@ var (
 	// Go's \b knows only ASCII letters, so the Russian words have a letter check in front.
 	// Only spaces and tabs may stand between the word and the number, never a line break.
 	refRe = regexp.MustCompile(`(?i)(?:[\w.-]+/[\w.-]+)?#\d+\b|\b(?:pr|pull request|issue|task)[ \t]*#?\d+\b|(?:^|[^\pL])(?:задач[аиеуы]?|пр)[ \t]*[#№]?[ \t]*\d+`)
+	// pointerRe is a pointer into a document or the spec rather than a value: "AC-4", "T-1",
+	// "option 2", "вариант 1", "phase 1", "фазы 1", "section 1.2", "раздел 1.2", "item 3", "пункт 3".
+	// A step number ("step 0.1.4") is not one: it names the work itself. The live replies of
+	// 2026-12-02 (task 1038) sent finished specs back for "AC-4", "фазу 1" and "разделу 1.2".
+	pointerRe = regexp.MustCompile(`(?i)\b(?:AC|T|HS)-\d+\b|(?:^|[^\pL])(?:option|вариант[аеуы]?|phase|фаз[аеуыой]{1,2}|section|раздел[аеу]?|item|пункт[аеу]?)[ \t]*[#№]?\d+(?:\.\d+)*`)
 	// bareAnswerRe is an owner message that only picks an option ("2", "option 2").
 	bareAnswerRe = regexp.MustCompile(`^[^\pL\pN]*(?:option\s*|вариант\s*)?\d+[^\pL\pN]*$`)
 )
@@ -47,7 +53,14 @@ var thousandsRe = regexp.MustCompile(`(\d),(\d{3})\b`)
 
 // commonAbbreviation are dotted words and acronyms that are not names: "PR" is how the owner
 // says "the pull request".
-var commonAbbreviation = map[string]bool{"e.g": true, "i.e": true, "a.m": true, "p.m": true, "pr": true}
+var commonAbbreviation = map[string]bool{"e.g": true, "i.e": true, "a.m": true, "p.m": true, "pr": true, "mvp": true}
+
+// specFields are the spec's own keys: an owner who asks for "adr_paths" means the field, which the
+// spec carries as its values, not as the word.
+var specFields = map[string]bool{
+	"non_goals": true, "prd_path": true, "adr_paths": true, "acceptance_criteria": true, "source_quote": true,
+	"blast_radius_tags": true, "depends_on": true, "not_before": true,
+}
 
 // coverageMisses lists what the owner wrote that the spec leaves out: each number, each name or code,
 // and a negation when the spec has no out-of-scope entry and no negation of its own. It is a floor,
@@ -75,7 +88,7 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 		if !bareAnswerRe.MatchString(m) {
 			m = urlRe.ReplaceAllString(m, " ")
 			quoted = append(quoted, m) // a quoted phrase keeps its references: the spec may quote it whole
-			kept = append(kept, refRe.ReplaceAllString(m, " "))
+			kept = append(kept, pointerRe.ReplaceAllString(refRe.ReplaceAllString(m, " "), " "))
 		}
 	}
 	text := strings.Join(kept, "\n")
@@ -87,12 +100,12 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 	}
 	for _, m := range codeLikeRe.FindAllString(text, -1) {
 		m = strings.TrimRight(m, ".-/")
-		if m != "" && !commonAbbreviation[strings.ToLower(m)] && !strings.Contains(have, normalize(m)) {
+		if m != "" && !commonAbbreviation[strings.ToLower(m)] && !specFields[strings.ToLower(m)] && !strings.Contains(have, normalize(m)) {
 			miss(m)
 		}
 	}
 	for _, m := range quotedRe.FindAllStringSubmatch(strings.Join(quoted, "\n"), -1) {
-		if !strings.Contains(have, normalize(m[1])) {
+		if !quoteCovered(m[1], have) {
 			miss(m[1])
 		}
 	}
@@ -100,6 +113,27 @@ func coverageMisses(owner []string, spec json.RawMessage) []string {
 		miss("a limit you stated (\"" + word + "\")")
 	}
 	return misses
+}
+
+// quoteCovered reports whether a phrase the owner quoted is in the spec: whole, or with each word's
+// stem (all but its last two letters, at least four) present, so a Russian phrase in another case
+// still matches its source quote ("Состояние системы" and "На «Состоянии системы»", task 1038).
+func quoteCovered(phrase, have string) bool {
+	phrase = normalize(phrase)
+	if strings.Contains(have, phrase) {
+		return true
+	}
+	words := strings.FieldsFunc(phrase, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, w := range words {
+		r := []rune(w)
+		if n := max(4, len(r)-2); n < len(r) {
+			r = r[:n]
+		}
+		if !strings.Contains(have, string(r)) {
+			return false
+		}
+	}
+	return len(words) > 0
 }
 
 // specHaystack joins the parts of a spec that carry the owner's words, normalised, and counts its

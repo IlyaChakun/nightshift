@@ -11,7 +11,7 @@ Until the factory merges a product step of market-brain (code, not docs), work g
 
 ## Frozen
 
-Kept as written, not deleted. A frozen item starts only when a tenant run needs it; the PR that unfreezes it names that run.
+Kept as written, not deleted. A frozen item starts only when a tenant run needs it; the PR that unfreezes it names that run. Items on this list that are already built (C6, C7, I11 to I14) are frozen only for new work: their pending live checks go on.
 
 | Folder | Frozen items |
 |---|---|

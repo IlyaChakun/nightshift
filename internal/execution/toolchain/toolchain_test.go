@@ -183,7 +183,8 @@ func TestInstallFailureNamesTheRefusedHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := "mise node@26.14.0 download https://tools.example.org/release/v26.14.0/node.tar.gz attempt 2 failed\n" +
-		"mise go@1.27.4 downloaded https://go.example.net/dl/go.tar.gz\n" +
+		"mise go@1.27.4 downloaded https://go.example.net/dl/error-ex-1.3.2.tgz\n" +
+		"mise ERROR download (https://tools.example.org/x.tgz) failed\n" +
 		"mise ERROR failed to install https://tools.example.org/other.tar.gz\n"
 	s := &Server{Token: "x", Root: root, Run: func(context.Context, string) ([]byte, error) {
 		return []byte(log), errors.New("exit status 1")
@@ -191,7 +192,7 @@ func TestInstallFailureNamesTheRefusedHost(t *testing.T) {
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()
 	_, err := Client{URL: ts.URL, Token: "x"}.Install(t.Context(), "j", att, dir)
-	if err == nil || !strings.Contains(err.Error(), "downloads failed from tools.example.org (") || strings.Contains(err.Error(), "go.example.net") {
+	if err == nil || !strings.Contains(err.Error(), "downloads failed from tools.example.org (") || strings.Contains(err.Error(), "go.example.net") || strings.Contains(err.Error(), "tools.example.org)") {
 		t.Fatalf("err=%v", err)
 	}
 }

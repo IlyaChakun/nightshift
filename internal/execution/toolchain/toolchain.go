@@ -263,11 +263,12 @@ var failedURL = regexp.MustCompile(`https?://[^\s"'<>]+`)
 func failedHosts(out []byte) []string {
 	var hosts []string
 	for line := range strings.Lines(string(out)) {
-		low := strings.ToLower(line)
+		low := strings.ToLower(failedURL.ReplaceAllString(line, "")) // a word inside a URL is not a failure
 		if !strings.Contains(low, "fail") && !strings.Contains(low, "error") && !strings.Contains(low, "denied") && !strings.Contains(low, "refused") {
 			continue
 		}
 		for _, raw := range failedURL.FindAllString(line, -1) {
+			raw = strings.TrimRight(raw, ").,;:")
 			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" && !slices.Contains(hosts, u.Hostname()) {
 				hosts = append(hosts, u.Hostname())
 			}

@@ -1,6 +1,6 @@
 ---
 name: grilling
-description: Question an idea one question at a time until the goal, scope and acceptance criteria are clear. Use when the owner's idea is raw or ambiguous and the repository and the book do not answer it.
+description: Question an idea, at most three questions per message, until the goal, scope and acceptance criteria are clear. Use when the owner's idea is raw or ambiguous and the repository and the book do not answer it.
 ---
 
 # Grilling

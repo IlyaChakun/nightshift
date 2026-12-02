@@ -3,7 +3,9 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -11,6 +13,7 @@ import (
 
 	"github.com/ilyachakun/nightshift/internal/assurance/policy"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 )
 
 // projectSetup is what Lead must know before it plans a code step: which paths Builder's patch may
@@ -30,12 +33,16 @@ func (c *Conductor) setupOf(ctx context.Context, mirror, base string) (projectSe
 		return projectSetup{}, fmt.Errorf("conductor: %w", err)
 	}
 	pats, perr := policy.ProjectProtected(doc)
-	if perr != nil {
-		c.log().WarnContext(ctx, "project.yaml does not parse; Lead gets the built-in protected paths", "error", perr)
-	}
-	con, err := policy.NewConstitution(pats)
-	if err != nil {
-		return projectSetup{}, fmt.Errorf("conductor: %w", err)
+	con, cerr := policy.NewConstitution(pats)
+	if perr != nil || cerr != nil {
+		// The guard rejects every patch on such a file anyway; Lead still runs, so it can plan the fix.
+		c.log().WarnContext(ctx, "project.yaml protected paths unreadable; Lead gets the built-in ones", "error", errors.Join(perr, cerr))
+		if pats, perr = policy.ProjectProtected(""); perr != nil {
+			return projectSetup{}, fmt.Errorf("conductor: %w", perr)
+		}
+		if con, cerr = policy.NewConstitution(nil); cerr != nil {
+			return projectSetup{}, fmt.Errorf("conductor: %w", cerr)
+		}
 	}
 	mise, _, err := c.Git.Show(ctx, mirror, base, "mise.toml")
 	if err != nil {
@@ -104,11 +111,11 @@ func (s projectSetup) protectedWork(spec json.RawMessage) []string {
 	for _, t := range sp.Tasks {
 		text = append(text, t.Title)
 	}
-	all := strings.Join(text, "\n")
-	if strings.Contains(strings.ToLower(all), "protected") {
+	words := pathWords(strings.Join(text, "\n"))
+	if slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, "protected") }) {
 		return nil
 	}
-	return s.con.Names(pathWords(all))
+	return s.con.Names(words)
 }
 
 // pathWords splits prose into words that may be paths: quotes, brackets and trailing punctuation go.
@@ -122,20 +129,33 @@ func pathWords(text string) []string {
 	return words
 }
 
+// setupAt reads the setup at the commit Lead worked on, or at the base branch when none is known.
+func (c *Conductor) setupAt(ctx context.Context, repo, sha string) (projectSetup, error) {
+	mirror, err := c.mirror(ctx, repo)
+	if err != nil {
+		return projectSetup{}, err
+	}
+	if sha == "" {
+		if sha, err = c.Git.Rev(ctx, mirror, c.base()); err != nil {
+			return projectSetup{}, fmt.Errorf("conductor: %w", err)
+		}
+	}
+	return c.setupOf(ctx, mirror, sha)
+}
+
 // checkProtectedWork sends a spec that asks Builder to change a protected path back to Lead once,
-// as a soft rejection; a second such spec reaches the owner with a note that names the paths.
+// as a soft rejection; a second such spec reaches the owner with a note that names the paths. It
+// shares the one soft send-back per owner message with the coverage check, so the two never add up
+// to more than one extra Lead round.
 func (c *Conductor) checkProtectedWork(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, spec json.RawMessage) (note string, back bool, err error) {
-	mirror, err := c.mirror(ctx, task.Repo)
+	var lead jobsapi.Job
+	_ = json.Unmarshal(job.Payload, &lead) // a job without a base reads the current one
+	setup, err := c.setupAt(ctx, task.Repo, lead.BaseSHA)
 	if err != nil {
-		return "", false, err
-	}
-	base, err := c.Git.Rev(ctx, mirror, c.base())
-	if err != nil {
-		return "", false, fmt.Errorf("conductor: %w", err)
-	}
-	setup, err := c.setupOf(ctx, mirror, base)
-	if err != nil {
-		return "", false, err
+		// A help for Lead, not a gate: the constitution still rejects the patch, so a failed read
+		// must not hold the spec back.
+		c.log().WarnContext(ctx, "protected-path check skipped", "task", task.ID, "error", err)
+		return "", false, nil
 	}
 	hits := setup.protectedWork(spec)
 	if len(hits) == 0 {

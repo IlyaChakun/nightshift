@@ -40,6 +40,7 @@ func TestProtectedWorkReadsPathsInProse(t *testing.T) {
 		{`{"goal":"g","acceptance_criteria":[{"given":"a","when":"b","then":"db/migrations/0001.sql creates the table; ../etc and /tmp are not paths"}]}`, []string{"db/migrations/0001.sql"}},
 		{`{"goal":"The protected Makefile change is the owner's","tasks":[{"title":"t"}]}`, nil},
 		{`{"goal":"make verify passes in CI","non_goals":["no change to Makefile"]}`, nil},
+		{`{"goal":"Unprotected routes get a Makefile target"}`, []string{"Makefile"}},
 	} {
 		if got := s.protectedWork([]byte(tc.spec)); !slices.Equal(got, tc.want) {
 			t.Errorf("protectedWork(%s) = %v, want %v", tc.spec, got, tc.want)

@@ -94,3 +94,19 @@ func TestASpecThatLeavesTheProtectedChangeToTheOwnerPasses(t *testing.T) {
 		t.Fatalf("%d rejections, state %s", r.countEvents("lead.rejected"), r.task.State)
 	}
 }
+
+// A project file whose protected list does not compile still lets Lead run, with the built-in
+// paths, so the owner can plan its fix (review of #551).
+func TestABrokenProtectedListStillLetsLeadRun(t *testing.T) {
+	r, _ := leadRig(t)
+	r.commit(map[string]string{".nightshift/project.yaml": "name: app\nprotected: [\"/etc\"]\n"})
+	r.advance()
+	if p := string(r.leadJob().Payload); !strings.Contains(p, "Protected paths of this project: .nightshift/**") || strings.Contains(p, "/etc") {
+		t.Fatalf("Lead's prompt: %s", p)
+	}
+	r.leadSays(specReply(specWithProtectedWork))
+	r.advance()
+	if r.countEvents("lead.rejected") != 1 {
+		t.Fatalf("the check did not run on the built-in paths: %d rejections", r.countEvents("lead.rejected"))
+	}
+}

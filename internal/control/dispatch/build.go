@@ -234,6 +234,7 @@ func (c *Conductor) consumeDone(ctx context.Context, task bookdb.BookTask) error
 
 // rejectProtected records a patch that touched protected paths and decides what follows.
 func (c *Conductor) rejectProtected(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, err error) error {
+	c.dropKept(ctx, task) // the next round must not start from work that led here
 	// A retried tick never gets here twice for one job: the finding below blocks it earlier, in
 	// consume, as a failed check.
 	again := c.rejections(ctx, task, err.Error()) > 0
@@ -436,22 +437,50 @@ const (
 	eventBuilderKeptCleared = "builder.kept_cleared"
 )
 
-// maxKeptPatch bounds the patch a job carries to the worker, well under the jobs API's body cap.
-const maxKeptPatch = 2 << 20
+// maxKeptPatch bounds the patch a job carries to the worker: base64 in the job's JSON grows it
+// by a third, and prompt and patch share the jobs API's 4 MiB body.
+const maxKeptPatch = 1 << 20
 
 // keptNote tells the next round where it starts.
-const keptNote = "\n\nYour worktree already holds the changes of your previous round, which the checks sent back before they were pushed. Continue from them; do not start over."
+const keptNote = "\n\nYour worktree should already hold the changes of your previous round, which the checks sent back before they were pushed (see `git status`). Continue from them rather than starting over; if the worktree is clean, they could not be restored and you start from the base."
 
 // keepWork marks the round's patch as the start of the next round (market-brain, 2026-12-02:
 // a 17-minute round that a check returned was thrown away, and the retry began from an empty
 // worktree). The patch stays in the job's artifacts; nothing is pushed.
+//
+// A patch that cannot be kept (empty, too large, not applying, or touching a protected path,
+// which only the push checks) ends earlier kept work too, so no older round comes back.
 func (c *Conductor) keepWork(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) {
-	if patch, err := c.patchOf(ctx, job); err != nil || len(patch) == 0 || len(patch) > maxKeptPatch {
+	if err := c.keepable(ctx, task, job); err != nil {
+		c.log().InfoContext(ctx, "builder work not kept", "task", task.ID, "job", job.ID, "why", err)
+		c.dropKept(ctx, task)
 		return
 	}
 	if err := recordJobEvent(ctx, bookdb.New(c.Pool), task, job.ID, eventBuilderKept, "system", []byte(`{}`)); err != nil {
 		c.log().WarnContext(ctx, "builder work not kept", "task", task.ID, "job", job.ID, "error", err)
 	}
+}
+
+// keepable says why a round's patch cannot start the next round, or nil when it can.
+func (c *Conductor) keepable(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) error {
+	patch, err := c.patchOf(ctx, job)
+	switch {
+	case err != nil:
+		return err
+	case len(patch) == 0:
+		return errors.New("no patch")
+	case len(patch) > maxKeptPatch:
+		return fmt.Errorf("the patch has %d bytes, over %d", len(patch), maxKeptPatch)
+	}
+	var payload jobsapi.Job
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return err
+	}
+	mirror, err := c.mirror(ctx, task.Repo)
+	if err != nil {
+		return err
+	}
+	return c.Git.CheckPatch(ctx, mirror, payload.BaseSHA, patch)
 }
 
 // startFromKept starts the job from the kept work and returns the prompt line that says so.

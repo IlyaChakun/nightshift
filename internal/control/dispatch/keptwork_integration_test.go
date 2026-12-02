@@ -35,7 +35,7 @@ func TestASentBackRoundsWorkStartsTheNextRound(t *testing.T) {
 	if r.task.State != "building" || !bytes.Equal(next.StartPatch, work) || next.BaseSHA != first.BaseSHA {
 		t.Fatalf("state %s, next round base %s (first %s), start patch %q", r.task.State, next.BaseSHA, first.BaseSHA, next.StartPatch)
 	}
-	if !strings.Contains(next.Prompt, "already holds the changes of your previous round") {
+	if !strings.Contains(next.Prompt, "should already hold the changes of your previous round") {
 		t.Fatalf("the prompt does not say where the round starts: %s", next.Prompt)
 	}
 	r.finish(r.patchFor("api/server.go", "package api\n\n// fixed\n"))
@@ -47,4 +47,41 @@ func TestASentBackRoundsWorkStartsTheNextRound(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("the push did not end the kept work: %d, %v", n, err)
 	}
+}
+
+// Review of #570: a returned round that touched a protected path is not kept, and a protected
+// rejection ends work kept before it, so the rejected change never comes back by itself.
+func TestProtectedWorkIsNeverKept(t *testing.T) {
+	startOfNext := func(r *rig) []byte {
+		t.Helper()
+		var next jobsapi.Job
+		if err := json.Unmarshal(r.lastJob().Payload, &next); err != nil {
+			t.Fatal(err)
+		}
+		return next.StartPatch
+	}
+	t.Run("a returned round on a protected path", func(t *testing.T) {
+		r := newRig(t)
+		r.advance()
+		r.finish(r.patchFor("AGENTS.md", "# new\n"), red("dependency without a research record"))
+		r.advance()
+		if p := startOfNext(r); r.task.State != "building" || len(p) != 0 {
+			t.Fatalf("state %s, the next round starts from %q", r.task.State, p)
+		}
+	})
+	t.Run("a protected rejection after kept work", func(t *testing.T) {
+		r := newRig(t)
+		r.advance()
+		r.finish(r.patchFor("api/server.go", "package api\n"), red("dependency without a research record"))
+		r.advance()
+		if len(startOfNext(r)) == 0 {
+			t.Fatal("the ordinary round was not kept")
+		}
+		r.finish(r.patchFor("AGENTS.md", "# new\n"))
+		r.advance() // rejected once: back to Builder
+		r.advance() // the new Builder job is queued
+		if p := startOfNext(r); r.task.State != "building" || len(p) != 0 {
+			t.Fatalf("state %s, the round after the rejection starts from %q", r.task.State, p)
+		}
+	})
 }

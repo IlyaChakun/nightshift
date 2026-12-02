@@ -317,7 +317,7 @@ func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 			})
 	}
 	if on(ToolCounters) {
-		mcp.AddTool(s, &mcp.Tool{Name: ToolCounters, Description: "Count the last 24 hours: tasks created and finished, agent jobs, tokens, tokens read from the prompt cache, cost in USD and model-limit hits."},
+		mcp.AddTool(s, &mcp.Tool{Name: ToolCounters, Description: "Count the last 24 hours: tasks created and finished, agent jobs, tokens, tokens read from the prompt cache, cost in USD, model-limit hits, and how often Lead's spec needed a correction (specs, clean, edits, revisits, escalations, Lead jobs sent back)."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, summary.Counters, error) {
 				c, err := b.Counters(ctx, time.Now().Add(-countersWindow))
 				return nil, c, err

@@ -205,6 +205,9 @@ func (d Digest) head() string {
 		fmt.Fprintf(&b, " All time: %d of %d accepted without your changes, median time to merge %s.",
 			s.WithoutChanges, s.Merged, duration(s.Median))
 	}
+	if line := s.Lead.Line(); line != "" {
+		b.WriteString("\n" + line)
+	}
 	if line := s.limitLine(); line != "" {
 		b.WriteString("\n" + line)
 	}

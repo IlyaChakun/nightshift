@@ -43,6 +43,8 @@ type Summary struct {
 	FallbackJobs int64
 	// Lead counts the spec cards of the window and how many needed a correction (N20).
 	Lead LeadStats
+	// CI is how long the tenant's CI takes and which jobs are flaky, from the job history (CH2).
+	CI CIHealth
 }
 
 // considered are the states of tasks that can replace a waiting one: a later task with the same
@@ -126,6 +128,9 @@ func Build(ctx context.Context, pool *pgxpool.Pool, tenant string, since, until 
 	if s.Lead, err = BuildLead(ctx, pool, tenant, since); err != nil {
 		return Summary{}, err
 	}
+	if s.CI, err = BuildCI(ctx, pool, tenant, since, time.Now()); err != nil {
+		return Summary{}, err
+	}
 	return s, nil
 }
 
@@ -155,6 +160,9 @@ func (s Summary) head(title, extra string) string {
 			s.WithoutChanges, s.Merged, 100*s.WithoutChanges/s.Merged, duration(s.Median))
 	}
 	if line := s.Lead.Line(); line != "" {
+		b.WriteString("\n" + line)
+	}
+	for _, line := range s.CI.Lines(true) {
 		b.WriteString("\n" + line)
 	}
 	if line := s.limitLine(); line != "" {

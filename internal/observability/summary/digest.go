@@ -208,6 +208,10 @@ func (d Digest) head() string {
 	if line := s.Lead.Line(); line != "" {
 		b.WriteString("\n" + line)
 	}
+	// The numbers go out once a week, on Monday; a new signal is named in the next digest.
+	for _, line := range s.CI.Lines(!s.Until.IsZero() && s.Until.Weekday() == time.Monday) {
+		b.WriteString("\n" + line)
+	}
 	if line := s.limitLine(); line != "" {
 		b.WriteString("\n" + line)
 	}

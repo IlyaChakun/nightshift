@@ -1,0 +1,11 @@
+# A Node project without mise.lock installs, and a refused host is named
+
+Plan: `docs/plan/tenants/C14-declared-dependencies.md`, item C14a; source: the tenant run of 2026-12-02 that stopped on `unofficial-builds.nodejs.org`. Runs on the owner's Mac stable instance, on a tag that holds C14a.
+
+1. Continue the stopped tenant task, or add a sandbox task whose checkout has `mise.toml` with `[settings] lockfile = true` and `[tools] node = "26.14.0"`, and no `mise.lock`.
+2. Read `docker compose logs egress-install` for the install.
+3. Temporarily point a sandbox `mise.toml` at a tool whose host is not in `deploy/egress-install-acl.yaml`, run one task, read its card, and revert.
+
+Expect: step 1 passes the toolchain install; step 2 shows no request to `unofficial-builds.nodejs.org`; step 3 escalates with a card that says "downloads failed from" and names the host. Not proven on fakes: the exact wording of mise's failure lines on a real refusal, which `failedHosts` matches by "fail", "error", "denied" or "refused".
+
+Status: pending

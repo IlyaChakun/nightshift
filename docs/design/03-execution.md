@@ -28,6 +28,8 @@ Any language runs without a pack. The worker image (Debian slim, ADR 0009) has m
 2. **Dependencies.** `project.yaml: setup` (for example `npm ci`).
 3. **Checks.** `verify` gates every language; stack packs add L1 tools with SARIF, for a listed stack only once one of its `detect` files is in the checkout (before or after the patch). A tool that could not run for a reason outside the patch (the network, the package registry, the disk) blocks as `<tool>.environment`; when that is all that blocks, the task stops for a person instead of going back to Builder.
 
+Installing what the project declares is expected, not a risk to escalate (ADR 0030). Control is in what and where: the project's `mise.toml` and lockfiles name the tools and packages and pin their checksums; mise resolves only the worker's own platform (`MISE_LOCKFILE_PLATFORMS`); tool archives come only from the hosts in `deploy/egress-install-acl.yaml` and packages from the registries in `deploy/egress-acl.yaml`, and a new host is the owner's decision. A refused download names its host in the job's error and the owner's card.
+
 Without a toolchain file the detected stack packs' default versions apply and `tenant doctor` proposes a `mise.toml`. Stacks that need root packages need a tenant worker image ("Later").
 
 ### Quality tools (stack packs)

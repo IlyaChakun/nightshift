@@ -8,10 +8,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 )
 
 // A plan card is one section of a plan file in the project repository: a heading whose first word
@@ -366,7 +370,7 @@ func planCardsOf(events []bookdb.BookEvent) []planCard {
 		var p struct {
 			Cards []planCard `json:"cards"`
 		}
-		if json.Unmarshal(e.Payload, &p) == nil {
+		if json.Unmarshal(e.Payload, &p) == nil && len(p.Cards) > 0 {
 			return p.Cards
 		}
 	}
@@ -456,19 +460,87 @@ func (c *Conductor) planNote(ctx context.Context, task bookdb.BookTask, events [
 }
 
 // planLine names the plan cards on the spec card, so the owner sees the spec came from the plan.
-func planLine(events []bookdb.BookEvent, l cardLabels) string {
-	var refs []string
-	for _, c := range planCardsOf(events) {
-		refs = append(refs, "`"+c.Path+"#"+c.ID+"`")
-	}
-	if len(refs) == 0 {
+func planLine(events []bookdb.BookEvent, l cardLabels, auto bool) string {
+	cards := planCardsOf(events)
+	if len(cards) == 0 {
 		return ""
 	}
-	return "\n_" + l.FromPlan + " " + strings.Join(refs, ", ") + "_"
+	line := "\n_" + l.FromPlan + " " + cardList(cards) + "_"
+	if auto {
+		line += "\n_" + l.AutoStart + "_"
+	}
+	return line
 }
 
-// withoutCardRefs removes the tags that name the cards from the owner's words: "#0.1.1" is no
-// number the spec has to carry.
+// planActor is who approves a planned spec when the tenant starts planned steps without the click.
+const planActor = "system:plan-card"
+
+// autostart says whether a spec starts without the owner's click: the owner switched
+// planned_autostart on in tenant.yaml (solo only), and this is the task's first spec, written
+// from the cards with no owner word after them. A spec rewritten after Edit or Revisit, or one
+// that answers the owner's later words, is no longer the card the owner merged (ADR 0031).
+func autostart(t config.Tenant, events []bookdb.BookEvent) bool {
+	if !t.Review.PlannedAutostart || flow.ProfileFor(t.Governance) != flow.Solo || len(planCardsOf(events)) == 0 {
+		return false
+	}
+	specs, carded := 0, false
+	for _, e := range events {
+		switch e.Kind {
+		case eventPlanCards:
+			carded = true
+		case eventLeadSpec:
+			specs++
+		case "owner_message":
+			if carded {
+				return false
+			}
+		}
+	}
+	return specs == 1
+}
+
+// plansProtected says whether every card file is a protected path of the project, so only the
+// owner can have merged what the factory now treats as approved; a card the factory could change
+// itself waits for the click.
+func (c *Conductor) plansProtected(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, cards []planCard) bool {
+	var lead jobsapi.Job
+	_ = json.Unmarshal(job.Payload, &lead) // a job without a base reads the current one
+	setup, err := c.setupAt(ctx, task.Repo, lead.BaseSHA)
+	if err != nil || setup.con == nil {
+		return false
+	}
+	for _, card := range cards {
+		if setup.con.Check([]string{card.Path}) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// startPlanned approves a planned spec as the plan card's merge did, and expands its tasks in the
+// same transaction, as the Approve button does. A repeat finds the task moved and does nothing.
+func (c *Conductor) startPlanned(ctx context.Context, t config.Tenant, task bookdb.BookTask) error {
+	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
+		q := bookdb.New(tx)
+		locked, err := q.LockTask(ctx, task.ID)
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		if flow.State(locked.State) != flow.Spec {
+			return nil
+		}
+		moved, err := c.Mover.ApplyInTx(ctx, tx, flow.Move{TaskID: task.ID, Event: flow.Approve, Actor: planActor, Profile: c.profile(t)})
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		_, err = ExpandApprovedTasks(ctx, q, moved)
+		return err
+	})
+}
+
+// withoutCardRefs removes the tags that name the cards, and the paths of the plan files they come
+// from, from the owner's words: "#0.1.1" is no number the spec has to carry, and
+// "docs/plan/phase-1.md" is where the request is, not a part of it (K2c replay).
 func withoutCardRefs(texts []string, cards []planCard) []string {
 	if len(cards) == 0 {
 		return texts
@@ -478,6 +550,9 @@ func withoutCardRefs(texts []string, cards []planCard) []string {
 		for _, c := range cards {
 			t = strings.ReplaceAll(t, c.Path+"#"+c.ID, "")
 			t = strings.ReplaceAll(t, "#"+c.ID, "")
+		}
+		for _, c := range cards { // after the tags: the plan file the cards came from is a pointer too
+			t = strings.ReplaceAll(t, c.Path, "")
 		}
 		out[i] = t
 	}

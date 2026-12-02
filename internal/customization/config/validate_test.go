@@ -82,6 +82,7 @@ schedule: { timezone: Etc/UTC }
 	}{
 		{"team cannot switch review off", KindTenant, team + "review: { mode: off }\n"},
 		{"team has no SLA auto-merge", KindTenant, team + "review: { mode: all, sla_automerge_hours: 12 }\n"},
+		{"team has no planned auto-start", KindTenant, team + "review: { mode: all, planned_autostart: false }\n"},
 		{"critical is always reviewed", KindTenant, team + "review: { mode: all, actions: { critical: auto } }\n"},
 		{"the remote MCP door must listen on loopback", KindTenant, team + "review: { mode: all }\nmcp: { remote: { listen: \"0.0.0.0:8765\" } }\n"},
 		{"unknown tenant field", KindTenant, team + "review: { mode: all }\nmerge_by_bot: true\n"},

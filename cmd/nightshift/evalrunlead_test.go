@@ -244,3 +244,24 @@ func TestEvalRunLeadGradesTheSpecAndSendsTheSetupNote(t *testing.T) {
 		})
 	}
 }
+
+// TestEvalRunLeadGradesTheFilesABasisNames (N22): `basis_paths` fails a reply that names a file the
+// fixture repository does not have, and passes one that names a file it has.
+func TestEvalRunLeadGradesTheFilesABasisNames(t *testing.T) {
+	cases := filepath.Join(t.TempDir(), "cases.yaml")
+	doc := "- {id: basis, owner: \"What does docs/runbook.md say?\", expect: answer, basis_paths: true, must: [x]}\n"
+	if err := os.WriteFile(cases, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reply := func(file string) string {
+		return `{"type":"blocker_or_summary","text":"Answer.","basis":{"checked":["` + file + `"],"confidence":"high"}}`
+	}
+	for file, want := range map[string]int{"docs/status.md": exitOK, "docs/runbook.md": exitFailure} {
+		h := &stubHarness{res: harness.RunResult{Output: json.RawMessage(reply(file)), ExitReason: harness.ExitDone}}
+		var stdout, stderr bytes.Buffer
+		code := evalRunLead(t.Context(), h, leadEvalOptions{Cases: cases, RolesDir: "../../roles", SkillsDir: "../../skills", Fixture: "../../evals/lead/repo", Out: t.TempDir()}, &stdout, &stderr)
+		if code != want {
+			t.Errorf("%s: exit %d, want %d: %s %s", file, code, want, stdout.String(), stderr.String())
+		}
+	}
+}

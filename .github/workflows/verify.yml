@@ -53,9 +53,10 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      # Caches are saved per commit and restored by prefix, so each run starts from the newest one
-      # and a repeat run skips most of the compile and analysis.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Pull requests only restore the newest cache of main; main saves one per commit (see the
+      # save step at the end), so a PR run does not spend its tail uploading ~800 MB nobody reads.
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/go-build
@@ -69,6 +70,14 @@ jobs:
         with:
           install_args: go golangci-lint sqlc # only what this job runs
       - run: make fmt gen-check lint
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   test:
     needs: changes
@@ -80,9 +89,10 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      # Caches are saved per commit and restored by prefix, so each run starts from the newest one
-      # and a repeat run skips most of the compile and analysis.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Pull requests only restore the newest cache of main; main saves one per commit (see the
+      # save step at the end), so a PR run does not spend its tail uploading ~800 MB nobody reads.
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/go-build
@@ -96,12 +106,21 @@ jobs:
           install_args: go # only what this job runs
       - run: make test
       # The evidence directory and the cleanup of the shared /tmp must work with the worker's
-      # capabilities only (SETUID, SETGID): the tests drop to them with setpriv, which needs root. Its own build cache, so the cache
-      # above stays the runner user's.
-      - run: >-
-          sudo env "PATH=$PATH" "GOMODCACHE=$(go env GOMODCACHE)" GOCACHE=/tmp/go-build-root GOFLAGS=-mod=readonly
-          NIGHTSHIFT_TEST_WORKER_CAPS_REQUIRED=1
-          go test -count=1 -run '^(TestTheEvidenceDirectoryWorksWithTheWorkersCapabilities|TestTheAgentsFilesInTheSharedTmpGoWithTheWorkersCapabilities)$' ./internal/execution/runner/
+      # capabilities only (SETUID, SETGID): the tests drop to them with setpriv, which needs root.
+      # The test binary is built as the runner user from the warm -race cache of `make test`, and
+      # only running it needs root, so no cold compile runs as root.
+      - run: go test -race -c -o "$RUNNER_TEMP/runner.test" ./internal/execution/runner/
+      - working-directory: internal/execution/runner
+        run: >-
+          sudo env NIGHTSHIFT_TEST_WORKER_CAPS_REQUIRED=1 "$RUNNER_TEMP/runner.test" -test.count=1
+          -test.run '^(TestTheEvidenceDirectoryWorksWithTheWorkersCapabilities|TestTheAgentsFilesInTheSharedTmpGoWithTheWorkersCapabilities)$'
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   checks:
     needs: changes
@@ -112,9 +131,10 @@ jobs:
         with:
           fetch-depth: 0 # gitleaks scans the whole history
           persist-credentials: false
-      # Caches are saved per commit and restored by prefix, so each run starts from the newest one
-      # and a repeat run skips most of the compile and analysis.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Pull requests only restore the newest cache of main; main saves one per commit (see the
+      # save step at the end), so a PR run does not spend its tail uploading ~800 MB nobody reads.
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -132,6 +152,12 @@ jobs:
         run: make vuln secrets docs ci-lint repo-check sql-lint docker-lint
       - if: needs.changes.outputs.code != 'true'
         run: make secrets docs repo-check
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # compose-local against the runner's own Docker engine (design section 17, "Tests"): the escape
   # recipes are refused before anything starts and a plain recipe comes up, smokes and goes.
@@ -145,7 +171,8 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/go-build
@@ -159,6 +186,13 @@ jobs:
           install_args: go # only what this job runs
       - run: docker version && docker compose version
       - run: make engine-test
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   ci-ok:
     needs: [changes, lint, test, checks, engine]

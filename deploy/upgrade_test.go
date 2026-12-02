@@ -576,17 +576,20 @@ esac
 	return mounted, ownerFile
 }
 
-// Regression (Mac upgrade, 2026-11-29 09:15 UTC and 2026-12-02): an earlier check task held the
-// only preview slot, and smoke tasks of 2026-11-25 kept failing and filled the logs. Every task an
-// earlier run left open, of any tenant and title, is canceled before the checks; one the factory
-// refuses to cancel does not stop the check, and the log step leaves out its lines.
-func TestLeftoverTasksAreCanceledAndTheirLogsLeftOut(t *testing.T) {
+// Regression (Mac upgrades, 2026-11-29 09:15 UTC and 2026-12-02): an earlier check task held the
+// only preview slot, and smoke tasks of 2026-11-25 kept failing and filled the logs. The earlier
+// check tasks are canceled before the checks, each one even when a cancel reads stdin; one the
+// factory refuses to cancel does not stop the check. Every other open task is left as it is, and
+// the log step leaves out its lines, but not those of a task this run starts.
+func TestEarlierTasksAreCanceledOrLeftOutOfTheLogs(t *testing.T) {
 	t.Parallel()
 	stub := `#!/bin/sh
 echo "docker $*" >>"$CALLS"
 case "$*" in
-*"FROM book.tasks"*"state NOT IN"*) printf 'example-solo 5\nexample-team 16\n' ;;
-*"nightshift cancel --tenant example-team 16"*) echo "nightshift cancel: unknown tenant" >&2; exit 1 ;;
+*"string_agg"*) echo '16|17' ;;
+*"SELECT id FROM book.tasks"*) printf '5\n6\n' ;;
+*"nightshift cancel --tenant example-solo 6"*) cat >/dev/null; echo "nightshift cancel: task 6 is in merging and cannot be canceled" >&2; exit 1 ;;
+*"nightshift cancel"*) cat >/dev/null ;;
 *"task add"*) echo 'queued task #7 in example/app: x' ;;
 *"SELECT state"*) echo "$TASK_STATE" ;;
 *" logs "*) printf '%s\n' "$DEV_LOGS" ;;
@@ -601,15 +604,17 @@ esac
 	}
 	cancel5 := strings.Index(calls, "nightshift cancel --tenant example-solo 5")
 	doctor := strings.Index(calls, "nightshift doctor")
-	if cancel5 < 0 || !strings.Contains(calls, "nightshift cancel --tenant example-team 16") || doctor < cancel5 {
-		t.Errorf("leftover tasks were not canceled before the checks:\n%s", calls)
+	if cancel5 < 0 || !strings.Contains(calls, "nightshift cancel --tenant example-solo 6") || doctor < cancel5 {
+		t.Errorf("earlier check tasks were not canceled before the checks:\n%s", calls)
 	}
-	if !strings.Contains(out, "task #16 of example-team, left by an earlier run, was not canceled") {
-		t.Errorf("a refused cancel is not named:\n%s", out)
+	if strings.Contains(calls, "cancel --tenant example-team") || strings.Contains(calls, " 16\n") {
+		t.Errorf("a task that is not a check task was canceled:\n%s", calls)
 	}
-	if !strings.Contains(calls, "state NOT IN ('released', 'rolled_back', 'merged_by_team', 'canceled', 'rejected')") ||
-		strings.Contains(calls, "title LIKE") {
-		t.Errorf("the query must take every open task, whatever its title:\n%s", calls)
+	if !strings.Contains(out, "earlier sandbox task #6 was not canceled") || !strings.Contains(out, "leaves out: 16, 17") {
+		t.Errorf("a refused cancel or the left-out tasks are not named:\n%s", out)
+	}
+	if !strings.Contains(calls, "state NOT IN ('ready', 'merging')") || !strings.Contains(calls, "title LIKE 'journey %'") {
+		t.Errorf("the check tasks must leave the merge train's tasks alone and take journey tasks:\n%s", calls)
 	}
 	// Task 161 is not a leftover, though its id starts with one: its error still stops the check.
 	r = newUpgradeRepo(t)

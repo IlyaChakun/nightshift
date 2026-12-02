@@ -259,28 +259,41 @@ module_download() {
     curl -fsS --max-time 60 -o /dev/null http://modcache:3000/sumdb/sum.golang.org/supported'
 }
 
-# cancel_leftovers cancels every task an earlier run left open in the development book, of any
-# tenant and title, before this run starts its own: a sandbox or journey task still holds its
-# preview slot (2026-11-29 09:15 UTC: 600 s behind an older check task), and an old task of
-# another kind keeps failing and fills the logs (2026-12-02: smoke tasks of 2026-11-25 looping on
-# a GitHub App 404). Only released and rolled-back tasks stay, since cancel cannot end them. A
-# task the factory will not cancel is named, and the check goes on; leftovers keeps the ids, so
-# the log step leaves out their lines.
-leftovers=""
-cancel_leftovers() {
-  local old tenant_of id
-  old=$(book dev "SELECT tenant || ' ' || id FROM book.tasks
-    WHERE state NOT IN ('released', 'rolled_back', 'merged_by_team', 'canceled', 'rejected') ORDER BY id") ||
-    die "cannot read the tasks earlier runs left open"
-  while read -r tenant_of id; do
-    [[ -n $id ]] || continue
-    leftovers+="${leftovers:+|}$id"
-    dev exec -T nightshift nightshift cancel --tenant "$tenant_of" "$id" ||
-      echo "upgrade: task #$id of $tenant_of, left by an earlier run, was not canceled; the log step leaves out its lines" >&2
-  done <<<"$old"
+# The sandbox and journey tasks of the check tenant that cancel may end: a task in ready or
+# merging is left alone, since the merge train may be merging it.
+check_tasks="tenant = '$tenant' AND (title LIKE 'feat: add live-%.sh that prints exactly: live check %' OR title LIKE 'journey %')
+    AND state NOT IN ('ready', 'merging')"
+open_tasks="state NOT IN ('released', 'rolled_back', 'merged_by_team', 'handed_off', 'canceled', 'rejected')"
+
+# cancel_old_checks cancels the sandbox and journey tasks earlier checks left open: one that
+# waits (for quiet hours, a review, a slot) still holds its preview, and with capacity.previews: 1
+# the new task would wait for that slot (2026-11-29 09:15 UTC: 600 s behind an older check task).
+# A canceled task's preview goes at the next sweep. A task the factory will not cancel is named,
+# and the check goes on. Each cancel reads no stdin: compose exec would swallow the list.
+cancel_old_checks() {
+  local old id
+  old=$(book dev "SELECT id FROM book.tasks WHERE $open_tasks AND $check_tasks ORDER BY id") ||
+    die "cannot read the earlier sandbox tasks"
+  for id in $old; do
+    dev exec -T nightshift nightshift cancel --tenant "$tenant" "$id" </dev/null ||
+      echo "upgrade: earlier sandbox task #$id was not canceled; the new one may wait for its preview slot" >&2
+  done
 }
 
-# without_leftovers drops the log lines of the tasks cancel_leftovers found.
+# note_leftovers keeps the ids of every other task open in the development book when the stack
+# starts, of any tenant and title. They are not canceled, since the book may be a person's own
+# development instance; the log step leaves out their lines instead (2026-12-02: smoke tasks of
+# 2026-11-25 looping on a GitHub App 404 failed it). A line of theirs without a task id still counts.
+leftovers=""
+note_leftovers() {
+  local ids
+  ids=$(book dev "SELECT string_agg(id::text, '|' ORDER BY id) FROM book.tasks WHERE $open_tasks AND NOT ($check_tasks)") ||
+    die "cannot read the tasks open in the development book"
+  leftovers=$ids
+  [[ -z $leftovers ]] || echo "upgrade: tasks left open in the development book, whose log lines the log step leaves out: ${leftovers//|/, }"
+}
+
+# without_leftovers drops the log lines of the tasks note_leftovers found.
 without_leftovers() {
   if [[ -z $leftovers ]]; then
     cat
@@ -315,7 +328,7 @@ sandbox_task() {
 journeys() {
   # The tag names this run, not only the commit: a second run on the same commit would ask for the
   # same change, and Lead cancels it as a duplicate of the first (2026-12-02, task 93).
-  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}-$(date -u +%m%d%H%M)" ||
+  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}-$(date -u +%m%d%H%M%S)" ||
     die "the journeys on $tenant found defects (above); nothing was tagged"
 }
 
@@ -349,8 +362,9 @@ check() {
   dev down --remove-orphans >/dev/null 2>&1 || true
   dev up -d --build --remove-orphans
   wait_healthy
-  step "cancel the tasks earlier runs left open"
-  cancel_leftovers
+  step "earlier tasks of the development book"
+  note_leftovers
+  cancel_old_checks
   step "doctor"
   dev exec -T nightshift nightshift doctor
   dev exec -T worker nightshift doctor --worker

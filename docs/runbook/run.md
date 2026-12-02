@@ -125,8 +125,9 @@ deployed instance has its own URL and skips steps 1 and 3.
    account; the tunnel retries, backing off to once an hour. Do not enable ngrok OAuth; the bearer token is the login.
 4. Add one connector per tenant in claude.ai or Codex: [`connectors.md`](connectors.md).
 5. Ask the connector for `status`. It also offers `inbox`, `task_add`, `reply`, `approve`, `edit`, `reject`, `continue`, `revisit`, `cancel`, and the read tools
-   `task_timeline`, `recent` (tasks changed in the last days), `digest` (the last delivered morning digest) and `counters` (last 24 hours). Every
-   decision made this way records the actor `mcp-remote`.
+   `task_timeline`, `recent` (tasks changed in the last days), `digest` (the last delivered morning digest), `counters` (last 24 hours),
+   `search` (earlier work by words) and `memory` (the project memory page). Every call of `search` and `memory`, and every
+   decision made this way, records the actor `mcp-remote`. Turn tools off for a tenant with `mcp: { tools_off: [search, memory] }`.
 
 Stop it with `docker compose stop tunnel`; rotate a token as in [Rotate secrets](backup-and-secrets.md#rotate-secrets). The free plan allows 1 GB and 20,000
 requests a month.

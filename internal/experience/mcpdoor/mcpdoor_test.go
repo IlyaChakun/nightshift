@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +27,7 @@ type backend struct {
 	canceled []int64
 	notes    []string // "edit 3 5 note": tool, task, card and text of a decision with words
 	since    time.Time
+	search   []string // "words|kinds|limit" of each search
 	err      error
 }
 
@@ -100,6 +102,15 @@ func (b *backend) Counters(_ context.Context, since time.Time) (summary.Counters
 	return summary.Counters{Since: since, Jobs: 4, Tokens: 1200, CostUSD: 0.5}, b.err
 }
 
+func (b *backend) Search(_ context.Context, words string, kinds []string, limit int) ([]doors.Found, error) {
+	b.search = append(b.search, fmt.Sprintf("%s|%s|%d", words, strings.Join(kinds, ","), limit))
+	return []doors.Found{{Title: "Add CSV export", Kind: "task_outcome", Source: "task:3", Quote: "released, PR 12", Unverified: false}}, b.err
+}
+
+func (b *backend) Memory(context.Context) ([]doors.Fact, error) {
+	return []doors.Fact{{Key: "tests", Text: "Tests run with make test", Source: "chat:U1"}}, b.err
+}
+
 // connect plays a client over an in-memory transport.
 func connect(t *testing.T, b mcpdoor.Backend, o mcpdoor.Options) *mcp.ClientSession {
 	t.Helper()
@@ -138,7 +149,7 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,edit,inbox,recent,reject,reply,revisit,status,task_add,task_timeline" {
+	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,edit,inbox,memory,recent,reject,reply,revisit,search,status,task_add,task_timeline" {
 		t.Fatalf("tools: %v", names)
 	}
 
@@ -305,6 +316,8 @@ func TestReadToolsShowTheBook(t *testing.T) {
 		{mcpdoor.ToolTimeline, map[string]any{"task": 7, "full": true}, "task #7: grilling, the whole spec"},
 		{mcpdoor.ToolDigest, map[string]any{}, "2 pull requests merged"},
 		{mcpdoor.ToolCounters, map[string]any{}, `"tokens":1200`},
+		{mcpdoor.ToolSearch, map[string]any{"words": "csv export", "kinds": []string{"task_outcome"}, "limit": 3}, `"unverified":false`},
+		{mcpdoor.ToolMemory, map[string]any{}, `"text":"Tests run with make test"`},
 	} {
 		res, err := call(t, cs, tt.tool, tt.args)
 		if err != nil || res.IsError {
@@ -314,6 +327,9 @@ func TestReadToolsShowTheBook(t *testing.T) {
 		if !strings.Contains(string(raw), tt.want) {
 			t.Errorf("%s: %s, want %s", tt.tool, raw, tt.want)
 		}
+	}
+	if !slices.Equal(b.search, []string{"csv export|task_outcome|3"}) {
+		t.Errorf("search reached the backend as %q", b.search)
 	}
 	if d := time.Since(b.since); d < 24*time.Hour || d > 25*time.Hour {
 		t.Errorf("counters window starts %v ago, want 24 hours", d)
@@ -341,5 +357,54 @@ func TestRecentLooksBackAWeekAtMostAMonth(t *testing.T) {
 		if d := b.since.Sub(want); d < -time.Minute || d > time.Minute {
 			t.Errorf("recent %v looks back to %v, want %v", tt.args, b.since, want)
 		}
+	}
+}
+
+// K4: a tenant's `mcp.tools_off` turns tools off, the read tools of the knowledge stream too.
+func TestOffTurnsToolsOff(t *testing.T) {
+	t.Parallel()
+	cs := connect(t, &backend{}, mcpdoor.Options{Off: []string{mcpdoor.ToolSearch, mcpdoor.ToolMemory}})
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == mcpdoor.ToolSearch || tool.Name == mcpdoor.ToolMemory {
+			t.Fatalf("%s is offered while off", tool.Name)
+		}
+	}
+	if len(tools.Tools) != len(mcpdoor.Tools())-2 {
+		t.Fatalf("offered %d tools, want %d", len(tools.Tools), len(mcpdoor.Tools())-2)
+	}
+}
+
+// K4: every tool name is in the enum of `mcp.tools_off` in schemas/tenant.json, so each can be
+// turned off per tenant.
+func TestEveryToolCanBeTurnedOff(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../../schemas/tenant.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Properties struct {
+			MCP struct {
+				Properties struct {
+					ToolsOff struct {
+						Items struct {
+							Enum []string `json:"enum"`
+						} `json:"items"`
+					} `json:"tools_off"`
+				} `json:"properties"`
+			} `json:"mcp"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	got := slices.Sorted(slices.Values(s.Properties.MCP.Properties.ToolsOff.Items.Enum))
+	want := slices.Sorted(slices.Values(mcpdoor.Tools()))
+	if !slices.Equal(got, want) {
+		t.Fatalf("tools_off enum %v, tools %v", got, want)
 	}
 }

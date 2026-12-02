@@ -44,9 +44,14 @@
       }
     },
     "mcp": {
-      "description": "The remote MCP door for a claude.ai project (design section 15). Off when absent.",
+      "description": "The MCP doors: the remote one for a claude.ai project (design section 15), off when absent, and the tools a tenant turns off.",
       "type": "object", "additionalProperties": false,
       "properties": {
+        "tools_off": {
+          "type": "array", "uniqueItems": true,
+          "description": "Door tools this tenant does not offer, on the local and the remote door.",
+          "items": { "enum": ["task_add", "status", "inbox", "reply", "approve", "edit", "reject", "continue", "revisit", "cancel", "task_timeline", "digest", "counters", "recent", "search", "memory"] }
+        },
         "remote": {
           "type": "object", "additionalProperties": false, "required": ["listen"],
           "properties": { "listen": { "type": "string", "pattern": "^(127\\.0\\.0\\.1|localhost):[0-9]{2,5}$", "description": "Loopback address and port; the person exposes it with a tunnel." } }

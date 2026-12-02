@@ -41,6 +41,15 @@ func TestNotInBrowser(t *testing.T) {
 		"a visitor opens the list of production orders":          false,
 		"the page shows items in production status":              false,
 		"the Production schedule page shows two rows":            false,
+		// Journey spec-edit on the Mac, 2026-12-02: a script task has nothing to run in a browser.
+		"the owner runs the script with no arguments":    true,
+		"when ./scripts/journeys/today-x.sh runs":        true,
+		"bash scripts/today.sh prints 2026-12-02":        true,
+		"the output in the terminal is one line":         true,
+		"запустить скрипт без аргументов":                true,
+		"the visitor presses Run report on the page":     false,
+		"the page lists the script files of the project": false,
+		"when the command palette opens it shows Search": false,
 	} {
 		if got := notInBrowser.MatchString(text); got != want {
 			t.Errorf("%q: got %v, want %v", text, got, want)

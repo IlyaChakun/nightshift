@@ -197,17 +197,23 @@ func TestAStuckTaskIsReportedAndCanceled(t *testing.T) {
 	}
 }
 
-func TestAnEscalatedTaskIsAFinding(t *testing.T) {
+// Regression (Mac upgrade 2026-12-02, journey spec-edit): the output said only "stopped in
+// escalated"; it now quotes the Decision needed card with the reason.
+func TestAnEscalatedTaskIsAFindingThatSaysWhy(t *testing.T) {
 	t.Parallel()
 	f := newFactory(func(f *factory) {
 		healthy(f)
 		if f.h.State == "building" {
 			f.move("escalated", "escalate")
+			f.h.Cards = append(f.h.Cards, journey.Card{At: f.now, Text: "Decision needed\nWhy: the preview cannot show\n  any scenario"})
 		}
 	})
 	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d := res[0].Findings[0].Detail; d != "the task stopped in escalated: Decision needed Why: the preview cannot show any scenario" {
+		t.Fatalf("detail %q", d)
 	}
 	if len(res[0].Findings) != 1 || res[0].Findings[0].Rule != "state" || f.did[len(f.did)-1] != "cancel" {
 		t.Fatalf("got %+v, the owner did %q", res, f.did)

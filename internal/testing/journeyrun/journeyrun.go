@@ -192,7 +192,7 @@ func (r *Runner) await(ctx context.Context, taskID int64, j Journey) (journey.Hi
 		state := flow.State(h.State)
 		switch {
 		case fails(state):
-			return h, []journey.Finding{{Rule: "state", Detail: "the task stopped in " + h.State}}, nil
+			return h, []journey.Finding{{Rule: "state", Detail: "the task stopped in " + h.State + why(h)}}, nil
 		case rests(state):
 			return h, nil, nil
 		}
@@ -326,6 +326,25 @@ func settle(h journey.History, now time.Time, l journey.Limits) time.Duration {
 		return 0
 	}
 	return max(0, last.Add(l.Answer+time.Second).Sub(now))
+}
+
+// whyLimit caps the reason quoted in a finding, so one line of output stays readable.
+const whyLimit = 600
+
+// why quotes the newest card of the task, which names the reason of an escalation, a cancel or
+// a review hold, so the run's output says why the task stopped, not only where.
+func why(h journey.History) string {
+	if len(h.Cards) == 0 {
+		return ""
+	}
+	text := strings.Join(strings.Fields(h.Cards[len(h.Cards)-1].Text), " ")
+	if r := []rune(text); len(r) > whyLimit {
+		text = string(r[:whyLimit]) + "…"
+	}
+	if text == "" {
+		return ""
+	}
+	return ": " + text
 }
 
 // specMerge is the merge choice of the newest spec that states one.

@@ -56,6 +56,38 @@ func TestFullTextSearch(t *testing.T) {
 	}
 }
 
+// K7 review: a prompt reader never gets a proposed note, in SQL, so notes that rank higher
+// cannot push checked hits out of its limit; the doors still find the note, marked by its status.
+func TestPromptReadersSkipProposedNotes(t *testing.T) {
+	ix := &search.Index{Pool: pgtest.Start(t).ServicePool(t)}
+	ctx := t.Context()
+	for range 3 {
+		if _, err := ix.Add(ctx, search.Document{Tenant: "example-solo", Kind: "note", Title: "export timeout", Body: "export timeout, export timeout again", Status: "proposed"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checked, err := ix.Add(ctx, search.Document{Tenant: "example-solo", Kind: "task_outcome", Title: "Outcome", Body: "The export timeout is fixed."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []search.Reader{search.ReaderLead, search.ReaderBuilder, search.ReaderVerifier} {
+		got, err := ix.Read(ctx, r, "example-solo", "export timeout", nil, 1)
+		if err != nil || len(got) != 1 || got[0].ID != checked {
+			t.Fatalf("%s reads %+v, %v; want only the checked outcome", r, got, err)
+		}
+	}
+	got, err := ix.Read(ctx, search.ReaderChat, "example-solo", "export timeout", nil, 10)
+	proposed := 0
+	for _, h := range got {
+		if h.Status == "proposed" {
+			proposed++
+		}
+	}
+	if err != nil || proposed != 3 {
+		t.Fatalf("chat reads %+v, %v; want the 3 notes too", got, err)
+	}
+}
+
 func TestBrokenEmbedderFallsBackToFullText(t *testing.T) {
 	ix := &search.Index{Pool: pgtest.Start(t).ServicePool(t), Embedder: brokenEmbedder{}}
 	if _, err := ix.Add(t.Context(), search.Document{Tenant: "t", Kind: "note", Title: "x", Body: "needle in text"}); err != nil {

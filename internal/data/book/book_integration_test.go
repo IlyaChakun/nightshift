@@ -3,6 +3,7 @@ package book_test
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -52,7 +53,7 @@ func TestBook(t *testing.T) {
 		{"events are append-only even for the owner", eventsAppendOnly},
 		{"service role cannot change events", serviceRoleRights},
 		{"grafana_ro reads only dashboard views", grafanaRights},
-		{"a decision is recorded once per task, kind, sha and actor", decisionOnce},
+		{"nothing writes the dead decisions table", noDecisionsWritten},
 		{"constraints reject bad values", constraints},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, db, taskID) })
@@ -83,27 +84,20 @@ func grafanaRights(t *testing.T, db *sql.DB, _ int64) {
 	if err != nil || n != 1 {
 		t.Errorf("view: n=%d err=%v", n, err)
 	}
-	expectDenied(t, db, `SELECT 1 FROM book.tasks`, `SELECT 1 FROM book.events`, `SELECT 1 FROM book.decisions`)
+	expectDenied(t, db, `SELECT 1 FROM book.tasks`, `SELECT 1 FROM book.events`)
 }
 
-func decisionOnce(t *testing.T, db *sql.DB, taskID int64) {
-	q := `INSERT INTO book.decisions (task_id, kind, sha, actor) VALUES ($1, 'approve', $2, 'U-OWNER')
-		ON CONFLICT ON CONSTRAINT decisions_once DO NOTHING`
-	sha := "0123456789abcdef0123456789abcdef01234567"
-	mustExec(t, db, q, taskID, sha)
-	mustExec(t, db, q, taskID, sha)
-	var n int
-	err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM book.decisions WHERE task_id = $1`, taskID).Scan(&n)
-	if err != nil || n != 1 {
-		t.Errorf("decisions: n=%d err=%v", n, err)
-	}
+// K7: book.decisions had no writer; the service may not write it any more.
+func noDecisionsWritten(t *testing.T, db *sql.DB, taskID int64) {
+	mustExec(t, db, `SET ROLE nightshift`)
+	defer mustExec(t, db, `RESET ROLE`)
+	expectDenied(t, db, fmt.Sprintf(`INSERT INTO book.decisions (task_id, kind, actor) VALUES (%d, 'approve', 'U-OWNER')`, taskID))
 }
 
 func constraints(t *testing.T, db *sql.DB, _ int64) {
 	for _, q := range []string{
 		`UPDATE book.tasks SET head_sha = 'not-a-sha'`,
 		`UPDATE book.tasks SET version = 0`,
-		`INSERT INTO book.decisions (task_id, kind, actor) VALUES (1, 'self_approve', 'agent')`,
 		`INSERT INTO book.outbox (tenant, target, payload, idempotency_key, status) VALUES ('t', 'chat', '{}', 'k', 'lost')`,
 		`INSERT INTO book.budgets (task_id, max_iterations, max_tokens, max_duration) VALUES (1, 0, 1, '1 hour')`,
 	} {

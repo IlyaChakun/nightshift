@@ -89,6 +89,37 @@ func (q *Queries) AddNote(ctx context.Context, arg AddNoteParams) (int64, error)
 	return id, err
 }
 
+const addNoteDocument = `-- name: AddNoteDocument :one
+INSERT INTO book.documents (tenant, kind, source_url, title, body, visibility, status, provenance)
+VALUES ($1, 'note', $2, $3, $4, $5, 'proposed', $6)
+RETURNING id
+`
+
+type AddNoteDocumentParams struct {
+	Tenant     string
+	SourceUrl  string
+	Title      string
+	Body       string
+	Visibility string
+	Provenance []byte
+}
+
+// AddNoteDocument makes a note searchable as unverified (status proposed); a Verifier's note is
+// read only by Lead and the Verifier.
+func (q *Queries) AddNoteDocument(ctx context.Context, arg AddNoteDocumentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, addNoteDocument,
+		arg.Tenant,
+		arg.SourceUrl,
+		arg.Title,
+		arg.Body,
+		arg.Visibility,
+		arg.Provenance,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const handOffFindings = `-- name: HandOffFindings :exec
 UPDATE book.findings SET handoff_job_id = $1
 WHERE id = ANY($2::bigint[]) AND status = 'open'

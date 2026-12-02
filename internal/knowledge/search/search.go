@@ -40,7 +40,10 @@ type Query struct {
 	Kinds             []string // empty: every kind
 	Visible           []string
 	IncludeSuperseded bool
-	Limit             int // default 10
+	// ActiveOnly leaves out proposed documents, the unverified notes of agents: a prompt reads
+	// only what was checked, and a note must not push a checked hit out of the limit.
+	ActiveOnly bool
+	Limit      int // default 10
 }
 
 // Hit is one result with its quote, source and date (design section 13).
@@ -98,7 +101,7 @@ const QuoteLen = 300
 
 const selectHit = `SELECT id, kind, title, source_url, body, coalesce(quoted_at, created_at), status FROM book.documents`
 
-const filter = ` WHERE tenant = ANY($1) AND visibility = ANY($2) AND ($3::text[] IS NULL OR kind = ANY($3)) AND ($4 OR status <> 'superseded')`
+const filter = ` WHERE tenant = ANY($1) AND visibility = ANY($2) AND ($3::text[] IS NULL OR kind = ANY($3)) AND status = ANY($4)`
 
 // Search runs full text and, when configured, vector search, and returns at most Limit hits.
 func (ix *Index) Search(ctx context.Context, q Query) ([]Hit, error) {
@@ -115,7 +118,7 @@ func (ix *Index) Search(ctx context.Context, q Query) ([]Hit, error) {
 	text, err := ix.query(ctx, selectHit+filter+
 		` AND tsv @@ (websearch_to_tsquery('russian', $5) || websearch_to_tsquery('english', $5))
 		 ORDER BY ts_rank(tsv, websearch_to_tsquery('russian', $5) || websearch_to_tsquery('english', $5)) DESC, id LIMIT $6`,
-		scopes(q), q.Visible, kinds, q.IncludeSuperseded, q.Text, q.Limit)
+		scopes(q), q.Visible, kinds, statuses(q), q.Text, q.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +132,7 @@ func (ix *Index) Search(ctx context.Context, q Query) ([]Hit, error) {
 	}
 	near, err := ix.query(ctx, selectHit+filter+` AND embedding IS NOT NULL AND embedding_model = $5
 		 ORDER BY embedding <=> $6::vector LIMIT $7`,
-		scopes(q), q.Visible, kinds, q.IncludeSuperseded, model, vectorText(vec), q.Limit)
+		scopes(q), q.Visible, kinds, statuses(q), model, vectorText(vec), q.Limit)
 	if err != nil {
 		return text, nil //nolint:nilerr // degrade to full text on purpose
 	}
@@ -232,6 +235,18 @@ func scopes(q Query) []string {
 		return []string{q.Tenant, FactoryScope}
 	}
 	return []string{q.Tenant}
+}
+
+// statuses are the document statuses a query reads.
+func statuses(q Query) []string {
+	out := []string{"active"}
+	if !q.ActiveOnly {
+		out = append(out, "proposed")
+	}
+	if q.IncludeSuperseded {
+		out = append(out, "superseded")
+	}
+	return out
 }
 
 // cut keeps the first n characters of s.

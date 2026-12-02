@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -16,6 +19,9 @@ import (
 const (
 	maxNotes    = 5
 	maxFindings = 200
+	// noteTitleRunes of a note's text make its document title, as the migration that copied
+	// the earlier notes did.
+	noteTitleRunes = 80
 )
 
 // memory is the part of a role result the book keeps: findings and notes. Each element is
@@ -85,20 +91,67 @@ func storeMemory(ctx context.Context, q *bookdb.Queries, v *config.Validator, jo
 			return dropped, fmt.Errorf("jobserver: store finding: %w", err)
 		}
 	}
-	for i, raw := range m.Notes {
+	n, err := storeNotes(ctx, q, v, job, m.Notes)
+	return dropped + n, err
+}
+
+// storeNotes records the valid notes, at most maxNotes, each as a proposed note and its document.
+func storeNotes(ctx context.Context, q *bookdb.Queries, v *config.Validator, job bookdb.BookJob, notes []json.RawMessage) (dropped int, err error) {
+	for i, raw := range notes {
 		var n noteDoc
 		if i >= maxNotes || v.ValidateJSON(config.KindNote, raw) != nil || json.Unmarshal(raw, &n) != nil {
 			dropped++
 			continue
 		}
-		if _, err := q.AddNote(ctx, bookdb.AddNoteParams{
+		id, err := q.AddNote(ctx, bookdb.AddNoteParams{
 			Tenant: job.Tenant, TaskID: job.TaskID, JobID: job.ID, Role: job.Role,
 			Kind: n.Kind, Body: n.Text, Source: n.Source,
-		}); err != nil {
+		})
+		if err != nil {
 			return dropped, fmt.Errorf("jobserver: store note: %w", err)
+		}
+		if err := noteDocument(ctx, q, job, id, n); err != nil {
+			return dropped, err
 		}
 	}
 	return dropped, nil
+}
+
+// noteDocument makes the note searchable as unverified: status proposed, so the doors mark it
+// and no prompt takes it (design section 13). A Verifier's note may describe hidden scenarios,
+// and Lead writes them, so only Lead and the Verifier may read their notes.
+func noteDocument(ctx context.Context, q *bookdb.Queries, job bookdb.BookJob, id int64, n noteDoc) error {
+	visibility := "all"
+	if job.Role == "verifier" || job.Role == "lead" {
+		visibility = "lead_verifier"
+	}
+	prov, err := json.Marshal(map[string]any{"task": job.TaskID, "job": job.ID, "role": job.Role, "note": id})
+	if err != nil {
+		return fmt.Errorf("jobserver: note document: %w", err)
+	}
+	if _, err := q.AddNoteDocument(ctx, bookdb.AddNoteDocumentParams{
+		Tenant: job.Tenant, SourceUrl: "note:" + strconv.FormatInt(id, 10),
+		Title: n.Kind + " note of " + job.Role + ": " + titleHead(n.Text), Body: n.Text + "\nSource: " + n.Source,
+		Visibility: visibility, Provenance: prov,
+	}); err != nil {
+		return fmt.Errorf("jobserver: note document: %w", err)
+	}
+	return nil
+}
+
+// titleHead keeps the words of the note's first noteTitleRunes runes. It cuts only at a space,
+// so a token is kept whole or left out: the masker, which runs later, needs it whole. The
+// migration 00022 cuts the same way.
+func titleHead(text string) string {
+	r := []rune(text)
+	if len(r) <= noteTitleRunes {
+		return text
+	}
+	head := string(r[:noteTitleRunes+1])
+	if i := strings.LastIndexFunc(head, unicode.IsSpace); i >= 0 {
+		return head[:i]
+	}
+	return ""
 }
 
 // JSON Schema accepts integral decimals and exponents. Keep the finding even if

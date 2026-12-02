@@ -116,4 +116,15 @@ func TestSearchCommandAnswersWithHits(t *testing.T) {
 	if got := say("search compose previews"); !strings.Contains(got, "Previews run on compose") || !strings.Contains(got, "[decision]") {
 		t.Fatalf("search: %s", got)
 	}
+	// K7 review: an agent note is proposed, so chat marks it unverified.
+	if _, err := pool.Exec(ctx, `INSERT INTO book.documents (tenant, kind, source_url, title, body, status)
+		VALUES ($1, 'note', 'note:1', 'gotcha note of builder: compose previews need a free port', 'x', 'proposed')`, tenant.Name); err != nil {
+		t.Fatal(err)
+	}
+	if got := say("search free port"); !strings.Contains(got, "gotcha note of builder") || !strings.Contains(got, "(unverified)") {
+		t.Fatalf("a note without its mark: %s", got)
+	}
+	if got := say("search compose previews"); !strings.Contains(got, "Previews run on compose (docs/decisions.md)\n") && !strings.HasSuffix(got, "Previews run on compose (docs/decisions.md)") {
+		t.Fatalf("a checked hit is marked: %s", got)
+	}
 }

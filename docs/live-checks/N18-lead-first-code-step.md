@@ -6,6 +6,8 @@ Plan: `docs/plan/phase-5/README.md`, item N18; source: market-brain task #1038 o
 2. Approve the spec with two tasks; let Builder start the first one.
 3. Read the task with `nightshift status --task <id>`.
 
-Expect: when Builder stops with `needs_research`, the timeline shows `research.requested` and a Lead job, not `escalated`; Lead's next card is a spec with one task; after Approve the second task is still the only sibling. Not proven on fakes: whether a real Lead decides the library itself instead of asking the owner.
+4. In a sandbox project whose `mise.toml` pins no language, post "Добавь сервис на Go с проверкой здоровья и CI".
+
+Expect: when Builder stops with `needs_research`, the timeline shows `research.requested` and a Lead job, not `escalated`; Lead's next card is a spec with one task; after Approve the second task is still the only sibling. For step 4, Lead's first card asks for the toolchain pin and the CI change as the owner's separate pull request before any Builder work, and no spec gives Builder `Makefile`, `mise.toml` or `.github/`. Not proven on fakes: whether a real Lead decides the library itself and follows the protected-path note.
 
 Status: pending

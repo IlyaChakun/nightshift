@@ -102,6 +102,36 @@ func (c *Constitution) protected(p string) bool {
 	return false
 }
 
+// ProjectProtected returns the protected patterns of a project: the built-in ones, its
+// `protected` list and the scripts its commands run. doc is .nightshift/project.yaml at the base
+// commit, empty when the project has none.
+func ProjectProtected(doc string) ([]string, error) {
+	out := append([]string{}, builtinProtected...)
+	if strings.TrimSpace(doc) == "" {
+		return out, nil
+	}
+	f, err := readProjectFile(doc)
+	if err != nil {
+		return out, err
+	}
+	return append(out, f.guarded()...), nil
+}
+
+// Names returns the words that name a protected path, each once, in the order given. Unlike Hits
+// it reads prose, not a patch: a word that is not a clean relative path is not a hit.
+func (c *Constitution) Names(words []string) []string {
+	var hit []string
+	for _, w := range words {
+		if w == "" || path.Clean(w) != w || strings.HasPrefix(w, "/") || strings.HasPrefix(w, "../") || slices.Contains(hit, w) {
+			continue
+		}
+		if c.protected(w) {
+			hit = append(hit, w)
+		}
+	}
+	return hit
+}
+
 // ProjectGuard returns a guard for gitops that checks the built-in paths and the `protected`
 // list of .nightshift/project.yaml. The list is read at the base commit, never from the patch
 // (`.nightshift/**` is protected anyway), so a patch cannot lift its own protection. A project

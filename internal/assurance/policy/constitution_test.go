@@ -190,3 +190,32 @@ func TestProjectExecutedOddShapes(t *testing.T) {
 		t.Errorf("an escaping recipe path is ignored here (the schema refuses it), got %v", err)
 	}
 }
+
+func TestProjectProtectedListsBuiltInAndProjectPaths(t *testing.T) {
+	got, err := policy.ProjectProtected("protected: [\"db/**\"]\nverify: scripts/verify.sh\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Makefile", "mise.toml", ".nightshift/**", "db/**", "scripts/verify.sh"} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("%v lacks %s", got, want)
+		}
+	}
+	if none, err := policy.ProjectProtected(""); err != nil || !slices.Contains(none, "AGENTS.md") || slices.Contains(none, "db/**") {
+		t.Fatalf("no project file: %v %v", none, err)
+	}
+	if _, err := policy.ProjectProtected("protected: ["); err == nil {
+		t.Fatal("a broken project file passed")
+	}
+}
+
+func TestNamesReadsWordsNotPatches(t *testing.T) {
+	c, err := policy.NewConstitution(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.Names([]string{"Makefile", "go", "../x", "/etc/passwd", "a//b", "mise.toml", "Makefile", ""})
+	if !slices.Equal(got, []string{"Makefile", "mise.toml"}) {
+		t.Fatalf("Names = %v", got)
+	}
+}

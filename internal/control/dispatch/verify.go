@@ -295,7 +295,7 @@ func (c *Conductor) verifierContext(ctx context.Context, task bookdb.BookTask) s
 	}
 	var b strings.Builder
 	spec := c.specOf(ctx, task)
-	if slices.ContainsFunc(events, func(e bookdb.BookEvent) bool { return e.Kind == eventSpecExpanded }) {
+	if splitTask(events) {
 		spec = ""
 	}
 	if spec != "" {
@@ -309,6 +309,20 @@ func (c *Conductor) verifierContext(ctx context.Context, task bookdb.BookTask) s
 		b.WriteString(":\n" + words)
 	}
 	return b.String()
+}
+
+// splitTask says whether the newest spec of the task is one with several tasks: after the split the
+// task may get a spec of its own (a return to Lead, N18), and that one belongs to it alone.
+func splitTask(events []bookdb.BookEvent) bool {
+	for _, e := range slices.Backward(events) {
+		switch e.Kind {
+		case eventSpecExpanded:
+			return true
+		case eventLeadSpec:
+			return false
+		}
+	}
+	return false
 }
 
 // ownerWords joins every owner message of a task, oldest first. Past twice the request cap it

@@ -259,27 +259,51 @@ module_download() {
     curl -fsS --max-time 60 -o /dev/null http://modcache:3000/sumdb/sum.golang.org/supported'
 }
 
-# cancel_old_checks cancels the sandbox tasks of earlier checks that have not ended: one that
+# The sandbox and journey tasks of the check tenant that cancel may end: a task in ready or
+# merging is left alone, since the merge train may be merging it.
+check_tasks="tenant = '$tenant' AND (title LIKE 'feat: add live-%.sh that prints exactly: live check %' OR title LIKE 'journey %')
+    AND state NOT IN ('ready', 'merging')"
+open_tasks="state NOT IN ('released', 'rolled_back', 'merged_by_team', 'handed_off', 'canceled', 'rejected')"
+
+# cancel_old_checks cancels the sandbox and journey tasks earlier checks left open: one that
 # waits (for quiet hours, a review, a slot) still holds its preview, and with capacity.previews: 1
 # the new task would wait for that slot (2026-11-29 09:15 UTC: 600 s behind an older check task).
-# A canceled task's preview goes at the next sweep, which runs every minute while a task waits for
-# a slot. A task in ready or merging is left alone: the merge train may be merging it. A task the
-# factory will not cancel is named, and the check goes on.
+# A canceled task's preview goes at the next sweep. A task the factory will not cancel is named,
+# and the check goes on. Each cancel reads no stdin: compose exec would swallow the list.
 cancel_old_checks() {
   local old id
-  old=$(book dev "SELECT id FROM book.tasks WHERE tenant = '$tenant'
-    AND (title LIKE 'feat: add live-%.sh that prints exactly: live check %' OR title LIKE 'journey %')
-    AND state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected', 'ready', 'merging') ORDER BY id") ||
+  old=$(book dev "SELECT id FROM book.tasks WHERE $open_tasks AND $check_tasks ORDER BY id") ||
     die "cannot read the earlier sandbox tasks"
   for id in $old; do
-    dev exec -T nightshift nightshift cancel --tenant "$tenant" "$id" ||
+    dev exec -T nightshift nightshift cancel --tenant "$tenant" "$id" </dev/null ||
       echo "upgrade: earlier sandbox task #$id was not canceled; the new one may wait for its preview slot" >&2
   done
 }
 
+# note_leftovers keeps the ids of every other task open in the development book when the stack
+# starts, of any tenant and title. They are not canceled, since the book may be a person's own
+# development instance; the log step leaves out their lines instead (2026-12-02: smoke tasks of
+# 2026-11-25 looping on a GitHub App 404 failed it). A line of theirs without a task id still counts.
+leftovers=""
+note_leftovers() {
+  local ids
+  ids=$(book dev "SELECT string_agg(id::text, '|' ORDER BY id) FROM book.tasks WHERE $open_tasks AND NOT ($check_tasks)") ||
+    die "cannot read the tasks open in the development book"
+  leftovers=$ids
+  [[ -z $leftovers ]] || echo "upgrade: tasks left open in the development book, whose log lines the log step leaves out: ${leftovers//|/, }"
+}
+
+# without_leftovers drops the log lines of the tasks note_leftovers found.
+without_leftovers() {
+  if [[ -z $leftovers ]]; then
+    cat
+  else
+    grep -vE "\"task\":($leftovers)[,}]" || true
+  fi
+}
+
 sandbox_task() {
   local short=${commit:0:7} name added id state="" waited=0
-  cancel_old_checks
   name=live-$short-$(date +%H%M%S)
   added=$(dev exec -T nightshift nightshift task add "$tenant" "feat: add $name.sh that prints exactly: live check $short") ||
     die "cannot add the sandbox task"
@@ -302,7 +326,9 @@ sandbox_task() {
 # owner question, an Edit on the spec), each judged by the journey checks. Any finding stops the
 # upgrade; the output names the task and the rule (docs/runbook/stable.md, "Journeys").
 journeys() {
-  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}" ||
+  # The tag names this run, not only the commit: a second run on the same commit would ask for the
+  # same change, and Lead cancels it as a duplicate of the first (2026-12-02, task 93).
+  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}-$(date -u +%m%d%H%M%S)" ||
     die "the journeys on $tenant found defects (above); nothing was tagged"
 }
 
@@ -336,6 +362,9 @@ check() {
   dev down --remove-orphans >/dev/null 2>&1 || true
   dev up -d --build --remove-orphans
   wait_healthy
+  step "earlier tasks of the development book"
+  note_leftovers
+  cancel_old_checks
   step "doctor"
   dev exec -T nightshift nightshift doctor
   dev exec -T worker nightshift doctor --worker
@@ -352,7 +381,7 @@ check() {
   dev exec -T offsite sh /etc/backup/offsite.sh
   dev exec -T backup /etc/backup/restore-test.sh
   step "logs"
-  found=$(errors_in dev "$since")
+  found=$(errors_in dev "$since" | without_leftovers)
   [[ -z $found ]] || die "errors in the logs of the development stack:
 $(printf '%s\n' "$found" | head -n 10)"
   step "stop the development stack"

@@ -576,35 +576,52 @@ esac
 	return mounted, ownerFile
 }
 
-// Regression (Mac upgrade, 2026-11-29 09:15 UTC): the sandbox task waited 600 s for the only
-// preview slot, held by the task of an earlier check. Earlier check tasks that have not ended are
-// canceled before the new one is added; one the factory refuses to cancel does not stop the check.
-func TestEarlierCheckTasksAreCanceledBeforeTheNewOne(t *testing.T) {
+// Regression (Mac upgrades, 2026-11-29 09:15 UTC and 2026-12-02): an earlier check task held the
+// only preview slot, and smoke tasks of 2026-11-25 kept failing and filled the logs. The earlier
+// check tasks are canceled before the checks, each one even when a cancel reads stdin; one the
+// factory refuses to cancel does not stop the check. Every other open task is left as it is, and
+// the log step leaves out its lines, but not those of a task this run starts.
+func TestEarlierTasksAreCanceledOrLeftOutOfTheLogs(t *testing.T) {
 	t.Parallel()
-	r := newUpgradeRepo(t)
-	r.write(r.bin, "docker", `#!/bin/sh
+	stub := `#!/bin/sh
 echo "docker $*" >>"$CALLS"
 case "$*" in
+*"string_agg"*) echo '16|17' ;;
 *"SELECT id FROM book.tasks"*) printf '5\n6\n' ;;
-*"nightshift cancel --tenant example-solo 6"*) echo "nightshift cancel: task 6 is in merging and cannot be canceled" >&2; exit 1 ;;
+*"nightshift cancel --tenant example-solo 6"*) cat >/dev/null; echo "nightshift cancel: task 6 is in merging and cannot be canceled" >&2; exit 1 ;;
+*"nightshift cancel"*) cat >/dev/null ;;
 *"task add"*) echo 'queued task #7 in example/app: x' ;;
 *"SELECT state"*) echo "$TASK_STATE" ;;
+*" logs "*) printf '%s\n' "$DEV_LOGS" ;;
 esac
-`)
-	out, calls, err := r.run("--check-only")
+`
+	r := newUpgradeRepo(t)
+	r.write(r.bin, "docker", stub)
+	stale := `{"level":"ERROR","msg":"conductor: advance failed","tenant":"example-team","task":16,"error":"github app: 404"}`
+	out, calls, err := r.runWith("DEV_LOGS="+stale, "--check-only")
 	if err != nil {
-		t.Fatalf("%v: %s", err, out)
+		t.Fatalf("a leftover task's errors stopped the check: %v\n%s", err, out)
 	}
 	cancel5 := strings.Index(calls, "nightshift cancel --tenant example-solo 5")
-	add := strings.Index(calls, "task add")
-	if cancel5 < 0 || !strings.Contains(calls, "nightshift cancel --tenant example-solo 6") || add < cancel5 {
-		t.Errorf("earlier check tasks were not canceled before the new one:\n%s", calls)
+	doctor := strings.Index(calls, "nightshift doctor")
+	if cancel5 < 0 || !strings.Contains(calls, "nightshift cancel --tenant example-solo 6") || doctor < cancel5 {
+		t.Errorf("earlier check tasks were not canceled before the checks:\n%s", calls)
 	}
-	if !strings.Contains(out, "earlier sandbox task #6 was not canceled") {
-		t.Errorf("a refused cancel is not named:\n%s", out)
+	if strings.Contains(calls, "cancel --tenant example-team") || strings.Contains(calls, " 16\n") {
+		t.Errorf("a task that is not a check task was canceled:\n%s", calls)
 	}
-	if !strings.Contains(calls, "state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected', 'ready', 'merging')") {
-		t.Errorf("the query must leave ended tasks out:\n%s", calls)
+	if !strings.Contains(out, "earlier sandbox task #6 was not canceled") || !strings.Contains(out, "leaves out: 16, 17") {
+		t.Errorf("a refused cancel or the left-out tasks are not named:\n%s", out)
+	}
+	if !strings.Contains(calls, "state NOT IN ('ready', 'merging')") || !strings.Contains(calls, "title LIKE 'journey %'") {
+		t.Errorf("the check tasks must leave the merge train's tasks alone and take journey tasks:\n%s", calls)
+	}
+	// Task 161 is not a leftover, though its id starts with one: its error still stops the check.
+	r = newUpgradeRepo(t)
+	r.write(r.bin, "docker", stub)
+	fresh := `{"level":"ERROR","msg":"conductor: advance failed","tenant":"example-solo","task":161,"error":"boom"}`
+	if out, _, err := r.runWith("DEV_LOGS="+stale+"\n"+fresh, "--check-only"); err == nil || !strings.Contains(out, `"task":161`) {
+		t.Errorf("an error of this run's task was left out: %v\n%s", err, out)
 	}
 }
 
@@ -618,7 +635,8 @@ func TestTheJourneysRunBeforeTheTagAndStopItOnAFinding(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	short := strings.TrimSpace(r.git("rev-parse", "--short=7", "origin/main"))
-	journeys := strings.Index(calls, "nightshift eval journeys --tenant example-solo --tag "+short)
+	// The tag is the commit and the run's time, so a rerun on the same commit asks for a new change.
+	journeys := strings.Index(calls, "nightshift eval journeys --tenant example-solo --tag "+short+"-")
 	if journeys < 0 || journeys < strings.Index(calls, "SELECT state") || journeys > strings.Index(calls, "restore-test.sh") {
 		t.Fatalf("the journeys must run after the sandbox task and before the backup checks:\n%s", calls)
 	}
@@ -629,18 +647,5 @@ func TestTheJourneysRunBeforeTheTagAndStopItOnAFinding(t *testing.T) {
 	}
 	if strings.Contains(calls, "stable up") || strings.TrimSpace(r.git("tag")) != "" {
 		t.Errorf("a failed journey upgraded:\n%s", calls)
-	}
-}
-
-// A run cancels the journey tasks an earlier run left unfinished, like the earlier sandbox tasks.
-func TestEarlierJourneyTasksAreCanceledToo(t *testing.T) {
-	t.Parallel()
-	r := newUpgradeRepo(t)
-	_, calls, err := r.run("--check-only")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(calls, "title LIKE 'journey %'") {
-		t.Errorf("the query must find earlier journey tasks:\n%s", calls)
 	}
 }

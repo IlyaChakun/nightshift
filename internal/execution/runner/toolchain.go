@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
+	"github.com/ilyachakun/nightshift/internal/execution/toolchain"
 )
 
 // setupTail is how much of a failing command's output goes into the error.
@@ -138,6 +139,7 @@ func (r *Runner) projectCmd(ctx context.Context, home, dir, name string, args ..
 	env := map[string]string{
 		"PATH": os.Getenv("PATH"), //nolint:forbidigo // the tool needs the worker's PATH, nothing else
 		"HOME": home, "MISE_YES": "1", "MISE_TRUSTED_CONFIG_PATHS": dir,
+		"MISE_LOCKFILE_PLATFORMS": toolchain.LockPlatform(), // as the toolchain service installs
 	}
 	r.withShims(env, home)
 	for _, kv := range r.toolEnv(home, r.TmpFor(dir)) {

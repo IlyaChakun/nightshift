@@ -75,7 +75,45 @@ func (c *Conductor) jobFailed(ctx context.Context, t config.Tenant, task bookdb.
 	if job.ExitReason.String == exitBudget {
 		e = flow.BudgetExhausted
 	}
+	if reason := c.workerError(ctx, task, job); reason != "" {
+		why += ": " + reason
+	}
 	return c.escalate(ctx, t, task, job, e, why)
+}
+
+// workerErrorLen bounds the worker's reason in the owner's card.
+const workerErrorLen = 300
+
+// workerError is the first line of the reason the worker gave for the job's failure (its last
+// `worker.job.error` event since the job was queued), such as the install host the proxy
+// refused, so the owner does not read only "ended with error". Empty when there is none.
+func (c *Conductor) workerError(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) string {
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		c.log().WarnContext(ctx, "worker error not read", "task", task.ID, "error", err)
+		return ""
+	}
+	for _, e := range slices.Backward(events) {
+		if e.CreatedAt.Time.Before(job.CreatedAt.Time) {
+			return ""
+		}
+		if e.Kind != "worker.job.error" || e.Actor != "worker:"+job.Role {
+			continue
+		}
+		var p struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(e.Payload, &p) != nil {
+			return ""
+		}
+		line, _, _ := strings.Cut(strings.TrimSpace(p.Error), "\n")
+		line = strings.TrimPrefix(line, "runner: ")
+		if r := []rune(line); len(r) > workerErrorLen {
+			line = string(r[:workerErrorLen]) + "…"
+		}
+		return line
+	}
+	return ""
 }
 
 // exitBudget is the exit reason of a job its budget stopped (jobsapi, harness.ExitBudget).

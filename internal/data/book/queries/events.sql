@@ -22,3 +22,16 @@ SELECT * FROM book.decisions WHERE task_id = @task_id ORDER BY id;
 INSERT INTO book.events (tenant, task_id, kind, actor, payload, job_id)
 VALUES (@tenant, @task_id, @kind, @actor, @payload, @job_id)
 ON CONFLICT (job_id, kind) WHERE job_id IS NOT NULL DO NOTHING;
+
+-- LatestEventID is the newest event of any tenant, where the ticker starts to watch the book.
+-- name: LatestEventID :one
+SELECT coalesce(max(id), 0)::bigint FROM book.events;
+
+-- EventsSince reads only the events after a known id: the newest id, and whether one of them is a
+-- person's event of the tenant. The ticker starts a pass on it. The conductor's own actors and the
+-- worker's progress events do not count: they would only spend the ticker's quick passes.
+-- name: EventsSince :one
+SELECT coalesce(max(id), @after::bigint)::bigint AS latest,
+       coalesce(bool_or(tenant = @tenant AND actor NOT LIKE 'worker:%' AND actor NOT LIKE 'system:%'
+                        AND actor NOT IN ('system', 'nightshift', 'health', 'lead', 'builder', 'verifier', 'reader')), false)::bool AS mine
+FROM book.events WHERE id > @after::bigint;

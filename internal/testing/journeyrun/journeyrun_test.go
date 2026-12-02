@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -296,5 +297,78 @@ func TestATaskInHumanReviewIsAFinding(t *testing.T) {
 	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
 	if err != nil || len(res[0].Findings) != 1 || res[0].Findings[0].Rule != "state" || f.did[len(f.did)-1] != "cancel" {
 		t.Fatalf("got %+v, %v; the owner did %q", res, err, f.did)
+	}
+}
+
+// ownerSpec offers each spec with merge: owner, as Lead does for docs-only work (N11), and holds
+// such a task for a person's review; unless keep, a spec after the owner's MergeNote says factory.
+func ownerSpec(keep bool) func(*factory) {
+	return func(f *factory) {
+		before := f.h.State
+		healthy(f)
+		if before != "spec" && f.h.State == "spec" {
+			merge := "owner"
+			if !keep && slices.Contains(f.did, "edit: "+journeyrun.MergeNote) {
+				merge = "factory"
+			}
+			f.h.Events = append(f.h.Events, journey.Event{At: f.now, Kind: "lead.spec", Merge: merge})
+		}
+		if f.h.State == "checks" && lastMerge(f.h) == "owner" {
+			f.move("human_review", "accepted")
+		}
+	}
+}
+
+func lastMerge(h journey.History) string {
+	m := ""
+	for _, e := range h.Events {
+		if e.Kind == "lead.spec" {
+			m = e.Merge
+		}
+	}
+	return m
+}
+
+// Regression (Mac upgrade 2026-12-02, journey large-doc): Lead recommends the owner's review for
+// docs-only work, the answer "do as you recommend" took it, and the task ended in human_review.
+// The run now sends such a spec back once with an explicit merge: factory, then approves.
+func TestASpecForTheOwnersReviewIsSentBackOnce(t *testing.T) {
+	t.Parallel()
+	f := newFactory(ownerSpec(false))
+	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
+	if err != nil || res[0].State != "released" || len(res[0].Findings) != 0 {
+		t.Fatalf("got %+v, %v; the owner did %q", res, err, f.did)
+	}
+	want := "idea|reply: " + journeyrun.Answer + "|edit: " + journeyrun.MergeNote + "|approve"
+	if got := strings.Join(f.did, "|"); got != want {
+		t.Fatalf("the owner did %q, want %q", got, want)
+	}
+}
+
+// When Lead keeps merge: owner after the owner's explicit choice, the run does not send it back
+// again: it approves, and the task waiting for a person stays a finding.
+func TestLeadKeepingTheOwnersReviewIsAFinding(t *testing.T) {
+	t.Parallel()
+	f := newFactory(ownerSpec(true))
+	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
+	if err != nil || len(res[0].Findings) != 1 || res[0].Findings[0].Rule != "state" || res[0].State != "human_review" {
+		t.Fatalf("got %+v, %v; the owner did %q", res, err, f.did)
+	}
+	if got := strings.Join(f.did, "|"); strings.Count(got, journeyrun.MergeNote) != 1 || !strings.Contains(got, "approve") {
+		t.Fatalf("the owner did %q", got)
+	}
+}
+
+func TestEveryIdeaAndTheAnswerNameWhoMerges(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{journeyrun.Answer, journeyrun.MergeNote} {
+		if strings.Contains(s, "as you recommend") || !strings.Contains(strings.ToLower(s), "merge") {
+			t.Errorf("%q must choose who merges, not defer to Lead's recommendation", s)
+		}
+	}
+	for _, j := range journeyrun.Journeys() {
+		if !strings.Contains(j.Idea("t"), "Merge: factory") {
+			t.Errorf("%s: the idea must say the factory merges", j.Name)
+		}
 	}
 }

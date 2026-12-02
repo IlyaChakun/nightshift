@@ -149,8 +149,9 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 			log.ErrorContext(ctx, "mirrors not converted; they are moved aside or retried at the next use", "error", err)
 		}
 	}
+	dirs.Wake = &waker{}
 	if jobsListen != "" {
-		stopJobs, err := serveJobs(ctx, log, pool, inst, sec, jobsListen, &wg)
+		stopJobs, err := serveJobs(ctx, log, pool, inst, sec, jobsListen, &wg, dirs.Wake.Wake)
 		if err != nil {
 			return err
 		}
@@ -168,12 +169,12 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 }
 
 // serveJobs starts the jobs API for the worker. The worker token is kept only as its hash.
-func serveJobs(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, addr string, wg *sync.WaitGroup) (func(), error) {
+func serveJobs(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, addr string, wg *sync.WaitGroup, completed func(tenant string)) (func(), error) {
 	hash, err := sec.Read(secretWorkerHash)
 	if err != nil {
 		return nil, err
 	}
-	api := &jobserver.Server{Pool: pool, WorkerTokenSHA256: strings.TrimSpace(hash), Log: log, ProviderCaps: map[string]int{}, TenantWeights: map[string]float64{}}
+	api := &jobserver.Server{Pool: pool, WorkerTokenSHA256: strings.TrimSpace(hash), Log: log, ProviderCaps: map[string]int{}, TenantWeights: map[string]float64{}, Completed: completed}
 	api.ClaimableProviders = make(map[string]jobserver.BillingIdentity, len(inst.Providers))
 	for name, p := range inst.Providers {
 		// The current harnesses report usage after spending. Even with token prices, they

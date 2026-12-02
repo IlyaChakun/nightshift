@@ -46,7 +46,7 @@ func checkCmd(args []string, stdout, stderr io.Writer) int {
 	timeout := fs.Duration("timeout", 15*time.Minute, "limit for each command")
 	docs := fs.Bool("docs", true, "lint ADRs and PRDs (doc-lint)")
 	standards := fs.String("standards", "", "standards directory; with --judge-auth it turns on the L4 rubrics")
-	judgeAuth := fs.String("judge-auth", "", "claude auth for the rubric judge: subscription or api_key")
+	judgeAuth := fs.String("judge-auth", "", "claude auth for the rubric judge: subscription, api_key or org_api_key")
 	var tools toolFlags
 	fs.Var(&tools, "tool", "name=command that writes SARIF to $NIGHTSHIFT_SARIF (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -121,8 +121,8 @@ func writeJSON(path string, v any) error {
 // rubricJudge builds the L4 judge: a read-only Claude turn without tools per question.
 func rubricJudge(standards, auth string) (rubric.Judge, func(string) ([]rubric.Card, error), error) {
 	a := claude.Auth(auth)
-	if standards == "" || (a != claude.Subscription && a != claude.APIKey) {
-		return nil, nil, errors.New("--standards and --judge-auth (subscription or api_key) go together")
+	if standards == "" || !a.Known() {
+		return nil, nil, errors.New("--standards and --judge-auth (subscription, api_key or org_api_key) go together")
 	}
 	fsys := os.DirFS(standards)
 	cards := func(kind string) ([]rubric.Card, error) { return rubric.Load(fsys, "industry/docs/rubrics", kind) }

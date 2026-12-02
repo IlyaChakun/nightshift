@@ -23,7 +23,8 @@ Follow `docs/setup.md` in order; it is the only source of the steps. Your part:
 - **Slack is optional.** If the person does not want it, leave the member and channel empty in `nightshift setup`: the tenant uses the `inbox` adapter, and setup prints the one `claude mcp add` command that connects their own Claude. Do not suggest the remote (claude.ai) door unless they ask for it.
 - **Look ids up, do not ask for them.** With a Slack connector, `slack_search_users` finds the
   member id and `slack_search_channels` the channel id. Ids are not secret.
-- **Subscription auth (`claude-sub`) is for a personal instance only.** A team or work
-  instance uses an API key.
+- **Subscription auth (`claude-sub`, `codex-sub`) is for a personal instance only.** A team or
+  work instance is `nightshift setup --trust-domain work` and runs on API keys; the config
+  refuses a personal plan there (`docs/setup.md`, "A work instance").
 - **GitHub does not let you approve your own pull request.** The factory must act as a GitHub App
   (setup section 5), never with the owner's token.

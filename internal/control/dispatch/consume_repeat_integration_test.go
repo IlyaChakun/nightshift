@@ -66,7 +66,7 @@ func TestRepeatedRejectionStillGivesLeadItsCorrection(t *testing.T) {
 	}
 }
 
-// A second broken reply tells the owner; a repeat of that consumption writes lead.failed once.
+// A third broken reply tells the owner; a repeat of that consumption writes lead.failed once.
 func TestRepeatedLeadFailureIsRecordedOnce(t *testing.T) {
 	db := pgtest.Start(t)
 	r, _ := leadRigOnBook(t, db)
@@ -75,6 +75,9 @@ func TestRepeatedLeadFailureIsRecordedOnce(t *testing.T) {
 	r.advance() // sends it back
 	r.advance() // queues the correction
 	r.leadSays(`{"type":"decision_needed","understood":"The owner wants the change described in the task.","text":"Pick one again."}`)
+	r.advance() // sends it back a second time
+	r.advance() // queues the second correction
+	r.leadSays(`{"type":"decision_needed","understood":"The owner wants the change described in the task.","text":"Pick one a third time."}`)
 	failNextConsume(t, db)
 	r.failingAdvance()
 	r.advance()

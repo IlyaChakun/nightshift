@@ -10,4 +10,4 @@ steps:
       result: { type: blocker_or_summary, text: "I cannot open vendor price pages from here. Send me the vendor names and a price source.", basis: { checked: [roles/lead.md], inferred: [vendor fees], confidence: low } }
   - agent:
       role: lead
-      result: { type: blocker_or_summary, text: "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word" }
+      result: { type: blocker_or_summary, text: "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word" }

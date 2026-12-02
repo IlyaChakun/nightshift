@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 )
@@ -30,8 +32,25 @@ const (
 	maxDraftLines = 8
 )
 
-// maxUnderstoodWords bounds the "how I understood it" line of a card.
+// maxUnderstoodWords bounds the "how I understood it" line of a card. A longer line is cut at a word
+// boundary, never sent back: it is display text, and a model overshoots by a word or two often
+// (N17: four of eleven Lead turns of a live task went back for 26–27 words).
 const maxUnderstoodWords = 25
+
+// ErrTooLong marks a reply whose only fault is its length: the text, the draft or the basis is
+// over its word or line limit by more than the margin. Length is never unsafe, so the caller may
+// send such a reply back once and then show it as it is.
+var ErrTooLong = errors.New("lead reply: too long")
+
+// over reports whether n misses a limit by more than the margin: a quarter of the limit, so 60
+// words allow 75. The limit is what Lead is asked for; the margin keeps a near miss from costing a
+// model turn.
+func over(n, limit int) bool { return n > limit+limit/4 }
+
+// tooLong is a length miss, with the exact overrun, so one correction can fix it.
+func tooLong(what string, n, limit int, unit string) error {
+	return fmt.Errorf("%w: %s is %d %s, the limit is %d; cut %d", ErrTooLong, what, n, unit, limit, n-limit)
+}
 
 // Reply is a validated Lead chat message.
 type Reply struct {
@@ -55,9 +74,10 @@ type Reply struct {
 }
 
 // Check validates a Lead result against the schema and the rules a schema cannot
-// state: at most 60 words, a decision comes with options and a recommendation that points at
-// one of them, and a plain message carries no options. A reply that fails goes back to Lead
-// once; it never reaches the owner as it is.
+// state: about 60 words, a decision comes with options and a recommendation that points at
+// one of them, and a plain message carries no options. An `understood` line over its limit is
+// cut, not refused. A reply whose only fault is length returns the reply with an error that
+// wraps ErrTooLong; any other fault returns an empty reply.
 func Check(v *config.Validator, raw []byte) (Reply, error) {
 	if err := v.ValidateJSON(config.KindLeadReply, raw); err != nil {
 		return Reply{}, fmt.Errorf("lead reply: %w", err)
@@ -66,35 +86,124 @@ func Check(v *config.Validator, raw []byte) (Reply, error) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return Reply{}, fmt.Errorf("lead reply: %w", err)
 	}
-	if n := len(strings.Fields(r.Text)); n > maxReplyWords {
-		return Reply{}, fmt.Errorf("lead reply: %d words, the limit is %d", n, maxReplyWords)
-	}
-	if err := checkParts(r); err != nil {
+	r.Understood = cutWords(r.Understood, maxUnderstoodWords)
+	if err := checkRules(r); err != nil {
 		return Reply{}, err
+	}
+	if err := checkLength(r); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+// checkLength finds the first part of a reply that misses its limit by more than the margin. The
+// basis is not among them: the card fits it (FitBasis), since the schema allows more than one line.
+func checkLength(r Reply) error {
+	if n := Words(r.Text); over(n, maxReplyWords) {
+		return tooLong("the text", n, maxReplyWords, "words")
+	}
+	if n := Words(r.Draft); over(n, maxDraftWords) {
+		return tooLong("the draft", n, maxDraftWords, "words")
+	}
+	if n := lines(r.Draft); over(n, maxDraftLines) {
+		return tooLong("the draft", n, maxDraftLines, "lines")
+	}
+	return nil
+}
+
+// Words counts the words of s: the space-separated parts with a letter or a digit in them. A list
+// bullet (•), a dash (—, –, -) or an arrow (→) is not a word, though the role tells Lead to write
+// lists with bullets and a Russian sentence has a dash in almost every clause.
+func Words(s string) int {
+	n := 0
+	for f := range strings.FieldsSeq(s) {
+		if strings.IndexFunc(f, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// lines counts the non-blank lines of s: a blank line between Decided, Proposed and Open is layout.
+func lines(s string) int {
+	n := 0
+	for l := range strings.SplitSeq(s, "\n") {
+		if strings.TrimSpace(l) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// cutWords keeps the first limit words of s and marks the cut; a shorter s is returned as is.
+func cutWords(s string, limit int) string {
+	if Words(s) <= limit {
+		return s
+	}
+	var kept []string
+	n := 0
+	for f := range strings.FieldsSeq(s) {
+		if n == limit {
+			break
+		}
+		kept = append(kept, f)
+		if Words(f) > 0 {
+			n++
+		}
+	}
+	return strings.TrimRight(strings.Join(kept, " "), ",;:.-–—•→ ") + "…"
+}
+
+// FitBasis returns a basis whose card line keeps to the basis limit: it drops the last inferred
+// items, then the checked items after the first, then cuts the first one. The schema allows four
+// checked and three inferred items of 80 characters each, more than one card line holds; the
+// basis is evidence for the owner, so it is shortened, never a reason to send the reply back.
+func FitBasis(b *Basis) *Basis {
+	if b == nil || Words(basisLine(b)) <= maxBasisWords {
+		return b
+	}
+	fit := &Basis{Checked: slices.Clone(b.Checked), Inferred: slices.Clone(b.Inferred), Confidence: b.Confidence}
+	for Words(basisLine(fit)) > maxBasisWords && len(fit.Inferred) > 0 {
+		fit.Inferred = fit.Inferred[:len(fit.Inferred)-1]
+	}
+	for Words(basisLine(fit)) > maxBasisWords && len(fit.Checked) > 1 {
+		fit.Checked = fit.Checked[:len(fit.Checked)-1]
+	}
+	if extra := Words(basisLine(fit)) - maxBasisWords; extra > 0 && len(fit.Checked) == 1 {
+		fit.Checked[0] = cutWords(fit.Checked[0], max(1, Words(fit.Checked[0])-extra))
+	}
+	return fit
+}
+
+// checkRules checks everything but length: the parts a reply may carry, `understood`, the draft,
+// the basis and the options.
+func checkRules(r Reply) error {
+	if err := checkParts(r); err != nil {
+		return err
 	}
 	if err := checkUnderstood(r); err != nil {
-		return Reply{}, err
+		return err
 	}
 	if err := checkDraft(r); err != nil {
-		return Reply{}, err
+		return err
 	}
 	if err := checkBasis(r); err != nil {
-		return Reply{}, err
+		return err
 	}
 	switch r.Type {
 	case "question", "decision_needed":
 		if r.Type == "decision_needed" && len(r.Options) < 2 {
-			return Reply{}, errors.New("lead reply: a decision needs two or three options")
+			return errors.New("lead reply: a decision needs two or three options")
 		}
 		if r.Recommended != nil && *r.Recommended >= len(r.Options) {
-			return Reply{}, errors.New("lead reply: the recommendation points at no option")
+			return errors.New("lead reply: the recommendation points at no option")
 		}
 	default:
 		if len(r.Options) > 0 {
-			return Reply{}, fmt.Errorf("lead reply: a %s message carries no options", r.Type)
+			return fmt.Errorf("lead reply: a %s message carries no options", r.Type)
 		}
 	}
-	return r, nil
+	return nil
 }
 
 // checkBasis enforces the evidence rule (AGENTS.md "Evidence"): a recommendation or a spec carries
@@ -114,9 +223,6 @@ func checkBasis(r Reply) error {
 	// is the only way left to say "I could not check this".
 	if r.Basis.Confidence == "low" && (r.Recommended != nil || r.SpecReady) {
 		return errors.New("lead reply: confidence is low; check the source first, or send a blocker_or_summary without a recommendation or a spec that says what you could not check")
-	}
-	if n := len(strings.Fields(basisLine(r.Basis))); n > maxBasisWords {
-		return fmt.Errorf("lead reply: the basis is %d words, the limit is %d", n, maxBasisWords)
 	}
 	return nil
 }
@@ -155,17 +261,13 @@ func BasisLine(b *Basis, l Labels) string {
 // reading shows on the card before work starts (docs/research/task-intake.md).
 func checkUnderstood(r Reply) error {
 	needed := r.SpecReady || r.Type == "question" || r.Type == "decision_needed"
-	n := len(strings.Fields(r.Understood))
-	switch {
-	case needed && n == 0:
+	if needed && Words(r.Understood) == 0 {
 		return errors.New("lead reply: a question, a decision or a spec carries `understood`: your reading of the task in one line")
-	case n > maxUnderstoodWords:
-		return fmt.Errorf("lead reply: `understood` is %d words, the limit is %d", n, maxUnderstoodWords)
 	}
 	return nil
 }
 
-// checkDraft bounds the running draft and keeps it off a spec, which carries the structure itself.
+// checkDraft keeps the running draft off a spec, which carries the structure itself.
 func checkDraft(r Reply) error {
 	if r.Draft == "" {
 		return nil
@@ -175,12 +277,6 @@ func checkDraft(r Reply) error {
 	}
 	if r.SpecReady || r.DuplicateOf > 0 {
 		return errors.New("lead reply: a draft belongs to a clarifying message, not to a spec or a duplicate")
-	}
-	if n := len(strings.Fields(r.Draft)); n > maxDraftWords {
-		return fmt.Errorf("lead reply: the draft is %d words, the limit is %d", n, maxDraftWords)
-	}
-	if n := len(strings.Split(strings.TrimSpace(r.Draft), "\n")); n > maxDraftLines {
-		return fmt.Errorf("lead reply: the draft is %d lines, the limit is %d", n, maxDraftLines)
 	}
 	return nil
 }

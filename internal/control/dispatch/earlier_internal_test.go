@@ -30,7 +30,7 @@ func TestCapWords(t *testing.T) {
 	t.Parallel()
 	long := "- " + strings.Repeat("word ", 200)
 	got := capWords([]string{"- one two", long, "- never shown"}, 150)
-	if n := len(strings.Fields(got)); n > 151 || !strings.HasSuffix(strings.TrimSpace(got), "…") || strings.Contains(got, "never shown") {
+	if n := len(strings.Fields(got)); n > 150 || !strings.HasSuffix(strings.TrimSpace(got), "…") || strings.Contains(got, "never shown") {
 		t.Fatalf("%d words: %q", n, got)
 	}
 }

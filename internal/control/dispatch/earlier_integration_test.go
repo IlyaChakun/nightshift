@@ -19,7 +19,7 @@ func (r *rig) seedEarlierWork() {
 	r.t.Helper()
 	ctx := r.t.Context()
 	spec := `{"title":"feat: CSV export","goal":"Export the report as CSV with a header row.",
-		"acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner exports it","then":"internal/export/csv.go writes a header"}],
+		"acceptance_criteria":[{"id":"AC-1","given":"a report","when":"the owner exports it","then":"internal/export/csv.go writes a header and internal/export_csv/ keeps its tests"}],
 		"tasks":[{"id":"T-1","title":"feat: CSV export"}]}`
 	if _, err := r.q.AppendEvent(ctx, bookdb.AppendEventParams{Tenant: "example-solo", TaskID: pgtype.Int8{Int64: r.task.ID, Valid: true}, Kind: "lead.spec", Actor: "lead", Payload: []byte(spec)}); err != nil {
 		r.t.Fatal(err)
@@ -39,7 +39,17 @@ func (r *rig) seedEarlierWork() {
 		r.t.Fatal(err)
 	}
 	if _, err := r.c.Pool.Exec(ctx, `INSERT INTO book.findings (tenant, task_id, rule_id, category, severity, layer_caught, message, path)
-		VALUES ('example-solo', $1, 'go/unchecked-close', 'code', 'block', 'L2', 'Close error is not checked', 'internal/export/csv.go')`, other.ID); err != nil {
+		VALUES ('example-solo', $1, 'go/unchecked-close', 'code', 'block', 'L2', 'Close error is not checked', 'internal/export/csv.go'),
+		       ('example-solo', $1, 'wild/underscore', 'code', 'block', 'L2', 'an underscore is no wildcard', 'internal/exportXcsv/a.go')`, other.ID); err != nil {
+		r.t.Fatal(err)
+	}
+	// Review of K5: a finding of an acceptance job may paraphrase another task's hidden scenarios.
+	accept, err := r.q.EnqueueJob(ctx, bookdb.EnqueueJobParams{Tenant: "example-solo", TaskID: other.ID, Role: "verifier", Provider: "fake", Payload: []byte(`{"inputs":{"mode":"acceptance"}}`)})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := r.c.Pool.Exec(ctx, `INSERT INTO book.findings (tenant, task_id, job_id, rule_id, category, severity, layer_caught, message, path)
+		VALUES ('example-solo', $1, $2, 'acceptance/hidden', 'acceptance', 'block', 'L6', 'expected the hidden total row', 'internal/export/csv.go')`, other.ID, accept.ID); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -69,7 +79,10 @@ func TestEarlierWorkReachesBuilderAndVerifier(t *testing.T) {
 				t.Errorf("%s prompt misses %q:\n%s", role, want, prompt)
 			}
 		}
-		for _, bad := range []string{"task:902", "task:903", "Team CSV"} {
+		if _, part, _ := strings.Cut(prompt, "\n\nEarlier work in this project"); len(strings.Fields(part)) > 150 {
+			t.Errorf("%s part has %d words", role, len(strings.Fields(part)))
+		}
+		for _, bad := range []string{"task:902", "task:903", "Team CSV", "wild/underscore", "hidden total row"} {
 			if strings.Contains(prompt, bad) {
 				t.Errorf("%s prompt shows %q", role, bad)
 			}

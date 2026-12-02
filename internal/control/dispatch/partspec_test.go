@@ -1,0 +1,30 @@
+package dispatch
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+const twoTaskSpec = `{"title":"feat: CSV export","goal":"Export the report as CSV.",
+ "acceptance_criteria":[{"id":"AC-1","given":"a report","when":"asked","then":"a CSV downloads"}],
+ "tasks":[{"id":"T-1","title":"feat: writer"},{"id":"T-2","title":"feat: button"}]}`
+
+func TestPartSpecTextNamesTheTask(t *testing.T) {
+	got := partSpecText(json.RawMessage(twoTaskSpec), "T-2", 2)
+	for _, want := range []string{"This change is T-2, one of the 2 tasks", "Export the report as CSV.", "AC-1", "• T-1: feat: writer", "• T-2 (this task): feat: button"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestPartBriefLeavesOutTheCriteria(t *testing.T) {
+	got := partBrief(json.RawMessage(twoTaskSpec), "T-2", 2)
+	if !strings.Contains(got, "T-2 (feat: button), one of the 2 tasks") || !strings.Contains(got, "Export the report as CSV.") || strings.Contains(got, "AC-1") {
+		t.Fatalf("brief: %s", got)
+	}
+	if partBrief(json.RawMessage(`not json`), "T-2", 2) != "" || partBrief(json.RawMessage(twoTaskSpec), "", 0) != "" {
+		t.Fatal("a brief without a spec or a part")
+	}
+}

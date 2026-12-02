@@ -286,7 +286,8 @@ func confirmsFindingRechecks(result []byte) bool {
 // word wins over an earlier one (live check 2026-11-29: an acceptance had only the task title and
 // escalated against a request the owner had already changed in the thread). The words are every
 // owner message of the task, the same ones a `source_quote` is checked against. A task made from a
-// spec with several tasks gets no spec: its criteria belong to the whole set, not to this one change.
+// spec with several tasks gets which task it is and the spec's goal, not the criteria: they belong
+// to the whole set, not to this one change.
 func (c *Conductor) verifierContext(ctx context.Context, task bookdb.BookTask) string {
 	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
@@ -294,11 +295,10 @@ func (c *Conductor) verifierContext(ctx context.Context, task bookdb.BookTask) s
 		return ""
 	}
 	var b strings.Builder
-	spec := c.specOf(ctx, task)
-	if splitTask(events) {
-		spec = ""
-	}
-	if spec != "" {
+	spec := ""
+	if raw, id, of := c.splitSpec(ctx, task, events); raw != nil {
+		b.WriteString(partBrief(raw, id, of))
+	} else if spec = c.specOf(ctx, task); spec != "" {
 		b.WriteString("\n\nThe spec the owner approved:\n" + spec)
 	}
 	if words := ownerWords(events); words != "" {

@@ -62,6 +62,7 @@ var planes = map[string]plane{
 	"internal/adapters/deploy/remote":                   execution,
 	"internal/knowledge/search":                         knowledge,
 	"internal/knowledge/memory":                         knowledge,
+	"internal/knowledge/outcome":                        knowledge,
 	"internal/assurance/check":                          assurance,
 	"internal/assurance/policy":                         assurance,
 	"internal/assurance/standards":                      assurance,

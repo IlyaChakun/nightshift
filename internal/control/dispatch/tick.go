@@ -19,6 +19,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/knowledge/memory"
+	"github.com/ilyachakun/nightshift/internal/knowledge/outcome"
 )
 
 // activeStates are the states the conductor drives (flow.State.Driven).
@@ -68,6 +69,7 @@ type Ticker struct {
 	wakes  map[string]chan struct{} // tenant -> its loop's wake signal, made by Run
 	pruned map[string]string        // tenant -> UTC date of the last memory prune
 	swept  map[string]time.Time     // tenant -> last preview teardown sweep
+	told   map[string]time.Time     // tenant -> last outcome sweep
 }
 
 const defaultStepTimeout = 30 * time.Minute
@@ -126,6 +128,40 @@ func (t *Ticker) pruneMemory(ctx context.Context, tenant string) {
 	}
 }
 
+// outcomeBatch bounds the outcomes one sweep writes, so the first sweeps after an upgrade backfill
+// the ended tasks a few at a time instead of holding the tenant's loop. outcomeEvery spaces the
+// sweeps: an outcome is for later search, so a minute late costs nothing, and the sweep's query
+// grows with the tenant's ended tasks.
+const (
+	outcomeBatch = 20
+	outcomeEvery = time.Minute
+)
+
+// writeOutcomes writes the task_outcome documents of the tenant's newly ended tasks (K3). A failure
+// is logged: search is help, not a gate, and the next sweep tries again.
+func (t *Ticker) writeOutcomes(ctx context.Context, tenant string) {
+	now := time.Now()
+	t.mu.Lock()
+	due := now.Sub(t.told[tenant]) >= outcomeEvery
+	if due {
+		if t.told == nil {
+			t.told = map[string]time.Time{}
+		}
+		t.told[tenant] = now
+	}
+	t.mu.Unlock()
+	if !due {
+		return
+	}
+	n, err := outcome.Writer{Pool: t.Pool}.Sweep(ctx, tenant, outcomeBatch)
+	if err != nil {
+		t.Log.WarnContext(ctx, "conductor: task outcomes not written", "tenant", tenant, "error", err)
+	}
+	if n > 0 {
+		t.Log.InfoContext(ctx, "task outcomes written", "tenant", tenant, "count", n)
+	}
+}
+
 // Tick advances each active task of every tenant once, one tenant after another. One task's
 // error is logged and does not stop the others; the next tick looks at it again.
 func (t *Ticker) Tick(ctx context.Context) {
@@ -136,6 +172,7 @@ func (t *Ticker) Tick(ctx context.Context) {
 
 func (t *Ticker) tickTenant(ctx context.Context, name string, tenant config.Tenant) map[int64]int32 {
 	t.pruneMemory(ctx, name)
+	t.writeOutcomes(ctx, name)
 	if t.Projector != nil {
 		t.Projector.Run(ctx, tenant)
 	}

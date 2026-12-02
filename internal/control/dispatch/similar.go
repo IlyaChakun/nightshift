@@ -88,9 +88,7 @@ func (c *Conductor) similarNote(ctx context.Context, task bookdb.BookTask, reque
 	if q == "" {
 		return ""
 	}
-	hits, err := (&search.Index{Pool: c.Pool}).Search(ctx, search.Query{
-		Tenant: task.Tenant, Text: q, Visible: []string{"all", "lead_verifier"}, Limit: searchFetch,
-	})
+	hits, err := (&search.Index{Pool: c.Pool}).Read(ctx, search.ReaderLead, task.Tenant, q, nil, searchFetch)
 	if err != nil {
 		c.log().WarnContext(ctx, "book search failed", "task", task.ID, "error", err)
 		return ""

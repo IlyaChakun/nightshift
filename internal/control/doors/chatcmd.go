@@ -121,9 +121,7 @@ func (in *Inbox) searchText(ctx context.Context, t config.Tenant, words string) 
 	if words == "" {
 		return "Say what to look for: `/ns search <words>`.", nil
 	}
-	hits, err := (&search.Index{Pool: in.Pool}).Search(ctx, search.Query{
-		Tenant: t.Name, Text: words, Visible: []string{"all"}, Limit: 5,
-	})
+	hits, err := (&search.Index{Pool: in.Pool}).Read(ctx, search.ReaderChat, t.Name, words, nil, 5)
 	if err != nil {
 		return "", fmt.Errorf("search: %w", err)
 	}

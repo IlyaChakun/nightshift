@@ -37,7 +37,7 @@ func searchCmd(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, searchUsage)
 		return exitUsage
 	}
-	q := search.Query{Tenant: args[0], Text: text, Visible: []string{"all", "lead_verifier"}, Limit: *limit}
+	q := search.Query{Tenant: args[0], Text: text, Limit: *limit}
 	if *kinds != "" {
 		q.Kinds = strings.Split(*kinds, ",")
 	}
@@ -65,7 +65,7 @@ func searchRun(ctx context.Context, stdout io.Writer, dir string, sec config.Sec
 		return fmt.Errorf("connect: %w", err)
 	}
 	defer pool.Close()
-	hits, err := (&search.Index{Pool: pool}).Search(ctx, q)
+	hits, err := (&search.Index{Pool: pool}).Read(ctx, search.ReaderOperator, q.Tenant, q.Text, q.Kinds, q.Limit)
 	if err != nil {
 		return err
 	}

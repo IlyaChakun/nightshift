@@ -28,7 +28,9 @@ const maxAskRunes = 500
 
 // backToLead sends a task whose Builder stopped with needs_research back to Lead, with the
 // reason in the thread. It reports false when that is not possible (the Lead stage is off, the
-// reason is another one, or the task already came back twice) and the caller escalates.
+// reason is another one, the task has no owner words, or it already came back twice) and the
+// caller escalates. The first task of a spec with several tasks goes back too: Lead answers
+// with a spec for this task alone (checkPartSpec), so its queued siblings are not touched.
 func (c *Conductor) backToLead(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, reason string) (bool, error) {
 	if _, ok := c.Roles["lead"]; !ok || len(c.Router.Chains["lead"]) == 0 || c.Outbox == nil {
 		return false, nil
@@ -49,8 +51,6 @@ func (c *Conductor) backToLead(ctx context.Context, t config.Tenant, task bookdb
 			if !ofJob(e, job.ID) { // a repeated consumption of this job is not another return
 				n++
 			}
-		case eventSpecExpanded:
-			return false, nil // a task of a multi-task spec: a new spec here would clash with its siblings
 		case "task_created", "owner_message":
 			hasOwner = true
 		}

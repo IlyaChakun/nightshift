@@ -243,6 +243,15 @@ func (c *Conductor) needsHuman(ctx context.Context, t config.Tenant, task bookdb
 	if ownerMerges(events) {
 		return true, nil // the owner chose to look at the pull request before it merges
 	}
+	if codeUnchecked(events) {
+		// No tool compiled or linted the code, so green checks say nothing about it. The reason
+		// is recorded once per head, so the task's history says why a person was asked.
+		head := task.HeadSha.String
+		if !slices.ContainsFunc(events, func(e bookdb.BookEvent) bool { return e.Kind == eventReviewUnchecked && noteOf(e) == head }) {
+			return true, recordEvent(ctx, bookdb.New(c.Pool), task, eventReviewUnchecked, head)
+		}
+		return true, nil
+	}
 	// A Verifier that raised the blast radius holds the change for a person, whatever the policy says.
 	raised, err := bookdb.New(c.Pool).CountTaskEvents(ctx, bookdb.CountTaskEventsParams{TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: eventRaised})
 	if err != nil {

@@ -18,3 +18,4 @@ What to do: a pull request restores the newest cache of `main` and saves none; `
 Check: the `test` job time of the next 10 pull request runs against the table above, recorded here.
 
 - Run of this change (head 3b65acf, 2026-12-02 17:07 UTC): `test` 87 s, below the lowest of the 29 earlier runs (100 s); `lint` 35 s, `checks` 32 s, `engine` 80 s. The root runner tests took 2.6 s (0.5 s build, 2.1 s run) instead of 13–23 s.
+- Next three pull request runs (2026-12-02, after #559 merged): `test` 88 s, 91 s and 91 s (#561 and #562 heads), all below the lowest earlier run (100 s).

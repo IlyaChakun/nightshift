@@ -552,24 +552,9 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 		return codehost.CIResult{}, err
 	}
 	res := codehost.CIResult{State: codehost.CISuccess}
-	reported, pending := len(runs), false
 	seen := map[string]int{}
-	for _, r := range runs {
-		id := r.checkIdentity()
-		seen[id]++
-		switch {
-		case r.Status != "completed":
-			pending = true
-		case failed(r.Conclusion):
-			res.Failing = append(res.Failing, r.Name)
-			res.FailedChecks = append(res.FailedChecks, id)
-			if len(res.Failing) <= maxDetailRuns {
-				res.Detail += c.runDetail(ctx, base, r)
-			}
-		case r.Conclusion == "success":
-			res.PassedChecks = append(res.PassedChecks, id)
-		}
-	}
+	reported := len(runs)
+	pending, refused, failingRuns := c.tallyRuns(ctx, base, runs, &res, seen)
 	for _, s := range combined.Statuses {
 		if strings.HasPrefix(s.Context, ownStatusPrefix) {
 			continue
@@ -590,6 +575,14 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 	ambiguous := func(id string) bool { return id == "" || seen[id] != 1 }
 	res.FailedChecks = slices.DeleteFunc(res.FailedChecks, ambiguous)
 	res.PassedChecks = slices.DeleteFunc(res.PassedChecks, ambiguous)
+	// Every failing check is a run the code host never started: the account, not the patch, is
+	// at fault. Only the first maxDetailRuns failing runs are read; a refusal fails them all alike.
+	res.NotStarted = refused > 0 && refused == min(failingRuns, maxDetailRuns) && failingRuns == len(res.Failing)
+	if reported == 0 {
+		reported = c.waitingRuns(ctx, base, sha) // a run held in a queue has no check yet
+		pending = pending || reported > 0
+	}
+	res.Reported = reported
 	pending = pending || reported == 0 // nothing but the factory itself has reported
 	switch {
 	case len(res.Failing) > 0:
@@ -598,6 +591,33 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 		res.State = codehost.CIPending
 	}
 	return res, nil
+}
+
+// tallyRuns sorts the runs into res and seen; it says whether one is still going and how many
+// failing runs it read the code host never started, out of how many failing runs.
+func (c *Client) tallyRuns(ctx context.Context, base string, runs []run, res *codehost.CIResult, seen map[string]int) (pending bool, refused, failing int) {
+	for _, r := range runs {
+		id := r.checkIdentity()
+		seen[id]++
+		switch {
+		case r.Status != "completed":
+			pending = true
+		case failed(r.Conclusion):
+			res.Failing = append(res.Failing, r.Name)
+			res.FailedChecks = append(res.FailedChecks, id)
+			failing++
+			if len(res.Failing) <= maxDetailRuns {
+				d, notStarted := c.runDetail(ctx, base, r)
+				res.Detail += d
+				if notStarted {
+					refused++
+				}
+			}
+		case r.Conclusion == "success":
+			res.PassedChecks = append(res.PassedChecks, id)
+		}
+	}
+	return pending, refused, failing
 }
 
 func statusIdentity(name string, creator *repoRef) string {
@@ -689,13 +709,19 @@ const (
 	maxDetailTotal       = 4000
 )
 
-// runDetail renders the summary and the line messages of a failed check run. Only a check run
-// has them (a workflow run has none); a refusal or an empty answer gives an empty string, since
-// the failing name alone still reaches Builder.
-func (c *Client) runDetail(ctx context.Context, base string, r run) string {
-	if r.ID == 0 {
-		return ""
+// notStartedNotes are what the code host writes on a job it refused to start for the account
+// (billing, a spending limit), in its own annotation on the check run.
+var notStartedNotes = []string{"The job was not started", "spending limit", "account payments have failed"}
+
+// runDetail renders the summary and the line messages of a failed check run, and says whether
+// the code host's note says the job never started. Only a check run has them (a workflow run
+// has none); a refusal or an empty answer gives an empty string, since the failing name alone
+// still reaches Builder.
+func (c *Client) runDetail(ctx context.Context, base string, r run) (string, bool) {
+	if r.ID == 0 || r.CheckSuite.ID == 0 {
+		return "", false // a workflow run's id names no check run
 	}
+	notStarted := false
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n%s:", r.Name)
 	if s := strings.TrimSpace(r.Output.Summary); s != "" {
@@ -709,9 +735,27 @@ func (c *Client) runDetail(ctx context.Context, base string, r run) string {
 	if err := c.do(ctx, http.MethodGet, base+"/check-runs/"+strconv.FormatInt(r.ID, 10)+"/annotations?per_page="+strconv.Itoa(maxDetailAnnotations), nil, &notes); err == nil {
 		for _, n := range notes {
 			fmt.Fprintf(&b, "\n- %s:%d %s", n.Path, n.Line, clip(strings.TrimSpace(n.Message), maxDetailText))
+			// The code host's own note has no line; a test's printed text has one.
+			notStarted = notStarted || (n.Line == 0 && slices.ContainsFunc(notStartedNotes, func(m string) bool { return strings.Contains(n.Message, m) }))
 		}
 	}
-	return clip(b.String(), maxDetailTotal)
+	return clip(b.String(), maxDetailTotal), notStarted
+}
+
+// waitingRuns counts the repository's own workflow runs of the head that wait to start (a
+// concurrency group, an approval, a busy runner) and so have no check yet. An error counts none.
+func (c *Client) waitingRuns(ctx context.Context, base, sha string) int {
+	workflows, err := c.allRuns(ctx, base+"/actions/runs?head_sha="+sha+"&", "workflow_runs")
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, w := range workflows {
+		if !w.foreign() && w.Status != "completed" {
+			n++
+		}
+	}
+	return n
 }
 
 func clip(s string, n int) string {

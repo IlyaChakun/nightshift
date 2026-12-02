@@ -25,7 +25,12 @@ type Check struct {
 	// Summary is the output of the run; Annotations are its messages ("path:line: text").
 	Summary     string
 	Annotations []string
-	id          int64
+	// HostNote is a note the code host itself puts on the run, with no file line.
+	HostNote string
+	// Waiting is a workflow run held before it starts (a concurrency group, an approval): it
+	// has no check run yet.
+	Waiting bool
+	id      int64
 }
 
 // Review is a scripted review.
@@ -330,6 +335,9 @@ func (s *Server) checkRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	runs := []map[string]any{}
 	for i, c := range s.checks[r.PathValue("owner")+"/"+r.PathValue("repo")+"@"+r.PathValue("sha")] {
+		if c.Waiting {
+			continue
+		}
 		runs = append(runs, map[string]any{
 			"id": c.id, "name": c.Name, "status": c.Status, "conclusion": c.Conclusion, "check_suite": map[string]int{"id": i + 1},
 			"output": map[string]string{"title": c.Name + " failed", "summary": c.Summary},
@@ -545,6 +553,9 @@ func (s *Server) annotations(w http.ResponseWriter, r *http.Request) {
 			}
 			for _, a := range c.Annotations {
 				out = append(out, map[string]any{"path": "x.go", "start_line": 1, "message": a, "annotation_level": "failure"})
+			}
+			if c.HostNote != "" {
+				out = append(out, map[string]any{"path": ".github", "message": c.HostNote, "annotation_level": "failure"})
 			}
 		}
 	}

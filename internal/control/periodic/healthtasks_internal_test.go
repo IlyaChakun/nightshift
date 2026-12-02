@@ -169,7 +169,7 @@ func TestFactsSkipPullRequestsWithATaskAndNeverGuessPastTheCap(t *testing.T) {
 	idle = append([]summary.PRActivity{noHead}, idle...)
 	h := &summary.Health{Now: healthNow, Idle: idle}
 	checks := &fakeChecks{}
-	f := (&HealthTasks{Checks: checks}).readFacts(t.Context(), h, have, nil, worked.Since)
+	f := (&HealthTasks{Checks: checks}).readFacts(t.Context(), h, have, nil, worked.Since, nil)
 	if len(checks.reads) != 2 {
 		t.Fatalf("reads = %v, want the two pull requests without a task", checks.reads)
 	}
@@ -183,5 +183,37 @@ func TestFactsSkipPullRequestsWithATaskAndNeverGuessPastTheCap(t *testing.T) {
 	f.CIErr = nil
 	if p := planHealthTasks(h, have, nil, f, 3); len(p.Create) != 0 {
 		t.Fatalf("unread CI must wait for a later run: %+v", p.Create)
+	}
+}
+
+// Regression: in a public repository an outside contributor's idle pull request became the
+// factory's task. Only the tenant's people and bots give it work.
+func TestPlanIgnoresPullRequestsOfOutsideAuthors(t *testing.T) {
+	t.Parallel()
+	own, outside := idlePR(7, false), idlePR(8, false)
+	own.Author, outside.Author = "example-owner", "stranger"
+	h := &summary.Health{Now: healthNow, Idle: []summary.PRActivity{own, outside}}
+	f := failing(own, outside)
+	f.Trusted = func(login string) bool { return login == "example-owner" }
+	if p := planHealthTasks(h, nil, nil, f, 3); len(p.Create) != 1 || p.Create[0].Key != prKey(own) {
+		t.Fatalf("create = %+v, want only the owner's pull request", p.Create)
+	}
+}
+
+// Review of #542: approvers given as a team or as CODEOWNERS have no logins here, so a team
+// member's idle pull request must still get a task.
+func TestTrustedAuthorsKeepsTeamTenantsOpen(t *testing.T) {
+	t.Parallel()
+	if trustedAuthors("example-owner", []string{"owner", "github-team:example/maintainers"}) != nil {
+		t.Fatal("a team approver must trust every author")
+	}
+	if trustedAuthors("example-owner", []string{"codeowners"}) != nil {
+		t.Fatal("codeowners must trust every author")
+	}
+	trusted := trustedAuthors("Example-Owner", []string{"owner", "github:Example-Reviewer"})
+	for login, want := range map[string]bool{"example-owner": true, "example-reviewer": true, "dependabot[bot]": true, "stranger": false, "": false} {
+		if trusted(login) != want {
+			t.Errorf("trusted(%q) = %v, want %v", login, !want, want)
+		}
 	}
 }

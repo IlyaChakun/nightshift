@@ -20,10 +20,10 @@ var notInBrowser = regexp.MustCompile(`(?i)\b(git (diff|log|show|status)|(agains
 	`production (page|site|url|server|environment|instance|revision|deploy(ment)?)|live site|(on|in|to) (the )?production\s*([.,;\n]|$)|(released|rolled back|deployed) to production|` +
 	`post-(release|rollback|deploy(ment)?)|(after|once|when) (the )?(release|rollback|roll-?back|deploy(ment)?) (is |was |has (been )?)?(finished|done|completed?|over|ended)\b|after the roll-?back\b)|` +
 	`продакшен|продакшн|(^|\s)(в|на) проде|после (релиза|отката|выкатки|деплоя)|откат (завершён|завершен|закончен)|` +
-	`\b(run|runs|running|ran|re-?runs?|execute[sd]?|executing|call(s|ed)?|invoke[sd]?)\b[^.\n]{0,40}?[\w-]+\.(sh|py|rb|pl|ps1)\b|` +
-	`\b(run|runs|running|ran|execute[sd]?|executing)\b (the |this |a |that |those |both )?(new |added )?(shell |bash |python )?(scripts?|cli tool)\b|\bscripts? (is|are|was|were|gets|get) (run|executed|called|invoked)\b|` +
-	"(^|[\\s`'\"(])\\./[\\w./-]+|" + `\b(bash|sh|zsh|python3?|node) [\w./-]+\.(sh|py|js|ts)\b|\b(it|the script|the command|the output) prints\b|` +
-	`\b(in|from|into) (a|the) (terminal|shell)\b([^ \w]|$| (window|session|prompt|is|are|shows?|prints?|reads|says|has|contains|lists))|\b(on|from) the command line\b|(запуск|запуст)\S* (скрипт|команд)|в терминале`)
+	`\b(owner|user|visitor|person|developer|operator|you|they|someone) (runs|ran|re-?runs|executes|executed)\b[^.\n]{0,40}?[\w-]+\.(sh|py|rb|pl|ps1)\b|(^|[.;:]\s*)(run|execute)\s+\S*\.(sh|py|rb|pl|ps1)\b|` +
+	`\b(owner|user|visitor|person|developer|operator|you|they|someone) (runs|ran|executes|executed) (the |this |a |that |those |both )?([\w-]+ )?(scripts?|cli( tool)?)\b|\bscripts? (is|are|was|were|gets|get) (run|executed|called|invoked)\b|` +
+	"(^|[\\s`])\\./[\\w./-]+\\.(sh|py|rb|pl|ps1)\\b|" + `\b(bash|sh|zsh|python3?|node) [\w./-]+\.(sh|py|js|ts)\b|\b(the script|the command|the cli|the tool) (prints|outputs)\b|` +
+	`\b(in|from|into) (a|the) (terminal|shell)\b([^ \w]|$| (window|session|prompt|is|are|shows?|prints?|reads|says|has|contains|lists))|\b(on|from) the command line\b|(запуск|запуст)\S* (скрипт|команд)|(запуска|выполня)\S*\s+(\S+\s+)?\S*\.(sh|py)\b|скрипт выводит|в терминале`)
 
 // scenario is one hidden scenario as Lead writes it (schemas/lead-reply.json).
 type scenario struct {

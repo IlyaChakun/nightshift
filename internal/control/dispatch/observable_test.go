@@ -56,13 +56,24 @@ func TestNotInBrowser(t *testing.T) {
 		"the owner runs the scripts":                            true,
 		"the script is run with no arguments":                   true,
 		"the owner executes today.sh":                           true,
-		"then it prints 2026-12-02":                             true,
+		"the script prints 2026-12-02":                          true,
 		"the link ../settings opens the Settings page":          false,
 		"the visitor clicks Run command in the command palette": false,
 		"the user runs a command from the command palette":      false,
 		"the output in the terminal panel shows 3 lines":        false,
 		"the page shows 3 runs":                                 false,
 		"the page shows http://localhost:3000/a/b":              false,
+		// Second review: page words with a relative link, a Run button, a file name or "prints".
+		"the link (./about) opens About":                        false,
+		"the image href='./img.png' loads":                      false,
+		"the visitor presses Run script on the page":            false,
+		"the visitor clicks Print and it prints the invoice":    false,
+		"the Runs page lists build.sh with status Failed":       false,
+		"the user opens the run of deploy.sh and sees Failed":   false,
+		"the visitor calls support and the page lists setup.py": false,
+		"Владелец запускает today.sh":                           true,
+		"the owner runs the today script":                       true,
+		"run ./scripts/today.sh with no arguments":              true,
 	} {
 		if got := notInBrowser.MatchString(text); got != want {
 			t.Errorf("%q: got %v, want %v", text, got, want)

@@ -12,11 +12,22 @@ import (
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
-// checkSpecQuotes reads the task's owner messages and checks the spec's quotes against them.
+// checkSpecQuotes reads the task's owner messages (and on a later task of a split spec, those of
+// the task the spec was written on) and checks the spec's quotes against them.
 func (c *Conductor) checkSpecQuotes(ctx context.Context, task bookdb.BookTask, spec json.RawMessage) error {
-	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	q := bookdb.New(c.Pool)
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
+	}
+	// A later task of a split spec has no request of its own: the owner's words that the spec
+	// quotes were said on the task the spec was written on.
+	if p, _ := lastExpansion(events); p.From != 0 && p.From != task.ID {
+		from, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: p.From, Valid: true})
+		if err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+		events = append(from, events...)
 	}
 	return checkQuotes(events, spec)
 }

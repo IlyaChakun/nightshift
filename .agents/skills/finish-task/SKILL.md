@@ -50,13 +50,17 @@ Triggers: `docs/plan.md`, "How threads are run". Run `scripts/thread-size.sh` af
 Every tool call re-reads the thread context, most of the spend (`docs/research/token-economy.md`). So:
 
 - Wait for CI with one blocking call (`scripts/pr-gate.sh wait`, a PR subscription), never repeated short checks. Every wake re-reads the context: open the PR ready once `make verify` is green, and unsubscribe after the merge.
-- Read the section you need: `grep -n '^## ' docs/design.md docs/design/*.md`, then that range only.
-- Keep command output short: `2>&1 | tail -n 40`, quiet flags, failures only. Give a big read (many files, many records) to a subagent on a cheap model that returns a summary.
+- Read only the design section you need (`grep -n '^## ' docs/design.md docs/design/*.md`).
+- Keep command output short (`2>&1 | tail -n 40`, failures only); give a big read to a cheap subagent.
 
 ## Open PRs
 
 An open PR is unfinished work; the owner wants none idle. So:
 
-- Merge `origin/main` into your branch right before you open the PR and again whenever `main` moves. Conflicts pile up in the shared files `docs/status.md`, `docs/decisions.md`, `docs/design.html` (hashes) and `AGENTS.md`; plan files are owned per phase and rarely clash; resolve them by keeping both sides and re-running `scripts/repo-check.sh`. ADR numbers go to whoever merges first: renumber yours.
+- Merge `origin/main` into your branch right before you open the PR and again whenever `main` moves. Conflicts pile up in `docs/status.md`, `docs/decisions.md`, `docs/design.html` (hashes), `AGENTS.md` and `docs/plan/live-checks.md`: keep both sides and re-run `scripts/repo-check.sh`. ADR numbers go to whoever merges first: renumber yours.
 - Do not end the thread while its PR is open. Merge it on green, or close it with a reason. If you are blocked on the owner, say so in the PR and in `docs/decisions.md`.
 - At the start of a session, list the open PRs. Finish your own. For another session's PR that is idle for over 2 hours, ask its thread (a PR comment or a message) and never push to its branch; if the thread has ended or stays silent for 30 minutes, open a PR of your own with its commits that supersedes it, and close the old one with a link. Never delete a branch with unmerged work without the owner's word.
+
+## A fix for a Lead miss
+
+A pull request that fixes a Lead miss seen in a real run adds its synthetic case to `evals/lead/cases.yaml` (`spec_has` or `spec_lacks`).

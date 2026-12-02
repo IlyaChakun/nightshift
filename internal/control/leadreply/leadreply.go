@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -388,4 +389,105 @@ func collectStrings(raw json.RawMessage, b *strings.Builder) {
 		}
 	}
 	walk(v)
+}
+
+// SpecRule is one `spec_has` or `spec_lacks` entry of a frozen Lead case. In names where to look:
+// a field of the spec (`tasks`, `acceptance_criteria`, `adr_paths`, `merge`, ...), `documents` (the
+// paths of the reply's PRD and ADR files), several joined by a comma, or empty for the whole spec
+// and the document paths. Match is a text (case-insensitive) or `re:` and a regular expression (case-insensitive).
+type SpecRule struct {
+	In    string `yaml:"in"`
+	Match string `yaml:"match"`
+}
+
+// CheckSpec grades a spec reply in code, with no model: every `has` rule must match somewhere in
+// its field and no `lacks` rule may. A reply with no spec fails, and so does a rule that cannot be
+// read, so a typo never passes as "absent".
+func CheckSpec(raw []byte, has, lacks []SpecRule) error {
+	t, err := specTexts(raw)
+	if err != nil {
+		return err
+	}
+	for _, rule := range has {
+		if ok, err := t.find(rule); err != nil {
+			return err
+		} else if !ok {
+			return fmt.Errorf("spec: %s lacks %q", where(rule), rule.Match)
+		}
+	}
+	for _, rule := range lacks {
+		if ok, err := t.find(rule); err != nil {
+			return err
+		} else if ok {
+			return fmt.Errorf("spec: %s carries %q", where(rule), rule.Match)
+		}
+	}
+	return nil
+}
+
+// specText is the lower-cased text of each field of a spec reply, and of all of them.
+type specText struct {
+	fields map[string]string
+	all    string
+}
+
+func specTexts(raw []byte) (specText, error) {
+	var r struct {
+		Spec      map[string]json.RawMessage `json:"spec"`
+		Documents []struct {
+			Path string `json:"path"`
+		} `json:"documents"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return specText{}, fmt.Errorf("spec: %w", err)
+	}
+	if len(r.Spec) == 0 {
+		return specText{}, errors.New("spec: the reply carries no spec to grade")
+	}
+	t := specText{fields: map[string]string{}}
+	var all strings.Builder
+	for k, v := range r.Spec {
+		var b strings.Builder
+		collectStrings(v, &b)
+		t.fields[k] = b.String()
+		all.WriteString(b.String())
+	}
+	var docs strings.Builder
+	for _, d := range r.Documents {
+		docs.WriteString(strings.ToLower(d.Path) + "\n")
+	}
+	t.fields["documents"] = docs.String()
+	t.all = all.String() + docs.String()
+	return t, nil
+}
+
+// find reports whether the rule matches in its field.
+func (t specText) find(rule SpecRule) (bool, error) {
+	text := t.all
+	if rule.In != "" {
+		text = ""
+		for name := range strings.SplitSeq(rule.In, ",") {
+			name = strings.TrimSpace(name)
+			f, ok := t.fields[name]
+			if !ok {
+				return false, fmt.Errorf("spec: no field %q in the reply", name)
+			}
+			text += f
+		}
+	}
+	if pattern, ok := strings.CutPrefix(rule.Match, "re:"); ok {
+		re, err := regexp.Compile("(?i)" + pattern)
+		if err != nil {
+			return false, fmt.Errorf("spec: pattern %q: %w", pattern, err)
+		}
+		return re.MatchString(text), nil
+	}
+	return strings.Contains(text, strings.ToLower(rule.Match)), nil
+}
+
+func where(r SpecRule) string {
+	if r.In == "" {
+		return "the spec"
+	}
+	return r.In
 }

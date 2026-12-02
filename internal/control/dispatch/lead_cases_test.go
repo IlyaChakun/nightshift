@@ -24,6 +24,9 @@ type leadCase struct {
 	Expect   string   `yaml:"expect"`
 	Keep     []string `yaml:"keep"`
 	Drop     []string `yaml:"drop"`
+	// SpecHas and SpecLacks grade the spec in code (leadreply.CheckSpec).
+	SpecHas   []leadreply.SpecRule `yaml:"spec_has"`
+	SpecLacks []leadreply.SpecRule `yaml:"spec_lacks"`
 }
 
 // TestLeadCasesPinTheChatRules replays the frozen cases without a model: the reference reply
@@ -60,18 +63,12 @@ func checkLeadCase(t *testing.T, v *config.Validator, c leadCase) {
 	if _, out := splitObservable([]byte(c.Good)); len(out) > 0 {
 		t.Fatalf("the reference reply has hidden scenarios a browser cannot check: %v", out)
 	}
-	correction := len(c.Keep)+len(c.Drop) > 0
-	if correction {
-		if err := leadreply.CheckCorrection([]byte(c.Good), c.Keep, c.Drop); err != nil {
-			t.Fatalf("the reference reply fails its own correction check: %v", err)
-		}
-		// The bad reply of a correction case is well-formed: only the correction check can tell it.
-		if _, err := leadreply.Check(v, []byte(c.Bad)); err != nil {
-			t.Fatalf("the bad reply of a correction case must pass the chat rules: %v", err)
-		}
-		if err := leadreply.CheckCorrection([]byte(c.Bad), c.Keep, c.Drop); err == nil || !strings.Contains(err.Error(), c.BadError) {
-			t.Fatalf("the bad reply gave %v, want %q", err, c.BadError)
-		}
+	if len(c.SpecHas)+len(c.SpecLacks) > 0 {
+		checkSpecCase(t, v, c)
+		return
+	}
+	if len(c.Keep)+len(c.Drop) > 0 {
+		checkCorrectionCase(t, v, c)
 		return
 	}
 	bad := c.Bad
@@ -188,5 +185,35 @@ func TestLeadTextsNameThePromptParts(t *testing.T) {
 		if !strings.Contains(read("../../../skills/own/"+skill+"/SKILL.md"), `"`+similarHeading+`"`) {
 			t.Errorf("skills/own/%s/SKILL.md does not name the prompt part %q", skill, similarHeading)
 		}
+	}
+}
+
+// checkSpecCase: the reference spec meets the case's rules; the bad one is well-formed and fails
+// them for the stated reason.
+func checkSpecCase(t *testing.T, v *config.Validator, c leadCase) {
+	t.Helper()
+	if err := leadreply.CheckSpec([]byte(c.Good), c.SpecHas, c.SpecLacks); err != nil {
+		t.Fatalf("the reference reply fails its own spec rules: %v", err)
+	}
+	if _, err := leadreply.Check(v, []byte(c.Bad)); err != nil {
+		t.Fatalf("the bad reply of a spec case must pass the chat rules: %v", err)
+	}
+	if err := leadreply.CheckSpec([]byte(c.Bad), c.SpecHas, c.SpecLacks); err == nil || !strings.Contains(err.Error(), c.BadError) {
+		t.Fatalf("the bad reply gave %v, want %q", err, c.BadError)
+	}
+}
+
+// checkCorrectionCase: the reference spec keeps and drops what the case says; the bad one is
+// well-formed and only the correction check tells it.
+func checkCorrectionCase(t *testing.T, v *config.Validator, c leadCase) {
+	t.Helper()
+	if err := leadreply.CheckCorrection([]byte(c.Good), c.Keep, c.Drop); err != nil {
+		t.Fatalf("the reference reply fails its own correction check: %v", err)
+	}
+	if _, err := leadreply.Check(v, []byte(c.Bad)); err != nil {
+		t.Fatalf("the bad reply of a correction case must pass the chat rules: %v", err)
+	}
+	if err := leadreply.CheckCorrection([]byte(c.Bad), c.Keep, c.Drop); err == nil || !strings.Contains(err.Error(), c.BadError) {
+		t.Fatalf("the bad reply gave %v, want %q", err, c.BadError)
 	}
 }

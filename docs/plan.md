@@ -36,6 +36,7 @@ Cross-phase owner requests:
 | Go code quality (owner, 2026-11-27) | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
 | MVP validation on the Mac (owner, 2026-11-28) | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
 | Journeys before upgrades (owner, 2026-11-29) | open | [`plan/journeys/README.md`](plan/journeys/README.md) |
+| Memory and planned steps | open | [`plan/knowledge/README.md`](plan/knowledge/README.md) |
 | Live checks owed by merged work | open | [`plan/live-checks.md`](plan/live-checks.md) |
 
 ## How the plan is kept
@@ -53,5 +54,5 @@ Cross-phase owner requests:
 - One thread works one phase or stream folder and ends when its batch is merged. A new phase or stream gets a new thread.
 - Hand off when any trigger fires: about 4 hours, about 10 merged PRs, context near half the window (about 250k tokens), a usage-limit stop, or a phase boundary. The numbers are chosen, not measured (`docs/retro/2026-11-26-long-threads.md`); `scripts/thread-size.sh` checks the first three.
 - A handoff is the rewritten "Status" block of your file and a brief of at most 10 lines to the coordinator: goal, next item, files owned, open PRs, what not to touch. Merge or close your PRs first. The brief names the next item, base SHA, branch or PR, verification evidence and open risks. Use it in a fresh thread when authorized.
-- Phases run in order. A later phase starts early only when the earlier one has live checks left and nothing else; it is named here. Today: phase 6 leftovers beside 5 (decision 16).
+- Phases run in order. A later phase starts early only when the earlier one has live checks left and nothing else; it is named here.
 - At most two threads change the repository at once, on files their briefs name as disjoint. Research, review and live-check threads never push to another thread's branch.

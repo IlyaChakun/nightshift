@@ -115,11 +115,7 @@ func harnessFor(scenario string, uid, gid uint32) func(jobsapi.Job) (harness.Har
 	return func(job jobsapi.Job) (harness.Harness, error) {
 		home := runner.HomeFor(agentHome(int(uid)), job.Tenant) // the tenant's own HOME, for every harness's state
 		if job.Harness == "claude" {
-			return &claude.Harness{
-				Auth: claude.Auth(job.Auth), Model: job.Model, Effort: job.Effort, Home: home, AgentUID: uid, AgentGID: gid,
-				PermissionMode: "acceptEdits", AllowedTools: []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash"},
-				BrowserMCP: browserMCP,
-			}, nil
+			return claudeFor(job, home, uid, gid)
 		}
 		if job.Harness == "codex" {
 			auth := codex.Auth(job.Auth)
@@ -148,6 +144,19 @@ func harnessFor(scenario string, uid, gid uint32) func(jobsapi.Job) (harness.Har
 		})
 		return fakeH, fakeErr
 	}
+}
+
+// claudeFor is the claude adapter of a job; an auth it does not know is refused, never run
+// without --bare.
+func claudeFor(job jobsapi.Job, home string, uid, gid uint32) (harness.Harness, error) {
+	if !claude.Auth(job.Auth).Known() {
+		return nil, fmt.Errorf("work: claude supports auth subscription, api_key and org_api_key, provider %q has %q", job.Provider, job.Auth)
+	}
+	return &claude.Harness{
+		Auth: claude.Auth(job.Auth), Model: job.Model, Effort: job.Effort, Home: home, AgentUID: uid, AgentGID: gid,
+		PermissionMode: "acceptEdits", AllowedTools: []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash"},
+		BrowserMCP: browserMCP,
+	}, nil
 }
 
 // browserMCP is the browser tool of acceptance jobs, pinned in the worker image (Dockerfile,

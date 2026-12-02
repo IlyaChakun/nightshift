@@ -36,3 +36,26 @@ func TestTheRubricJudgeGetsItsCredentialAndNoTools(t *testing.T) {
 		t.Fatal("the judge turn must have no tools")
 	}
 }
+
+// Review of #564: a work instance's org_api_key runs the judge and evals like an API key
+// instead of being refused.
+func TestJudgeAndEvalsTakeAnOrgAPIKey(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "k")
+	j, _, err := rubricJudge("standards", "org_api_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := j.(rubric.HarnessJudge).Harness.(*claude.Harness).Auth; got != claude.OrgAPIKey {
+		t.Errorf("judge auth = %q", got)
+	}
+	h, err := evalHarness("claude", "", "org_api_key", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.(*claude.Harness).Auth; got != claude.OrgAPIKey {
+		t.Errorf("eval auth = %q", got)
+	}
+	if _, err := evalHarness("claude", "", "chatgpt", t.TempDir()); err == nil {
+		t.Error("an auth claude does not know was accepted")
+	}
+}

@@ -30,7 +30,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	set := fl.String("set", "fast", "run the tasks of this set (smoke, fast, full, holdout)")
 	kind := fl.String("harness", "fake", "fake or claude")
 	scenario := fl.String("scenario", "", "scenario file for the fake harness")
-	auth := fl.String("auth", "", "claude auth: subscription or api_key")
+	auth := fl.String("auth", "", "claude auth: subscription, api_key or org_api_key")
 	candidate := fl.String("candidate", "", "name of what is under test (default: the harness)")
 	out := fl.String("out", "eval-runs", "where results are written")
 	role := fl.String("role", "builder", "builder (polygon tasks) or lead (frozen chat cases)")
@@ -136,8 +136,8 @@ func evalHarness(kind, scenario, auth, home string) (harness.Harness, error) {
 		return fake.Load(scenario)
 	case "claude":
 		a := claude.Auth(auth)
-		if a != claude.Subscription && a != claude.APIKey {
-			return nil, errors.New("--auth must be subscription or api_key")
+		if !a.Known() {
+			return nil, errors.New("--auth must be subscription, api_key or org_api_key")
 		}
 		return &claude.Harness{Auth: a, Home: home, PermissionMode: "acceptEdits", AllowedTools: []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash"}}, nil
 	}

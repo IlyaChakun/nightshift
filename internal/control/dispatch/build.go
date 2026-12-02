@@ -28,6 +28,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
+	"github.com/ilyachakun/nightshift/internal/knowledge/search"
 )
 
 // building runs the Builder leg: enqueue a job, wait for it, then either send the findings
@@ -586,7 +587,8 @@ func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) er
 		job.SessionID = s.SessionID
 	}
 	spec, request, handoff := c.specOf(ctx, task), c.requestOf(ctx, task), c.handoffOf(ctx, task, "builder")
-	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + c.startFromKept(ctx, task, &job)
+	prior := c.earlierWork(ctx, task, search.ReaderBuilder, c.goalOf(ctx, task), spec)
+	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + c.startFromKept(ctx, task, &job) + prior.text
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
 		canEnqueue, err := lockRoleForEnqueue(ctx, q, task, "builder")
@@ -612,7 +614,7 @@ func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) er
 		if err := q.HandOffFindings(ctx, bookdb.HandOffFindingsParams{Ids: ids, BuilderJobID: pgtype.Int8{Int64: next.ID, Valid: true}}); err != nil {
 			return fmt.Errorf("conductor: record handoff to job %d: %w", next.ID, err)
 		}
-		return nil
+		return recordEarlier(ctx, q, task, "builder", next.ID, prior)
 	})
 }
 

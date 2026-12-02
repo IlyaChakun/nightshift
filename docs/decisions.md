@@ -21,9 +21,10 @@ irreversible is never taken that way.
 | 21 | Project threads: hand off near ~200k tokens of context (not ~250k; a fresh thread starts near ~93k), and routine threads (relays, status, docs-only PRs, Mac briefs) on Sonnet 5.5 | Yes | yes | 2026-11-26 |
 | 22 | A write boundary for Verifier review jobs that does not depend on the CLI's tool settings: a read-only worktree mount and a private HOME and temporary directory per job (ADR 0029 covers acceptance jobs only) | Plan it as a follow-up item | yes | 2026-11-28 |
 | 24 | A fourth button "Review as is" on the Decision needed card of an escalated task with an open pull request: mark it ready and move the task to `human_review`, so the owner judges the change past the Verifier's objection (market-brain #1030 stayed a draft). It touches the review gate | Not yet: the card now says "(draft)"; add the button only if the owner wants it | yes | 2026-11-29 |
-| 25 | Open `unofficial-builds.nodejs.org` in the toolchain install allowlist (`deploy/egress-install-acl.yaml`): the worker is musl, and Node has musl builds only there, so a project that pins Node cannot install it (market-brain task 1038, job 159 failed on the musl tarball, 2026-12-02) | Owner's call: it widens egress | yes | 2026-12-02 |
 
 ## Taken
+
+- 2026-12-02 (owner, 14:31 UTC, relayed by the coordinator): question 25 taken: the install proxy allows `unofficial-builds.nodejs.org`, so a project that pins Node gets its musl build (#552); the root cause and its fix are in #553 (ADR 0030).
 
 - 2026-12-02 (recorded by the audit thread from existing evidence): question 1, the 24-hour rule, stands in the owner's project instructions ("Reversible items there take the recommended option after 24 hours without an answer"); question 23, GitHub auto-merge, is on (`gh api repos/IlyaChakun/nightshift` gives `allow_auto_merge: true`); question 7 is answered live: decisions on market-brain task 1038 came from a claude.ai connector through the tunnel with the actor `mcp-remote:<owner>` (`docs/live-checks/I10-door-decisions.md`).
 

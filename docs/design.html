@@ -17,7 +17,7 @@
 §3 covered beec1386add1 Architecture of the first version
 §4 covered 1ce95fa9cbd5 Components
 §5 skipped Stack and tools
-§6 covered f3362700c0db Roles
+§6 covered b2494798a127 Roles
 §7 covered de46d8332815 Task flow
 §8 covered 2c27f7c72cef Quality loop before a human
 §9 covered bbfda54c7414 Standards: where they live and how they change
@@ -276,7 +276,7 @@ const STEPS = [
     x: "The owner writes or dictates an idea. nightshift receives it over Socket Mode, records the idea in the book. The dispatcher queues agent work in book.jobs, and River schedules delivery of pending messages." },
   { st: "grilling", t: "Lead researches and asks", who: "Lead in a worker",
     on: ["ns", "runner", "harness", "tools", "egress", "llm", "slack"],
-    x: "A worker claims the Lead job through the jobs API. Lead studies the code and the book (ns search), answers the owner's questions first, then asks one question at a time, with why it asks, what the answer affects, options and a recommendation, and may recommend Reject. A running draft on the card shows what is decided, proposed and open.",
+    x: "A worker claims the Lead job through the jobs API. Lead studies the code and the book (ns search), answers the owner's questions first, then asks at most three questions at a time, the main one with why it asks, what the answer affects, options and a recommendation, and may recommend Reject. A running draft on the card shows what is decided, proposed and open.",
     n: "The worker holds no GitHub, chat or tracker tokens; nightshift posts the questions." },
   { st: "doc_checks", t: "PRD and ADR pass the document loop", who: "runner · L0–L5 for documents",
     on: ["runner", "tools", "harness", "art"],

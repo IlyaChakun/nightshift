@@ -57,5 +57,12 @@ INSERT INTO book.notes (tenant, task_id, job_id, role, kind, body, source)
 VALUES (@tenant, @task_id, @job_id, @role, @kind, @body, @source)
 RETURNING id;
 
+-- AddNoteDocument makes a note searchable as unverified (status proposed); a Verifier's note is
+-- read only by Lead and the Verifier.
+-- name: AddNoteDocument :one
+INSERT INTO book.documents (tenant, kind, source_url, title, body, visibility, status, provenance)
+VALUES (@tenant, 'note', @source_url, @title, @body, @visibility, 'proposed', @provenance)
+RETURNING id;
+
 -- name: ListNotes :many
 SELECT * FROM book.notes WHERE tenant = @tenant AND status = @status ORDER BY id;

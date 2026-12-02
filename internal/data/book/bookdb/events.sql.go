@@ -111,39 +111,6 @@ func (q *Queries) LatestEventID(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
-const listDecisions = `-- name: ListDecisions :many
-SELECT id, task_id, kind, sha, actor, card_version, reason, created_at FROM book.decisions WHERE task_id = $1 ORDER BY id
-`
-
-func (q *Queries) ListDecisions(ctx context.Context, taskID int64) ([]BookDecision, error) {
-	rows, err := q.db.Query(ctx, listDecisions, taskID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []BookDecision{}
-	for rows.Next() {
-		var i BookDecision
-		if err := rows.Scan(
-			&i.ID,
-			&i.TaskID,
-			&i.Kind,
-			&i.Sha,
-			&i.Actor,
-			&i.CardVersion,
-			&i.Reason,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTaskEvents = `-- name: ListTaskEvents :many
 SELECT id, tenant, task_id, kind, actor, payload, trace_id, created_at, job_id FROM book.events WHERE task_id = $1 ORDER BY id
 `
@@ -176,35 +143,4 @@ func (q *Queries) ListTaskEvents(ctx context.Context, taskID pgtype.Int8) ([]Boo
 		return nil, err
 	}
 	return items, nil
-}
-
-const recordDecision = `-- name: RecordDecision :one
-INSERT INTO book.decisions (task_id, kind, sha, actor, card_version, reason)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT ON CONSTRAINT decisions_once DO NOTHING
-RETURNING id
-`
-
-type RecordDecisionParams struct {
-	TaskID      int64
-	Kind        string
-	Sha         string
-	Actor       string
-	CardVersion pgtype.Int4
-	Reason      pgtype.Text
-}
-
-// RecordDecision returns no row when the same decision was already recorded (idempotent).
-func (q *Queries) RecordDecision(ctx context.Context, arg RecordDecisionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, recordDecision,
-		arg.TaskID,
-		arg.Kind,
-		arg.Sha,
-		arg.Actor,
-		arg.CardVersion,
-		arg.Reason,
-	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }

@@ -44,3 +44,17 @@ func TestReadRefusesUnknownReaders(t *testing.T) {
 		t.Fatal("a read without a tenant was served")
 	}
 }
+
+// K4: the door reads only the kinds of its fixed list; a kind outside it is refused before any
+// query runs, so a client cannot ask for hidden scenarios by name.
+func TestTheDoorReadsOnlyItsKinds(t *testing.T) {
+	ix := &Index{}
+	for _, k := range []string{"hidden_scenarios", "finding", ""} {
+		if _, err := ix.Read(t.Context(), ReaderDoor, "example-solo", "x", []string{k}, 5); err == nil {
+			t.Fatalf("the door read kind %q", k)
+		}
+	}
+	if got := visible[ReaderDoor]; len(got) != 1 || got[0] != "all" {
+		t.Fatalf("the door must read visibility all only, got %v", got)
+	}
+}

@@ -78,6 +78,8 @@ type Tenant struct {
 		Remote struct {
 			Listen string `yaml:"listen"`
 		} `yaml:"remote"`
+		// ToolsOff names the door tools this tenant does not offer.
+		ToolsOff []string `yaml:"tools_off"`
 	} `yaml:"mcp"`
 	Providers map[string][]string `yaml:"providers"`
 	OnLimit   struct {

@@ -6,6 +6,7 @@ package mcpdoor
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,6 +34,8 @@ type Backend interface {
 	Recent(ctx context.Context, since time.Time) ([]summary.TaskLine, error)
 	Digest(ctx context.Context) (summary.SentDigest, error)
 	Counters(ctx context.Context, since time.Time) (summary.Counters, error)
+	Search(ctx context.Context, words string, kinds []string, limit int) ([]doors.Found, error)
+	Memory(ctx context.Context) ([]doors.Fact, error)
 }
 
 // Tool names.
@@ -54,7 +57,18 @@ const (
 	ToolDigest   = "digest"
 	ToolCounters = "counters"
 	ToolRecent   = "recent"
+	ToolSearch   = "search"
+	ToolMemory   = "memory"
 )
+
+// Tools lists every tool name, as `mcp.tools_off` in tenant.yaml may name them.
+func Tools() []string {
+	return []string{
+		ToolTaskAdd, ToolStatus, ToolInbox, ToolReply, ToolApprove, ToolEdit, ToolReject,
+		ToolContinue, ToolRevisit, ToolCancel, ToolTimeline, ToolDigest, ToolCounters, ToolRecent,
+		ToolSearch, ToolMemory,
+	}
+}
 
 // Instructions tell a client's model how the tools fit together. MCP clients may pass them to
 // the model with the tool list; the inbox description repeats the one rule that matters most.
@@ -64,7 +78,7 @@ Workflow: task_add starts a task. Then call inbox: it lists every card that wait
 - A question: answer it with reply, in the owner's words.
 - A spec card (buttons approve, edit, reject): approve starts Builder, edit sends the spec back to Lead with a note, reject closes the task.
 - A Decision needed card of an escalated task (continue, revisit, cancel_task): continue runs it again with a fresh budget, revisit sends the spec back to Lead with a note, and the cancel tool (the cancel_task button) ends it.
-To follow up, use status (open tasks), recent (what changed, finished tasks too), task_timeline (one task's history and PR), digest and counters.
+To follow up, use status (open tasks), recent (what changed, finished tasks too), task_timeline (one task's history and PR), digest and counters. To find earlier work by its words, use search; memory shows the facts the factory keeps for this project. Both only read.
 
 Rules: call a decision tool (approve, edit, reject, continue, revisit, cancel) only on the owner's own words in this conversation, never on your own judgment. Pass the card's version exactly as inbox gave it; a card replaced since is refused, so read the inbox again and show the owner the new card. Merging to production, rollback and settings are not offered here.`
 
@@ -77,10 +91,12 @@ const (
 	maxRecentDays = 30
 )
 
-// Options tune a server. Allowed limits the tools it offers; nil offers all of them.
+// Options tune a server. Allowed limits the tools it offers; nil offers all of them. Off turns
+// tools off, as a tenant's `mcp.tools_off` does.
 type Options struct {
 	Version string
 	Allowed map[string]bool
+	Off     []string
 }
 
 type taskAddIn struct {
@@ -151,6 +167,20 @@ type recentOut struct {
 	Tasks []summary.TaskLine `json:"tasks"`
 }
 
+type searchIn struct {
+	Words string   `json:"words" jsonschema:"what to look for, in the words of the request or the result"`
+	Kinds []string `json:"kinds,omitempty" jsonschema:"only these kinds: task (a first request), task_outcome (how a task ended), note, learning; default all of them"`
+	Limit int      `json:"limit,omitempty" jsonschema:"how many hits; default 5, at most 10"`
+}
+
+type searchOut struct {
+	Hits []doors.Found `json:"hits"`
+}
+
+type memoryOut struct {
+	Entries []doors.Fact `json:"entries"`
+}
+
 type timelineEntry struct {
 	At   time.Time `json:"at"`
 	Who  string    `json:"who"`
@@ -169,7 +199,9 @@ type timelineOut struct {
 // New builds the server with the tools of the doors.
 func New(b Backend, o Options) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "nightshift", Version: o.Version}, &mcp.ServerOptions{Instructions: Instructions})
-	on := func(name string) bool { return o.Allowed == nil || o.Allowed[name] }
+	on := func(name string) bool {
+		return (o.Allowed == nil || o.Allowed[name]) && !slices.Contains(o.Off, name)
+	}
 	if on(ToolTaskAdd) {
 		mcp.AddTool(s, &mcp.Tool{Name: ToolTaskAdd, Description: "Start a task from the owner's idea. Returns the task number and title. Lead answers later with a question or a spec card: read it with inbox. Refuses an empty idea or a repository the tenant does not have."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in taskAddIn) (*mcp.CallToolResult, taskAddOut, error) {
@@ -316,6 +348,20 @@ func addReadTools(s *mcp.Server, b Backend, on func(string) bool) {
 				return nil, d, err
 			})
 	}
+	if on(ToolSearch) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolSearch, Description: "Search this project's earlier work by words: first requests of tasks, task outcomes (what was asked, the spec's criteria, how it ended, the pull request), notes and lessons. Each hit has a title, kind, source, date, a quote of at most 300 characters and unverified (true when an agent wrote it and no person approved it). Read only."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, searchOut, error) {
+				hits, err := b.Search(ctx, in.Words, in.Kinds, in.Limit)
+				return nil, searchOut{Hits: orEmpty(hits)}, err
+			})
+	}
+	if on(ToolMemory) {
+		mcp.AddTool(s, &mcp.Tool{Name: ToolMemory, Description: "Show the project memory page as chat shows it: the facts the factory keeps so the owner is not asked again, each with its source and expiry (none when pinned). Read only: the owner adds a fact with /ns remember in chat."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, memoryOut, error) {
+				entries, err := b.Memory(ctx)
+				return nil, memoryOut{Entries: orEmpty(entries)}, err
+			})
+	}
 	if on(ToolCounters) {
 		mcp.AddTool(s, &mcp.Tool{Name: ToolCounters, Description: "Count the last 24 hours: tasks created and finished, agent jobs, tokens, tokens read from the prompt cache, cost in USD, model-limit hits, and how often Lead's spec needed a correction (specs, clean, edits, revisits, escalations, Lead jobs sent back)."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, _ noIn) (*mcp.CallToolResult, summary.Counters, error) {
@@ -441,4 +487,14 @@ func (d Doors) Digest(ctx context.Context) (summary.SentDigest, error) {
 // Counters implements Backend.
 func (d Doors) Counters(ctx context.Context, since time.Time) (summary.Counters, error) {
 	return summary.Count(ctx, d.Doors.Pool, d.Tenant.Name, since)
+}
+
+// Search implements Backend.
+func (d Doors) Search(ctx context.Context, words string, kinds []string, limit int) ([]doors.Found, error) {
+	return d.Doors.Search(ctx, d.Tenant, words, kinds, limit, d.Source)
+}
+
+// Memory implements Backend.
+func (d Doors) Memory(ctx context.Context) ([]doors.Fact, error) {
+	return d.Doors.Memory(ctx, d.Tenant, d.Source)
 }

@@ -25,6 +25,9 @@ type Embedder interface {
 type Index struct {
 	Pool     *pgxpool.Pool
 	Embedder Embedder // nil: full text only
+	// Mask, when set, masks each hit's title, source and quote before the quote is cut, so a secret
+	// across the cut is masked whole; a door that sends hits off the host sets it.
+	Mask func(string) string
 }
 
 // Query asks for documents. Visible lists the visibility levels the caller may read: a
@@ -87,7 +90,11 @@ func Fuse(lists ...[]Hit) []Hit {
 	return out
 }
 
-const selectHit = `SELECT id, kind, title, source_url, left(body, 300), coalesce(quoted_at, created_at), status FROM book.documents`
+// QuoteLen caps a hit's quote in characters. The query reads the whole body, so Mask sees a
+// secret that crosses the cut whole, however long, before the quote is cut.
+const QuoteLen = 300
+
+const selectHit = `SELECT id, kind, title, source_url, body, coalesce(quoted_at, created_at), status FROM book.documents`
 
 const filter = ` WHERE tenant = $1 AND visibility = ANY($2) AND ($3::text[] IS NULL OR kind = ANY($3)) AND ($4 OR status <> 'superseded')`
 
@@ -143,6 +150,14 @@ func (ix *Index) query(ctx context.Context, sql string, args ...any) ([]Hit, err
 		if err := rows.Scan(&h.ID, &h.Kind, &h.Title, &h.Source, &h.Quote, &h.QuotedAt, &h.Status); err != nil {
 			return nil, fmt.Errorf("search: %w", err)
 		}
+		if ix.Mask != nil {
+			h.Title, h.Source, h.Quote = ix.Mask(h.Title), ix.Mask(h.Source), ix.Mask(h.Quote)
+			// A key block without its end line is no shape the masker knows: keep the text before it.
+			if i := strings.Index(h.Quote, "-----BEGIN"); i >= 0 {
+				h.Quote = h.Quote[:i]
+			}
+		}
+		h.Quote = cut(h.Quote, QuoteLen)
 		out = append(out, h)
 	}
 	if err := rows.Err(); err != nil {
@@ -200,4 +215,12 @@ func vectorText(v []float32) string {
 		parts[i] = strconv.FormatFloat(float64(f), 'g', -1, 32)
 	}
 	return "[" + strings.Join(parts, ",") + "]"
+}
+
+// cut keeps the first n characters of s.
+func cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }

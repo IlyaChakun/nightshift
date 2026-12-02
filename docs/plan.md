@@ -1,10 +1,14 @@
 # Plan
 
-The owner's one-page plan: every phase, its state and the folder that holds its work. Phase "Done" criteria: `docs/design.md`, section 22. Limit: 60 lines and 800 words.
+The owner's one-page plan: each phase, its state and folder. "Done" criteria: `docs/design.md`, section 22. Limit: 60 lines and 800 words.
 
 ## Current phase: 5 — Lead: planning and support
 
-Phases 0–4 are closed in code. The live Done checks of phases 1 and 2 passed with `make drill` on 2026-11-25 (`docs/status.md`). Open owner decisions: `docs/decisions.md`. Phase 6 ran beside phase 5's long tail (decision 16).
+Phases 0–4 are closed in code; phase 6 leftovers run beside phase 5 (decision 16). Open owner decisions: `docs/decisions.md`.
+
+## Focus until market-brain ships its first product code
+
+Owner, 2026-12-02: no new phase, stream or design section; the items in [`plan/focus.md`](plan/focus.md) stay frozen.
 
 ## Phases
 
@@ -15,20 +19,20 @@ Phases 0–4 are closed in code. The live Done checks of phases 1 and 2 passed w
 | 4 Standards and the document quality loop | closed | [`plan/phase-4/README.md`](plan/phase-4/README.md) |
 | 5 Lead: planning and support | current | [`plan/phase-5/README.md`](plan/phase-5/README.md) |
 | 6 Verifier, preview, production | Done criterion met live 2026-11-29; leftovers | [`plan/phase-6/README.md`](plan/phase-6/README.md) |
-| 7 Self-improvement | later | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
-| 8 The `team` profile | later | [`plan/phase-8/README.md`](plan/phase-8/README.md) |
-| 9 Hybrid search on | later | [`plan/phase-9/README.md`](plan/phase-9/README.md) |
-| 10 New projects, multi-repository tasks, dark mode | later | [`plan/phase-10/README.md`](plan/phase-10/README.md) |
+| 7 Self-improvement | frozen | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
+| 8 The `team` profile | frozen | [`plan/phase-8/README.md`](plan/phase-8/README.md) |
+| 9 Hybrid search on | frozen | [`plan/phase-9/README.md`](plan/phase-9/README.md) |
+| 10 New projects, multi-repository tasks, dark mode | frozen | [`plan/phase-10/README.md`](plan/phase-10/README.md) |
 
 Cross-phase owner requests:
 
 | Stream | State | Work and status |
 |---|---|---|
-| Several tenants and agent-made configuration (ADR 0015) | open | [`plan/tenants/README.md`](plan/tenants/README.md) |
-| Other doors besides Slack (ADR 0006) | open | [`plan/doors/README.md`](plan/doors/README.md) |
-| Limits and the night queue (ADR 0012) | open (L6) | [`plan/limits/README.md`](plan/limits/README.md) |
-| Short documents and their budgets (owner, 2026-11-26) | open (D2d, D3, D4) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
-| Architecture planes in code: package folders and tests (owner, 2026-11-27) | done 2026-11-28 (A7 live checks passed) | [`plan/architecture/README.md`](plan/architecture/README.md) |
+| Several tenants and agent-made configuration (ADR 0015) | open, partly frozen | [`plan/tenants/README.md`](plan/tenants/README.md) |
+| Other doors besides Slack (ADR 0006) | open, partly frozen | [`plan/doors/README.md`](plan/doors/README.md) |
+| Limits and the night queue (ADR 0012) | frozen (L6) | [`plan/limits/README.md`](plan/limits/README.md) |
+| Short documents and their budgets (owner, 2026-11-26) | frozen (D4) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
+| Architecture planes in code (owner, 2026-11-27) | done 2026-11-28 | [`plan/architecture/README.md`](plan/architecture/README.md) |
 | Go code quality (owner, 2026-11-27) | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
 | MVP validation on the Mac (owner, 2026-11-28) | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
 | Journeys before upgrades (owner, 2026-11-29) | open | [`plan/journeys/README.md`](plan/journeys/README.md) |

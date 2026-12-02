@@ -219,7 +219,7 @@ func TestAnIntentWithoutASpecIsTheRequest(t *testing.T) {
 	r.advance()
 	r.finish(r.patchFor("feature.txt", "done\n"))
 	r.advance()
-	if pr, _ := r.twin.PR("example/app", 1); pr.Body != "Intent: Add a feature\n\nAdds the feature." {
+	if pr, ok := r.twin.PR("example/app", int(r.task.PrNumber.Int32)); !ok || pr.Body != "Intent: Add a feature\n\nAdds the feature." {
 		t.Fatalf("pull request body %q", pr.Body)
 	}
 }

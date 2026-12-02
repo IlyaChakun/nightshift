@@ -36,3 +36,24 @@ func TestPartBriefLeavesOutTheCriteria(t *testing.T) {
 		t.Fatal("a brief without a spec or a part")
 	}
 }
+
+func TestIntentText(t *testing.T) {
+	long := strings.Repeat("é", maxIntentRunes+5)
+	for _, tc := range []struct{ goal, request, want string }{
+		{"Export the report\n as CSV.", "ignored", "Intent: Export the report as CSV."},
+		{"", "  Add a feature\nwith a test", "Intent: Add a feature"},
+		{"", "", ""},
+		{"Fixes #12, @alice please check `x`", "", "Intent: `Fixes #12, @alice please check 'x'`"},
+		{long, "", "Intent: " + strings.Repeat("é", maxIntentRunes) + "…"},
+	} {
+		if got := intentText(tc.goal, tc.request); got != tc.want {
+			t.Errorf("intentText(%q, %q) = %q, want %q", tc.goal, tc.request, got, tc.want)
+		}
+	}
+	if got := prBody("", "Adds it.\n"); got != "Adds it." {
+		t.Errorf("no intent: %q", got)
+	}
+	if got := prBody("Intent: x", ""); got != "Intent: x" {
+		t.Errorf("no summary: %q", got)
+	}
+}

@@ -743,9 +743,20 @@ const maxIntentRunes = 300
 // 2026-12-02): the goal of the approved spec, or the first line of the owner's request for a task
 // without one. Code writes it, so a reader sees the meaning before Builder's summary.
 func (c *Conductor) intentLine(ctx context.Context, task bookdb.BookTask) string {
-	intent := c.goalOf(ctx, task)
-	if intent == "" {
-		intent, _, _ = strings.Cut(c.requestOf(ctx, task), "\n")
+	goal := c.goalOf(ctx, task)
+	request := ""
+	if goal == "" {
+		request = c.requestOf(ctx, task)
+	}
+	return intentText(goal, request)
+}
+
+// intentText is the line itself: one line, capped, and in a code span when it holds an `@` or a
+// `#`, so a mention or "fixes #12" in the owner's words notifies nobody and closes no issue.
+func intentText(goal, request string) string {
+	intent := goal
+	if strings.TrimSpace(intent) == "" {
+		intent, _, _ = strings.Cut(strings.TrimSpace(request), "\n")
 	}
 	intent = strings.Join(strings.Fields(intent), " ")
 	if intent == "" {
@@ -754,11 +765,19 @@ func (c *Conductor) intentLine(ctx context.Context, task bookdb.BookTask) string
 	if r := []rune(intent); len(r) > maxIntentRunes {
 		intent = string(r[:maxIntentRunes]) + "…"
 	}
-	return "Intent: " + intent + "\n\n"
+	if strings.ContainsAny(intent, "@#") {
+		intent = "`" + strings.ReplaceAll(intent, "`", "'") + "`"
+	}
+	return "Intent: " + intent
 }
 
-// goalOf is the goal of the spec a task was built from: its own newest spec, or the split spec
-// that made it.
+// prBody is the body of a task's pull request: the intent line, then Builder's summary.
+func prBody(intent, summary string) string {
+	return strings.TrimSpace(strings.Join([]string{intent, strings.TrimSpace(summary)}, "\n\n"))
+}
+
+// goalOf is the goal of the spec a task was built from: the split spec that made it when the task
+// is one of several, else the task's own newest spec, the same choice as specOf.
 func (c *Conductor) goalOf(ctx context.Context, task bookdb.BookTask) string {
 	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {

@@ -107,6 +107,10 @@ const (
 // card's document is superseded. An unchanged card is left as it is, so a restart writes nothing.
 func Index(ctx context.Context, pool *pgxpool.Pool, cards []Card) (added, dropped int, err error) {
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// Two starts at once would each insert a card and miss the other's row: one at a time.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('nightshift.lessons'))`); err != nil {
+			return err
+		}
 		current, err := activeLessons(ctx, tx)
 		if err != nil {
 			return err

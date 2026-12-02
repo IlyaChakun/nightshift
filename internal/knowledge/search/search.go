@@ -180,6 +180,9 @@ func (ix *Index) hasVectors(ctx context.Context) bool {
 // embedding and the model that made it; a failed embedding leaves the row searchable by
 // full text and is not an error.
 func (ix *Index) Add(ctx context.Context, d Document) (int64, error) {
+	if d.Tenant == FactoryScope || d.Tenant == "" {
+		return 0, fmt.Errorf("search: add: tenant %q; the factory scope is written only from lesson cards", d.Tenant)
+	}
 	if d.Visibility == "" {
 		d.Visibility = "all"
 	}

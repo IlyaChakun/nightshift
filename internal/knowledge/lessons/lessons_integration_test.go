@@ -70,3 +70,26 @@ func index(t *testing.T, ix *search.Index, cards []lessons.Card, wantAdded, want
 		t.Fatalf("added %d, dropped %d, err %v; want %d and %d", added, dropped, err, wantAdded, wantDropped)
 	}
 }
+
+// Review of K6: two starts index at once and leave one active document per card; tenant code
+// cannot write the factory scope.
+func TestConcurrentStartsLeaveOneLesson(t *testing.T) {
+	ix := &search.Index{Pool: pgtest.Start(t).ServicePool(t)}
+	cards := []lessons.Card{{ID: "slow-start", Title: "A slow start", Symptom: "s", Cause: "c", Fix: "f", Notice: "n", Status: "active"}}
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { _, _, err := lessons.Index(t.Context(), ix.Pool, cards); errs <- err }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := ix.Pool.QueryRow(t.Context(), `SELECT count(*) FROM book.documents WHERE tenant = $1 AND status = 'active'`, search.FactoryScope).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d active lessons, err %v", n, err)
+	}
+	if _, err := ix.Add(t.Context(), search.Document{Tenant: search.FactoryScope, Kind: "learning", Title: "x", Body: "x"}); err == nil {
+		t.Fatal("a document was added to the factory scope outside the lesson cards")
+	}
+}

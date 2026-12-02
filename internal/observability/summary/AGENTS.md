@@ -25,3 +25,4 @@ Builds the morning summary, the digest and the `/ns status` answer for one tenan
 - `Timeline` gives one task's history for `nightshift status --task`; `reason` reads a failed job's
   `stopped` or `error` key; a new key goes there. It shows the asked `model`
   and `effort` and `usage.model`.
+- `lead.go`: Lead's spec cards (N20).

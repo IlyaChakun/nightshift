@@ -177,6 +177,94 @@ func (q *Queries) LatestDigest(ctx context.Context, tenant string) (LatestDigest
 	return i, err
 }
 
+const leadCardEvents = `-- name: LeadCardEvents :many
+SELECT e.task_id, e.kind, e.created_at,
+       coalesce(e.payload->>'event', '')::text AS move_event, coalesce(e.payload->>'to', '')::text AS to_state
+FROM book.events e
+WHERE e.tenant = $1 AND e.kind IN ('lead.spec', 'task.moved')
+  AND e.task_id IN (SELECT s.task_id FROM book.events s
+                    WHERE s.tenant = $1 AND s.kind = 'lead.spec' AND s.created_at >= $2)
+ORDER BY e.task_id, e.id
+`
+
+type LeadCardEventsParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type LeadCardEventsRow struct {
+	TaskID    pgtype.Int8
+	Kind      string
+	CreatedAt pgtype.Timestamptz
+	MoveEvent string
+	ToState   string
+}
+
+// LeadCardEvents lists, for each task that showed a spec card in the window, the card events
+// (`lead.spec`) and the moves after the first of them, oldest first. The summary walks them to say
+// which cards were clean (N20).
+func (q *Queries) LeadCardEvents(ctx context.Context, arg LeadCardEventsParams) ([]LeadCardEventsRow, error) {
+	rows, err := q.db.Query(ctx, leadCardEvents, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LeadCardEventsRow{}
+	for rows.Next() {
+		var i LeadCardEventsRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.MoveEvent,
+			&i.ToState,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const leadJobStats = `-- name: LeadJobStats :one
+SELECT
+  (SELECT count(*) FROM book.jobs j WHERE j.tenant = $1 AND j.role = 'lead' AND j.created_at >= $2)::bigint AS jobs,
+  (SELECT count(*) FROM book.events e WHERE e.tenant = $1 AND e.kind = 'lead.rejected' AND e.created_at >= $2
+     AND coalesce(e.payload->>'soft', 'false') <> 'true')::bigint AS rejected_hard,
+  (SELECT count(*) FROM book.events e WHERE e.tenant = $1 AND e.kind = 'lead.rejected' AND e.created_at >= $2
+     AND coalesce(e.payload->>'soft', 'false') = 'true')::bigint AS rejected_soft,
+  (SELECT count(*) FROM book.events e WHERE e.tenant = $1 AND e.kind = 'lead.failed' AND e.created_at >= $2)::bigint AS failed
+`
+
+type LeadJobStatsParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+type LeadJobStatsRow struct {
+	Jobs         int64
+	RejectedHard int64
+	RejectedSoft int64
+	Failed       int64
+}
+
+// LeadJobStats counts the Lead jobs queued in the window and the checks that sent a reply back
+// (`lead.rejected`, a coverage miss is soft) or ended a job without a reply (`lead.failed`).
+func (q *Queries) LeadJobStats(ctx context.Context, arg LeadJobStatsParams) (LeadJobStatsRow, error) {
+	row := q.db.QueryRow(ctx, leadJobStats, arg.Tenant, arg.Since)
+	var i LeadJobStatsRow
+	err := row.Scan(
+		&i.Jobs,
+		&i.RejectedHard,
+		&i.RejectedSoft,
+		&i.Failed,
+	)
+	return i, err
+}
+
 const listRecentTasks = `-- name: ListRecentTasks :many
 SELECT id, title, state, repo, pr_number, created_at, updated_at FROM book.tasks
 WHERE tenant = $1 AND updated_at >= $2

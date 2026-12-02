@@ -54,6 +54,8 @@ type Counters struct {
 	// session's spend hides. Claude reports them apart from Tokens; Codex counts them inside its
 	// input tokens too, so for Codex jobs they overlap Tokens.
 	CacheReadTokens int64 `json:"cache_read_tokens"`
+	// Lead is how often Lead's spec needed a correction in the window (N20).
+	Lead LeadStats `json:"lead"`
 }
 
 // Count reads the counters of the window from since.
@@ -62,8 +64,12 @@ func Count(ctx context.Context, pool *pgxpool.Pool, tenant string, since time.Ti
 	if err != nil {
 		return Counters{}, fmt.Errorf("summary: counters: %w", err)
 	}
+	lead, err := BuildLead(ctx, pool, tenant, since)
+	if err != nil {
+		return Counters{}, err
+	}
 	return Counters{
-		Since: since, TasksCreated: r.TasksCreated, TasksFinished: r.TasksFinished,
+		Lead: lead, Since: since, TasksCreated: r.TasksCreated, TasksFinished: r.TasksFinished,
 		Jobs: r.Jobs, Tokens: r.Tokens, CostUSD: r.CostUsd, LimitHits: r.LimitHits, CacheReadTokens: r.CacheReadTokens,
 	}, nil
 }

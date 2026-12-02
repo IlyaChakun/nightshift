@@ -2,7 +2,7 @@
 
 State: open
 
-Source: the owner, 2026-12-02 ("ускорить CI"), after the Mac upgrade of that day found defects only live. Measured on the 30 newest green `verify` runs (GitHub Actions jobs API, 2026-12-02 09:32 to 15:26 UTC):
+Source: the owner, 2026-12-02 (speed up CI), after the Mac upgrade of that day found defects only live. Measured on the 30 newest green `verify` runs (GitHub Actions jobs API, 2026-12-02 09:32 to 15:26 UTC):
 
 | Job | Mean | Max |
 |---|---|---|
@@ -16,3 +16,5 @@ Inside `test`: cache restore 11–24 s (the cache is ~822 MB), `make test` 58–
 What to do: a pull request restores the newest cache of `main` and saves none; `main` saves one per commit. The root step runs a test binary that the runner user built from the warm `-race` cache.
 
 Check: the `test` job time of the next 10 pull request runs against the table above, recorded here.
+
+- Run of this change (head 3b65acf, 2026-12-02 17:07 UTC): `test` 87 s, below the lowest of the 29 earlier runs (100 s); `lint` 35 s, `checks` 32 s, `engine` 80 s. The root runner tests took 2.6 s (0.5 s build, 2.1 s run) instead of 13–23 s.

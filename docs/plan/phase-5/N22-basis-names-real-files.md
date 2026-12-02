@@ -2,6 +2,8 @@
 
 State: open
 
+Built, live check pending: [N22-basis-paths.md](../../live-checks/N22-basis-paths.md). This item turns `done` when that check passes. A Lead case with `basis_paths` (`file-not-openable`) grades the same rule on the fixture.
+
 Source: owner, 2026-12-02 (protection against hallucinations); decision and research as in [N20](N20-lead-quality-numbers.md). Build after N20 and N21.
 
 Why: a recommendation or a spec must carry a basis, and `checkBasis` (`internal/control/leadreply/leadreply.go`) checks only that `checked` is not empty. Lead can name a file it never opened or that does not exist, and the owner reads "Checked:" on the card as a fact. No invented path was seen in the two real histories read; nothing would have shown one.

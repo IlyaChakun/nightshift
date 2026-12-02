@@ -476,6 +476,10 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 	if err := json.Unmarshal(job.Result, &withSpec); err != nil {
 		return c.leadFailed(ctx, task, job, "the Lead result is not JSON")
 	}
+	pathsNote, back, err := c.basisPathsStep(ctx, task, job)
+	if back || err != nil {
+		return err
+	}
 	dup, err := c.checkDuplicate(ctx, task, reply)
 	if err != nil {
 		return c.sendReplyBack(ctx, task, job, err)
@@ -488,7 +492,7 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 		return err
 	}
 	lbl := c.labelsOf(ctx, task)
-	text := replyWithOptions(reply, lbl) + duplicateText(dup, lbl)
+	text := replyWithOptions(reply, lbl) + duplicateText(dup, lbl) + pathsNote
 	// The transcript reads `text`, so the reply is not stored through appendEvent's `note`.
 	payload, _ := json.Marshal(map[string]string{"text": text}) //nolint:errchkjson // a string map always encodes
 	if err := recordJobEvent(ctx, q, task, job.ID, eventLeadReply, "lead", payload); err != nil {

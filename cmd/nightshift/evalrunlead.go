@@ -47,6 +47,9 @@ type leadEvalCase struct {
 	// somewhere in its field of the spec and no SpecLacks rule does.
 	SpecHas   []leadreply.SpecRule `yaml:"spec_has"`
 	SpecLacks []leadreply.SpecRule `yaml:"spec_lacks"`
+	// BasisPaths grades that every file the reply names as checked, or as the spec's records, exists
+	// in the fixture repository or comes with the reply (the conductor's check of plan item N22).
+	BasisPaths bool `yaml:"basis_paths"`
 }
 
 // conversation is the prompt text of a case: its earlier turns, then the owner's last message.
@@ -207,6 +210,11 @@ func runLeadCase(ctx context.Context, h harness.Harness, v *config.Validator, c 
 	if _, failed := verdict["error"]; !failed && len(c.SpecHas)+len(c.SpecLacks) > 0 {
 		if err := leadreply.CheckSpec(res.Output, c.SpecHas, c.SpecLacks); err != nil {
 			verdict["error"] = err.Error()
+		}
+	}
+	if _, failed := verdict["error"]; !failed && c.BasisPaths {
+		if missing := dispatch.MissingPaths(res.Output, func(p string) bool { _, err := os.Stat(filepath.Join(work, p)); return err == nil }); len(missing) > 0 {
+			verdict["error"] = "basis names files the repository does not have: " + strings.Join(missing, ", ")
 		}
 	}
 	_, bad := verdict["error"]

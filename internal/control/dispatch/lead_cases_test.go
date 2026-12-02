@@ -3,6 +3,7 @@ package dispatch
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -32,6 +33,8 @@ type leadCase struct {
 	// SpecHas and SpecLacks grade the spec in code (leadreply.CheckSpec).
 	SpecHas   []leadreply.SpecRule `yaml:"spec_has"`
 	SpecLacks []leadreply.SpecRule `yaml:"spec_lacks"`
+	// BasisPaths: every file the reply names exists in evals/lead/repo or comes with the reply.
+	BasisPaths bool `yaml:"basis_paths"`
 }
 
 // TestLeadCasesPinTheChatRules replays the frozen cases without a model: the reference reply
@@ -70,6 +73,10 @@ func checkLeadCase(t *testing.T, v *config.Validator, c leadCase) {
 	}
 	if _, out := splitObservable([]byte(c.Good)); len(out) > 0 {
 		t.Fatalf("the reference reply has hidden scenarios a browser cannot check: %v", out)
+	}
+	if c.BasisPaths {
+		checkBasisPathsCase(t, v, c)
+		return
 	}
 	if len(c.SpecHas)+len(c.SpecLacks) > 0 {
 		checkSpecCase(t, v, c)
@@ -223,5 +230,24 @@ func checkCorrectionCase(t *testing.T, v *config.Validator, c leadCase) {
 	}
 	if err := leadreply.CheckCorrection([]byte(c.Bad), c.Keep, c.Drop); err == nil || !strings.Contains(err.Error(), c.BadError) {
 		t.Fatalf("the bad reply gave %v, want %q", err, c.BadError)
+	}
+}
+
+// checkBasisPathsCase: the reference reply names only files the fixture repository has; the bad one
+// is well-formed and names one it does not.
+func checkBasisPathsCase(t *testing.T, v *config.Validator, c leadCase) {
+	t.Helper()
+	exists := func(p string) bool {
+		_, err := os.Stat(filepath.Join("../../../evals/lead/repo", p))
+		return err == nil
+	}
+	if missing := MissingPaths([]byte(c.Good), exists); len(missing) > 0 {
+		t.Fatalf("the reference reply names files the fixture lacks: %v", missing)
+	}
+	if _, err := leadreply.Check(v, []byte(c.Bad)); err != nil {
+		t.Fatalf("the bad reply of a basis case must pass the chat rules: %v", err)
+	}
+	if missing := MissingPaths([]byte(c.Bad), exists); len(missing) == 0 || !strings.Contains(strings.Join(missing, ","), c.BadError) {
+		t.Fatalf("the bad reply names missing files %v, want %q", missing, c.BadError)
 	}
 }

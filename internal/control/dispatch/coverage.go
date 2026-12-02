@@ -249,8 +249,14 @@ func (c *Conductor) coverageStep(ctx context.Context, task bookdb.BookTask, job 
 // sendReplyBackSoft sends a reply back for the coverage check. It is recorded as a soft rejection:
 // it never uses up the one correction that the other checks get, and it never ends the job.
 func (c *Conductor) sendReplyBackSoft(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, why error) error {
+	return c.sendBackSoft(ctx, task, job, why, false)
+}
+
+// sendBackSoft is sendReplyBackSoft for either soft check: paths marks a send-back of the basis-path
+// check, which has its own count, so neither check uses up the other's one correction.
+func (c *Conductor) sendBackSoft(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, why error, paths bool) error {
 	q := bookdb.New(c.Pool)
-	payload, _ := json.Marshal(map[string]any{"text": why.Error(), "soft": true}) //nolint:errchkjson // a string map always encodes
+	payload, _ := json.Marshal(map[string]any{"text": why.Error(), "soft": true, "paths": paths}) //nolint:errchkjson // a string map always encodes
 	if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{
 		Tenant: task.Tenant, TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: eventLeadRejected, Actor: "system", Payload: payload,
 	}); err != nil {
@@ -275,7 +281,7 @@ func softRejectionsAfterOwner(events []bookdb.BookEvent) int {
 		switch {
 		case e.Kind == "task_created" || e.Kind == "owner_message" || e.Kind == eventResearchRequested:
 			return n
-		case e.Kind == eventLeadRejected && isSoft(e):
+		case e.Kind == eventLeadRejected && isSoft(e) && !isPathRejection(e):
 			n++
 		}
 	}

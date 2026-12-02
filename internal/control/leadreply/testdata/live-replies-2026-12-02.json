@@ -1,0 +1,241 @@
+[
+ {
+  "job": 135,
+  "reply": {
+   "type": "question",
+   "text": "1) Разбиение логично: у фаз 1–4 есть цель и «Готово», но цель фазы 3 описывает всю v0.2, а не фазу. 2) Информации хватает, кроме границы MVP: сейчас MVP включает агентов и утренний бриф (фаза 4), это шире «мониторинга». Сроки и вход уберу в спеке. Где заканчивается MVP? Потом пришлю спек.",
+   "understood": "Ревью плана MVP: убрать сроки, вынести вход после MVP, сохранить поле владельца; MVP: мониторинг акций и портфеля одного пользователя; итог: PR и список.",
+   "basis": {
+    "checked": [
+     "roadmap/README.md, раздел 2",
+     "phase-1…4/plan.md",
+     "project-context.md",
+     "overview.md, часть 11"
+    ],
+    "confidence": "medium",
+    "inferred": [
+     "«мониторинг» исключает бриф"
+    ]
+   },
+   "draft": "Decided: все провайдеры в MVP — моки (project-context).\nProposed: убрать колонку «Дни», итоги и сроки из roadmap, планов фаз, overview, audit, project-context.\nProposed: шаг 0.1.2 «Вход» и Zitadel — после MVP; `tenant_id` и `user_id` в таблицах остаются.\nProposed: сценарий «вход» в Playwright шага 0.1.6 заменить на открытие приложения.\nProposed: цель фазы 3 переписать под саму фазу.\nOpen: граница MVP.\nOpen до старта: машина прода, бюджет LLM продукта, 20–30 эталонных вопросов.",
+   "options": [
+    {
+     "label": "Фазы 1–3: портфель, график, чат; агенты и бриф после MVP"
+    },
+    {
+     "label": "Фазы 1–4 как сейчас, только без входа"
+    }
+   ],
+   "recommended": 0
+  }
+ },
+ {
+  "job": 137,
+  "reply": {
+   "type": "question",
+   "text": "Принял: MVP — фазы 1–3, прод не нужен, бюджет LLM и эталонные вопросы останутся вопросами к тебе. Нашёл конфликт: шаг 0.1.6 (выпуск с поэтапной раскаткой, автооткатом и preview на каждый PR) требует кластера, а не docker compose. Что с ним? Потом спрошу, кто мержит PR, и пришлю спек.",
+   "understood": "Правка плана: MVP — фазы 1–3 локально в docker compose, без сроков и входа, поле владельца остаётся; итог — PR и список вопросов.",
+   "basis": {
+    "checked": [
+     "phase-2/plan.md, шаг 0.1.6",
+     "phase-1/plan.md, шаг 0.1.1",
+     "roadmap/README.md, MVP"
+    ],
+    "confidence": "high",
+    "inferred": [
+     "флаги нужны по правилу «код за флагом»"
+    ]
+   },
+   "draft": "Решено: MVP = фазы 1–3; агенты и бриф (фаза 4) — после MVP.\nРешено: вход и Zitadel — после MVP; `tenant_id` и `user_id` в таблицах остаются.\nРешено: дни и сроки убрать из всех файлов.\nРешено: MVP запускается локально через docker compose; прод позже.\nПредложено: шаг 0.1.1 — «приложение в docker compose» вместо «в проде».\nПредложено: цель фазы 3 переписать под саму фазу.\nОткрыто: судьба шага 0.1.6.\nОткрыто до старта (вопросы тебе): бюджет LLM, 20–30 эталонных вопросов, машина прода.",
+   "options": [
+    {
+     "label": "0.1.6 после MVP; флаги и Playwright остаются в MVP"
+    },
+    {
+     "label": "0.1.6 в MVP на локальном Kubernetes"
+    }
+   ],
+   "recommended": 0
+  }
+ },
+ {
+  "job": 139,
+  "reply": {
+   "type": "blocker_or_summary",
+   "text": "Понял: этот PR сам не мержу, жду твоего ок после дифа. Спек — одна задача, один PR в `docs/`: MVP = фазы 1–3, сроки убраны везде, вход и шаг 0.1.6 после MVP, флаги и Playwright остаются в MVP, цель фазы 3 переписана, список «до старта» с вопросами тебе. Дальше: Approve, Builder откроет PR.",
+   "understood": "Правка плана одним PR: MVP это фазы 1–3 локально в compose, без сроков, входа и выпуска 0.1.6; поле владельца остаётся; мержишь ты.",
+   "basis": {
+    "checked": [
+     "roadmap/README.md, раздел 2 и 2.1",
+     "phase-1…3/plan.md",
+     "project-context.md",
+     "AGENTS.md, команды"
+    ],
+    "confidence": "high"
+   },
+   "spec_ready": true,
+   "spec": {
+    "title": "docs: narrow the MVP to phases 1-3",
+    "goal": "g", "prd_path": "docs/prd/mvp-plan-cleanup.md",
+    "acceptance_criteria": [
+     {
+      "id": "AC-1",
+      "given": "a",
+      "when": "b",
+      "then": "c"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "T-1",
+      "title": "t"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "job": 141,
+  "reply": {
+   "type": "blocker_or_summary",
+   "text": "Повторяю спек, твои решения учтены. Одна задача, один PR в `docs/`, 9 критериев: MVP = фазы 1–3 локально в docker compose; сроки убраны; вход и шаг 0.1.6 уходят в фазу 4; флаги и Playwright остаются в MVP; поле владельца сохранено; цель фазы 3 переписана; список «до старта» с вопросами к тебе. Дальше: ты жмёшь Approve, Builder открывает PR, мержишь ты.",
+   "understood": "Правка плана одним PR: MVP = фазы 1–3 в docker compose, без сроков, входа и выпуска 0.1.6, поле владельца остаётся; мержишь ты после дифа.",
+   "basis": {
+    "checked": [
+     "roadmap/README.md, sections 1.2, 2, 2.1",
+     "phase-1…4/plan.md",
+     "project-context.md",
+     "overview.md"
+    ],
+    "confidence": "high"
+   },
+   "spec_ready": true,
+   "spec": {
+    "title": "docs: narrow the MVP to phases 1-3",
+    "goal": "g", "prd_path": "docs/prd/mvp-plan-cleanup.md",
+    "acceptance_criteria": [
+     {
+      "id": "AC-1",
+      "given": "a",
+      "when": "b",
+      "then": "c"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "T-1",
+      "title": "t"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "job": 142,
+  "reply": {
+   "type": "blocker_or_summary",
+   "text": "Спек ниже, всё сказанное тобой учтено. Одна задача, один PR только в `docs/` и `AGENTS.md`, 12 критериев: MVP = фазы 1–3 локально в docker compose; вход, шаг 0.1.6, агенты и бриф — в фазе 4; флаги и Playwright в MVP; поле владельца остаётся; сроки убраны; список «до старта» с вопросами тебе. Дальше: Approve → Builder открывает PR, мержишь ты.",
+   "understood": "Правка плана одним PR: MVP — мониторинг акций и портфеля одного пользователя (фазы 1–3, docker compose), без сроков, входа и 0.1.6; мержишь ты.",
+   "basis": {
+    "checked": [
+     "roadmap/README.md, sections 1–2.1",
+     "phase-1…4/plan.md",
+     "project-context.md",
+     "grep: days and weeks across docs"
+    ],
+    "confidence": "high"
+   },
+   "spec_ready": true,
+   "spec": {
+    "title": "docs: narrow the MVP to phases 1-3",
+    "goal": "g", "prd_path": "docs/prd/mvp-plan-cleanup.md",
+    "acceptance_criteria": [
+     {
+      "id": "AC-1",
+      "given": "a",
+      "when": "b",
+      "then": "c"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "T-1",
+      "title": "t"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "job": 143,
+  "reply": {
+   "type": "blocker_or_summary",
+   "text": "Учёл: `AGENTS.md` не трогаю, PR меняет только `docs/`. В `AGENTS.md` устарели две вещи: строка команд (`preview`, `release`, `rollback` нужны для прода и шага 0.1.6, выпуска с автооткатом) и ссылка на `docs/roadmap.md`, которого больше нет. Обе стали пунктами списка «До старта разработки». Остальное как было. Дальше: Approve → Builder открывает PR, мержишь ты.",
+   "understood": "Правка плана одним PR только в docs/: MVP — фазы 1–3 в docker compose, без сроков, входа и 0.1.6; AGENTS.md не трогать; мержишь ты.",
+   "basis": {
+    "checked": [
+     "AGENTS.md, commands and roadmap link",
+     "roadmap/README.md, sections 1–2.1",
+     "phase-1…4/plan.md",
+     "grep: days and weeks in docs"
+    ],
+    "confidence": "high"
+   },
+   "spec_ready": true,
+   "spec": {
+    "title": "docs: narrow the MVP to phases 1-3",
+    "goal": "g", "prd_path": "docs/prd/mvp-plan-cleanup.md",
+    "acceptance_criteria": [
+     {
+      "id": "AC-1",
+      "given": "a",
+      "when": "b",
+      "then": "c"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "T-1",
+      "title": "t"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "job": 144,
+  "reply": {
+   "type": "blocker_or_summary",
+   "text": "Спек обновлён по твоей правке: PR меняет только `docs/`, `AGENTS.md` не трогает (как в застрявшей задаче #1030). Устаревшая строка команд и ссылка на `docs/roadmap.md` стали пунктами списка «Что нужно до старта разработки», рядом с вопросами тебе. Остальное без изменений. Дальше: Approve → Builder открывает PR от main после #15, мержишь ты.",
+   "understood": "Один PR только в docs/: MVP — фазы 1–3 локально в docker compose, без сроков, входа и шага 0.1.6; поле владельца остаётся; мержишь ты.",
+   "basis": {
+    "checked": [
+     "docs/roadmap/README.md, sections 2, 2.1",
+     "docs/audit.md",
+     "docs/overview.md, MVP steps",
+     "grep: 0.1.2, 0.1.6, Zitadel"
+    ],
+    "confidence": "high"
+   },
+   "spec_ready": true,
+   "spec": {
+    "title": "docs: narrow the MVP to phases 1-3",
+    "goal": "g", "prd_path": "docs/prd/mvp-plan-cleanup.md",
+    "acceptance_criteria": [
+     {
+      "id": "AC-1",
+      "given": "a",
+      "when": "b",
+      "then": "c"
+     }
+    ],
+    "tasks": [
+     {
+      "id": "T-1",
+      "title": "t"
+     }
+    ]
+   }
+  }
+ }
+]

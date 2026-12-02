@@ -42,7 +42,12 @@ func (c *Conductor) building(ctx context.Context, t config.Tenant, task bookdb.B
 		return fmt.Errorf("conductor: jobs of task %d: %w", task.ID, err)
 	}
 	if len(jobs) == 0 || jobs[len(jobs)-1].ConsumedAt.Valid {
-		return c.enqueueBuilder(ctx, task)
+		err := c.enqueueBuilder(ctx, task)
+		if errors.Is(err, errNoBuilder) || errors.Is(err, routing.ErrNoProvider) {
+			// A configuration gap does not heal by waiting: the owner hears of it at once (2026-12-02).
+			return c.escalateTask(ctx, t, task, flow.Escalate, "no Builder can run this task: "+strings.TrimPrefix(err.Error(), "conductor: ")+"; give the tenant a primary builder provider (or let the task use a fallback one), then Continue")
+		}
+		return err
 	}
 	last := jobs[len(jobs)-1]
 	switch last.State {
@@ -75,7 +80,45 @@ func (c *Conductor) jobFailed(ctx context.Context, t config.Tenant, task bookdb.
 	if job.ExitReason.String == exitBudget {
 		e = flow.BudgetExhausted
 	}
+	if reason := c.workerError(ctx, task, job); reason != "" {
+		why += ": " + reason
+	}
 	return c.escalate(ctx, t, task, job, e, why)
+}
+
+// workerErrorLen bounds the worker's reason in the owner's card.
+const workerErrorLen = 300
+
+// workerError is the first line of the reason the worker gave for the job's failure (its last
+// `worker.job.error` event since the job was queued), such as the install host the proxy
+// refused, so the owner does not read only "ended with error". Empty when there is none.
+func (c *Conductor) workerError(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) string {
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		c.log().WarnContext(ctx, "worker error not read", "task", task.ID, "error", err)
+		return ""
+	}
+	for _, e := range slices.Backward(events) {
+		if e.CreatedAt.Time.Before(job.CreatedAt.Time) {
+			return ""
+		}
+		if e.Kind != "worker.job.error" || e.Actor != "worker:"+job.Role {
+			continue
+		}
+		var p struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(e.Payload, &p) != nil {
+			return ""
+		}
+		line, _, _ := strings.Cut(strings.TrimSpace(p.Error), "\n")
+		line = strings.TrimPrefix(line, "runner: ")
+		if r := []rune(line); len(r) > workerErrorLen {
+			line = string(r[:workerErrorLen]) + "…"
+		}
+		return line
+	}
+	return ""
 }
 
 // exitBudget is the exit reason of a job its budget stopped (jobsapi, harness.ExitBudget).
@@ -382,12 +425,15 @@ func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.B
 	return head, nil
 }
 
+// errNoBuilder means the factory has no builder role.
+var errNoBuilder = errors.New("conductor: no builder role")
+
 // enqueueBuilder queues the next Builder job: the task, the findings it must fix and the
 // harness session of the earlier rounds.
 func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) error {
 	role, ok := c.Roles["builder"]
 	if !ok {
-		return errors.New("conductor: no builder role")
+		return errNoBuilder
 	}
 	choice, err := c.Router.ChooseFor(ctx, "builder", c.fallbackOK(task))
 	if err != nil {

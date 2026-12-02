@@ -69,7 +69,27 @@ func (d Doctor) Run() []Result {
 		out = append(out, d.ci(project))
 	}
 	out = append(out, d.secrets()...)
+	out = append(out, d.privateFiles()...)
 	return append(out, d.readiness(project)...)
+}
+
+// privateLooking are files that usually hold one person's local context or secrets; in a public
+// repository anyone reads them, and agents read them as instructions.
+var privateLooking = []string{"CLAUDE.local.md", "AGENTS.local.md", ".claude/settings.local.json", ".env", ".env.local", "id_rsa", "id_ed25519", ".npmrc", ".netrc"}
+
+// privateFiles warns about files in the checkout that look personal. It cannot see whether the
+// repository is public, so it says what to check.
+func (d Doctor) privateFiles() []Result {
+	var found []string
+	for _, f := range privateLooking {
+		if exists(d.Repo, f) {
+			found = append(found, f)
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return []Result{{"personal files", Warn, "in the checkout: " + strings.Join(found, ", ") + "; if they are committed, anyone who can read the repository reads them", "remove them from the repository (and its history if they held a secret), or keep the repository private"}}
 }
 
 // Failed reports whether any check failed.
@@ -124,6 +144,7 @@ func (d Doctor) tools(p projectFile, ok bool) []Result {
 	if file := d.toolchainFile(); file != "" {
 		// The worker has no language toolchain of its own: mise installs the pinned one before each job.
 		out = append(out, Result{Name: "toolchain", Status: OK, Detail: "pinned by " + file + "; mise installs it before each job"})
+		out = append(out, d.toolchainLock(file)...)
 		need = append(need, "mise")
 		if first := strings.Fields(p.Verify); len(first) > 0 && first[0] == "make" {
 			need = append(need, "make")
@@ -149,6 +170,16 @@ func (d Doctor) tools(p projectFile, ok bool) []Result {
 		}
 	}
 	return out
+}
+
+// toolchainLock warns when a mise config has no lockfile: the tool archives then carry no
+// checksum pin (ADR 0030). mise reads `mise.lock` for both `mise.toml` and `.mise.toml`, never a
+// `.mise.lock`; a `.tool-versions` alone gets no lockfile from mise, so it is not warned.
+func (d Doctor) toolchainLock(file string) []Result {
+	if file == ".tool-versions" || exists(d.Repo, "mise.lock") {
+		return nil
+	}
+	return []Result{{"toolchain lock", Warn, "no mise.lock: tool downloads are not pinned by checksum", "run `mise lock --platform linux-x64,linux-arm64` plus your own machine's platform and commit `mise.lock`"}}
 }
 
 // toolchainFiles are the files that pin a project's toolchain for mise.

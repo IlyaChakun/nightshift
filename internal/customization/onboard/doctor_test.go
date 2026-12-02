@@ -53,7 +53,7 @@ func TestDoctorPassesAConnectedProject(t *testing.T) {
 	t.Parallel()
 	repo := fstest.MapFS{
 		".nightshift/project.yaml": file(validProject + "instructions: [AGENTS.md, docs/how-we-work.md]\n"), ".nightshift/blast-radius.yaml": file(blastRules), "AGENTS.md": file("x"), ".golangci.yml": file("x"),
-		"mise.toml": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"), onboard.HowWeWork: file("x"),
+		"mise.toml": file("x"), "mise.lock": file("x"), ".github/workflows/ci.yml": file("x"), "SECURITY.md": file("x"), onboard.HowWeWork: file("x"),
 	}
 	rs := doctor(repo, "", "", "chat-app").Run()
 	if onboard.Failed(rs) {
@@ -117,6 +117,21 @@ func TestDoctorAcceptsAPinnedToolchainAndWarnsOnAStackWithoutAPack(t *testing.T)
 	rs := d.Run()
 	if r, _ := byName(rs, "toolchain"); r.Status != onboard.OK || !strings.Contains(r.Detail, "mise.toml") {
 		t.Fatalf("toolchain: %+v\n%s", r, onboard.Format(rs))
+	}
+	if r, ok := byName(rs, "toolchain lock"); !ok || r.Status != onboard.Warn || !strings.Contains(r.Fix, "mise lock") {
+		t.Fatalf("toolchain lock: %+v", r)
+	}
+	locked := fstest.MapFS{".nightshift/project.yaml": repo[".nightshift/project.yaml"], "x": repo["x"], "mise.toml": repo["mise.toml"], "mise.lock": file("[tools]\n")}
+	lockedRun := doctor(locked, "cargo", "", "chat-app").Run()
+	if r, _ := byName(lockedRun, "toolchain"); r.Status != onboard.OK {
+		t.Fatalf("toolchain with a lock: %+v", r)
+	}
+	if _, ok := byName(lockedRun, "toolchain lock"); ok {
+		t.Fatal("a committed mise.lock was still reported")
+	}
+	dotLock := fstest.MapFS{".nightshift/project.yaml": repo[".nightshift/project.yaml"], "x": repo["x"], "mise.toml": repo["mise.toml"], ".mise.lock": file("[tools]\n")}
+	if _, ok := byName(doctor(dotLock, "cargo", "", "chat-app").Run(), "toolchain lock"); !ok {
+		t.Fatal("a .mise.lock, which mise never reads, silenced the warning")
 	}
 	if r, ok := byName(rs, "stack rust"); !ok || r.Status != onboard.Warn || !strings.Contains(r.Fix, ".nightshift/stacks/rust") {
 		t.Fatalf("stack rust: %+v", r)
@@ -211,6 +226,16 @@ func TestDoctorWarnsAboutAStackWithoutItsFiles(t *testing.T) {
 	repo["go.mod"] = file("module x\n")
 	if _, ok := byName(d.Run(), "stack go"); ok {
 		t.Fatal("a present stack needs no warning")
+	}
+}
+
+// Regression (a tenant repository went public, 2026-11-29): the doctor said nothing about
+// files that look personal.
+func TestDoctorWarnsAboutPersonalLookingFiles(t *testing.T) {
+	t.Parallel()
+	repo := fstest.MapFS{".nightshift/project.yaml": file(validProject), ".nightshift/blast-radius.yaml": file(blastRules), "CLAUDE.local.md": file("x"), ".env": file("x")}
+	if r, ok := byName(doctor(repo, "", "", "inbox").Run(), "personal files"); !ok || r.Status != onboard.Warn || !strings.Contains(r.Detail, "CLAUDE.local.md, .env") {
+		t.Fatalf("personal files: %+v", r)
 	}
 }
 

@@ -77,10 +77,13 @@ When a project pins its tools (`mise.toml`), the worker asks the `toolchain` ser
 `mise install` before the agent starts (ADR 0010). The service is the only container that reaches the
 tool hosts, through its own proxy `egress-install` and the allowlist `deploy/egress-install-acl.yaml`
 (Go tools built from source come through `modcache`).
-If a job fails with "toolchain install failed", read the output in the job's error, then
-`docker compose logs toolchain egress-install`. A denied host means the tool comes from a host that
-is not in that allowlist (Java and Rust hosts are added here, per instance, with the first such
-project). Add it to `egress-install-acl.yaml`, never to `egress-acl.yaml`, which belongs to the agent.
+If a job fails with "toolchain install failed", the owner's card names the hosts whose downloads
+failed ("downloads failed from ..."; the `toolchain` service only, not a worker that runs mise itself); the full output is in `docker compose logs toolchain egress-install`.
+A host refused by the proxy is not in that allowlist (Java and Rust hosts are added here, per
+instance, with the first such project). A new host is the owner's decision (`docs/decisions.md`); then
+add it to `egress-install-acl.yaml`, never to `egress-acl.yaml`, which belongs to the agent. mise
+resolves only the worker's own platform (ADR 0030), so a request for a musl, macOS or Windows build
+means a project setting asks for it.
 Installed tools live in the `agent-home` volume, one directory per tenant (`tenants/<tenant>`), and survive restarts. Two tenants that pin the same tool versions install them twice.
 
 ## Copies of repository mirrors

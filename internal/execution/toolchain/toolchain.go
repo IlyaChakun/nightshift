@@ -11,10 +11,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -108,6 +111,9 @@ func (s *Server) install(w http.ResponseWriter, r *http.Request) {
 	resp := Response{Output: tail(out)}
 	if err != nil {
 		resp.Error = err.Error()
+		if hosts := failedHosts(out); len(hosts) > 0 {
+			resp.Error += "; downloads failed from " + strings.Join(hosts, ", ") + " (a host missing from deploy/egress-install-acl.yaml is refused by the install proxy)"
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp) //nolint:errchkjson // a plain struct always encodes; a write error means the client is gone
@@ -226,6 +232,7 @@ func (s *Server) mise(ctx context.Context, dir string) ([]byte, error) {
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"), //nolint:forbidigo // mise needs the service's PATH
 		"HOME=" + s.homeOf(dir), "MISE_YES=1", "MISE_TRUSTED_CONFIG_PATHS=" + dir,
+		"MISE_LOCKFILE_PLATFORMS=" + LockPlatform(),
 		"HTTPS_PROXY=" + os.Getenv("HTTPS_PROXY"), //nolint:forbidigo // the install proxy is the service's own way out
 		"NO_PROXY=" + os.Getenv("NO_PROXY"),       //nolint:forbidigo // same
 		"GOPROXY=" + os.Getenv("GOPROXY"),         //nolint:forbidigo // tools built by Go come from the module cache, as in the worker
@@ -235,6 +242,39 @@ func (s *Server) mise(ctx context.Context, dir string) ([]byte, error) {
 	}
 	err := cmd.Run()
 	return out.Bytes(), err
+}
+
+// LockPlatform is the one platform mise resolves when it writes a lockfile during the install.
+// The runner throws that file away before the agent starts (runner.restoreToolLocks), so the
+// other platforms mise would add by default (musl, macOS, Windows) only cost downloads from hosts
+// the worker never needs; Node's musl builds, for one, live on a host of their own.
+func LockPlatform() string {
+	if runtime.GOARCH == "amd64" {
+		return "linux-x64"
+	}
+	return "linux-" + runtime.GOARCH
+}
+
+// failedURL finds the URLs in the install output.
+var failedURL = regexp.MustCompile(`https?://[^\s"'<>]+`)
+
+// failedHosts names the hosts of the URLs on the output lines that report a failure, so a job
+// that a refused host stopped says which host it was.
+func failedHosts(out []byte) []string {
+	var hosts []string
+	for line := range strings.Lines(string(out)) {
+		low := strings.ToLower(failedURL.ReplaceAllString(line, "")) // a word inside a URL is not a failure
+		if !strings.Contains(low, "fail") && !strings.Contains(low, "error") && !strings.Contains(low, "denied") && !strings.Contains(low, "refused") {
+			continue
+		}
+		for _, raw := range failedURL.FindAllString(line, -1) {
+			raw = strings.TrimRight(raw, ").,;:")
+			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" && !slices.Contains(hosts, u.Hostname()) {
+				hosts = append(hosts, u.Hostname())
+			}
+		}
+	}
+	return hosts
 }
 
 func tail(b []byte) string {

@@ -72,4 +72,5 @@ type PRActivity struct {
 	Created time.Time `json:"created"`
 	HeadSHA string    `json:"head_sha,omitempty"`
 	Labels  []string  `json:"labels,omitempty"`
+	Author  string    `json:"author,omitempty"` // the code host login that opened it
 }

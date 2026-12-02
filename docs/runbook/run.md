@@ -24,7 +24,7 @@ Stop with `docker compose stop` (state stays in the `pgdata` volume) or `down`. 
 
 ## The conductor
 
-`nightshift serve` runs the conductor (queued task → Builder → pull request → merge). Compose passes `--repos /repos`; the conductor stays off until it has a GitHub credential. The repository needs a CI check on pull requests: the conductor waits until one reports.
+`nightshift serve` runs the conductor (queued task → Builder → pull request → merge). Compose passes `--repos /repos`; the conductor stays off until it has a GitHub credential. The repository needs a CI check on pull requests: the conductor waits until one reports. When none reports within 30 minutes, or the code host refuses to start the runs for the account (billing, a spending limit), you get one card with that cause; the task waits in checks, with no Builder round, and goes on once CI reports after your fix.
 
 ### GitHub credential
 
@@ -39,7 +39,7 @@ A fine-grained token in `deploy/secrets/github_token` (same permissions) also wo
 
 ### Queue, cancel and schedule tasks
 
-The conductor checks for work every 15 seconds; with a Lead provider a chat idea goes through spec approval.
+The conductor checks for work every 15 seconds; a chat idea goes through Lead and spec approval; a tenant without a Lead provider gets a card that says so, and the task is canceled.
 
 | Do | Command |
 |---|---|

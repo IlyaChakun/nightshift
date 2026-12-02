@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,9 @@ type prFacts struct {
 	Since time.Time
 	// CI is the CI of each pull request's head, by prKey; a missing key means not read.
 	CI map[string]codehost.CIResult
+	// Trusted says whether a pull request's author may give the factory work: the tenant's
+	// owner and approvers and bots (the factory's App among them). Nil trusts every author.
+	Trusted func(login string) bool
 	// CIErr holds the read errors, by prKey; such a pull request waits for a later run.
 	CIErr map[string]error
 	// Reads is true when code read CI in this run.
@@ -133,7 +137,7 @@ func planHealthTasks(h *summary.Health, have []healthTask, taken map[string]bool
 		}
 	}
 	if h.PRsErr == nil {
-		for _, pr := range idleCandidates(h, taken, facts.Since) {
+		for _, pr := range idleCandidates(h, taken, facts.Since, facts.Trusted) {
 			key := prKey(pr)
 			text, ok := prTaskText(h, pr, facts)
 			if !ok {
@@ -148,12 +152,14 @@ func planHealthTasks(h *summary.Health, have []healthTask, taken map[string]bool
 }
 
 // idleCandidates are the idle pull requests a health task may be about: not a draft, not one a
-// task already owns, not on hold, and opened after a person first gave the tenant work.
-func idleCandidates(h *summary.Health, taken map[string]bool, since time.Time) []summary.PRActivity {
+// task already owns, not on hold, opened by a trusted author (nil trusts all), and opened after
+// a person first gave the tenant work.
+func idleCandidates(h *summary.Health, taken map[string]bool, since time.Time, trusted func(string) bool) []summary.PRActivity {
 	var out []summary.PRActivity
 	for _, pr := range h.Idle {
 		switch {
 		case pr.Draft, taken[fmt.Sprintf("%s#%d", pr.Repo, pr.Number)], onHold(pr):
+		case trusted != nil && !trusted(pr.Author): // an outside contributor's pull request is not the factory's work
 		case since.IsZero(), pr.Created.IsZero(), pr.Created.Before(since):
 		default:
 			out = append(out, pr)
@@ -246,7 +252,7 @@ func (h *HealthTasks) Run(ctx context.Context, t config.Tenant) error {
 		return fmt.Errorf("health tasks: %w", err)
 	}
 	have, taken, since := readHealthTasks(tasks)
-	facts := h.readFacts(ctx, health, have, taken, since)
+	facts := h.readFacts(ctx, health, have, taken, since, trustedAuthors(t.People.Owner.GitHub, t.People.Approvers))
 	plan := planHealthTasks(health, have, taken, facts, maxHealthNew)
 	var errs error
 	for _, n := range plan.Create {
@@ -290,8 +296,8 @@ func readHealthTasks(tasks []bookdb.BookTask) (have []healthTask, taken map[stri
 }
 
 // readFacts reads the CI of the idle pull requests a task may be about, at most maxCIReads.
-func (h *HealthTasks) readFacts(ctx context.Context, health *summary.Health, have []healthTask, taken map[string]bool, since time.Time) prFacts {
-	f := prFacts{Since: since, CI: map[string]codehost.CIResult{}, CIErr: map[string]error{}}
+func (h *HealthTasks) readFacts(ctx context.Context, health *summary.Health, have []healthTask, taken map[string]bool, since time.Time, trusted func(string) bool) prFacts {
+	f := prFacts{Since: since, Trusted: trusted, CI: map[string]codehost.CIResult{}, CIErr: map[string]error{}}
 	if h.Checks == nil || health.PRsErr != nil {
 		return f
 	}
@@ -301,7 +307,7 @@ func (h *HealthTasks) readFacts(ctx context.Context, health *summary.Health, hav
 		known[t.Key] = true
 	}
 	reads := 0
-	for _, pr := range idleCandidates(health, taken, since) {
+	for _, pr := range idleCandidates(health, taken, since, trusted) {
 		key := prKey(pr)
 		if known[key] {
 			continue // it has its task already: a read would change nothing
@@ -336,4 +342,19 @@ func (h *HealthTasks) log() *slog.Logger {
 		return h.Log
 	}
 	return slog.Default()
+}
+
+// trustedAuthors says whose pull requests are the factory's work: the owner, approvers named by
+// login, and bots. An approver given as a team or as CODEOWNERS cannot be resolved to logins
+// here, so such a tenant trusts every author (nil), as before the filter existed.
+func trustedAuthors(owner string, approvers []string) func(string) bool {
+	if slices.ContainsFunc(approvers, func(a string) bool { return a == "codeowners" || strings.HasPrefix(a, "github-team:") }) {
+		return nil
+	}
+	return func(login string) bool {
+		// GitHub logins ignore case, so the tenant file and the API may spell one differently.
+		return login != "" && (strings.EqualFold(login, owner) || slices.ContainsFunc(approvers, func(a string) bool {
+			return strings.EqualFold(a, "github:"+login)
+		}) || strings.HasSuffix(login, "[bot]"))
+	}
 }

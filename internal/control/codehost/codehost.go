@@ -87,6 +87,12 @@ type CIResult struct {
 	// they put on lines), bounded; empty when the code host gave nothing. Full job logs are not
 	// read: they come from a second host.
 	Detail string `json:"detail,omitempty"`
+	// Reported counts the checks and statuses that reported, the factory's own left out; zero
+	// with a pending state means nothing has started.
+	Reported int `json:"reported,omitempty"`
+	// NotStarted says the code host refused to start every failing check for the account
+	// (billing, a spending limit): no change to the patch can make it green.
+	NotStarted bool `json:"not_started,omitempty"`
 }
 
 // Review is one review of a pull request at the commit it was made on.

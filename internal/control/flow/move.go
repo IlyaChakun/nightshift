@@ -73,6 +73,13 @@ func (m *Mover) ApplyInTx(ctx context.Context, tx pgx.Tx, mv Move) (bookdb.BookT
 		State: State(cur.State), Profile: mv.Profile, Returns: int(cur.Returns),
 		NeedsHumanReview: mv.NeedsHumanReview, BudgetExhausted: spent,
 	}
+	if t.State == Escalated && (mv.Event == Continue || mv.Event == Revisit) {
+		// Apply clears BudgetExhausted for this move; the book's usage must start again too,
+		// or the next return reads the old usage and escalates at once.
+		if err := q.ResetBudget(ctx, cur.ID); err != nil {
+			return bookdb.BookTask{}, fmt.Errorf("flow: reset budget of task %d: %w", cur.ID, err)
+		}
+	}
 	if t.State == Escalated && mv.Event == Continue {
 		if t.StoppedIn, t.StoppedBy, err = lastStop(ctx, q, cur); err != nil {
 			return bookdb.BookTask{}, err

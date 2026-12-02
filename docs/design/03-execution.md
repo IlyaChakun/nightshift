@@ -28,6 +28,8 @@ Any language runs without a pack. The worker image (Debian slim, ADR 0009) has m
 2. **Dependencies.** `project.yaml: setup` (for example `npm ci`).
 3. **Checks.** `verify` gates every language; stack packs add L1 tools with SARIF, for a listed stack only once one of its `detect` files is in the checkout (before or after the patch). A tool that could not run for a reason outside the patch (the network, the package registry, the disk) blocks as `<tool>.environment`; when that is all that blocks, the task stops for a person instead of going back to Builder.
 
+Installing what the project declares is expected, not a risk to escalate (ADR 0030). Control is in what and where: the project's `mise.toml` and lockfiles name the tools and packages and pin their checksums; mise resolves only the worker's own platform (`MISE_LOCKFILE_PLATFORMS`); tool archives come only from the hosts in `deploy/egress-install-acl.yaml` and packages from the registries in `deploy/egress-acl.yaml`, and a new host is the owner's decision. A refused download names its host in the job's error and the owner's card.
+
 Without a toolchain file the detected stack packs' default versions apply and `tenant doctor` proposes a `mise.toml`. Stacks that need root packages need a tenant worker image ("Later").
 
 ### Quality tools (stack packs)
@@ -72,7 +74,7 @@ A separate role exists only where a **different context, a different model or a 
 
 1. Before every question it searches the book (`ns search`). If the answer exists, it quotes the decision instead of asking.
 2. It checks: what problem we solve and how we will know it is solved; why now and what happens if we do nothing; the smallest version that tests the idea; contradictions with ADRs, standards and past decisions; money, data, access, architecture and irreversibility (then it sets a tag that raises the blast radius, section 11); what we deliberately do not do.
-3. It asks one question per message, with 2–3 options and a recommendation (a reply carries one set of options). It may recommend Reject outright.
+3. It asks what it needs in one message, at most three questions: the main one with 2–3 options and a recommendation (a reply carries one set of options), the others as `Open:` lines of the running draft, each with a proposed answer. It may recommend Reject outright.
 4. It stops at the Definition of Ready: goal, acceptance criteria, scope, blast radius tags, tasks and their dependencies.
 
 **Research before building.** When a task implies writing something new, an agent first answers "write it ourselves or take something that exists?" with a repeatable record, and does not start coding. Two own skills carry it: `research-options` (any design choice with two to four real options) and `build-vs-buy` (the same method for a new capability, with `nightshift deps check` as its tool). The trigger is detected by roles and enforced by code:
@@ -86,7 +88,7 @@ The skill: (1) search the book, the repository and the standard library; (2) sta
 
 **When to add a role:** a mode needs a different model, a context grows too large, a conflict of interest appears, or an agent becomes a bottleneck. Candidates: a Critic on another model, Triage, a Taste Judge with a blind test of ≥ 90%.
 
-**A role is config** (`roles/<name>.yaml`, for example `roles/verifier.yaml`): access mode, skills, output schema and limits, which the runner reads. When a role runs and what it may see (hidden scenarios only for Verifier) are fixed in conductor code, not config. Providers per role are `providers.<role>` in `tenant.yaml`, in priority order.
+**A role is config** (`roles/<name>.yaml`, for example `roles/verifier.yaml`): access mode, skills, output schema and limits, which the runner reads. When a role runs and what it may see (hidden scenarios only for Verifier) are fixed in conductor code, not config. Providers per role are `providers.<role>` in `tenant.yaml`, in priority order. A result that misses its schema by a detail (an empty optional string, a display-only text such as a summary over its length, an enum value in the wrong case, too many notes, memory proposals or evidence items) is repaired and validated again before it counts as a failed run; a missing field, an unknown enum value, a pattern miss or an over-long spec, document, chat text or quote still fails it.
 
 A project may brief a role in `.nightshift/roles/<name>.yaml` with `instructions` (repository files, at most 8) and `skills` (shared skill ids, at most 8); both only add, and schema, limits, access and gates stay the factory's. A file with another key, a bad path or id, or a non-regular instruction file is skipped whole with a warning. Instruction files come from the checked-out worktree, so Verifier reads those of the change under review.
 

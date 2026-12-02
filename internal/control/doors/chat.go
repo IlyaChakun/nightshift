@@ -172,8 +172,8 @@ func ackOf(state flow.State, created bool) ack {
 		return ackCreated
 	}
 	switch state { //nolint:exhaustive // every other state only records the message
-	// Lead's next job reads the whole thread. Known gap: a tenant without a Lead role keeps its
-	// tasks in idea, where nobody answers; the inbox does not know the roles.
+	// Lead's next job reads the whole thread. A tenant without a Lead role or provider gets a card
+	// from the conductor instead, and the task is canceled.
 	case flow.Idea, flow.Grilling, flow.DocChecks:
 		return ackNone
 	case flow.Spec:

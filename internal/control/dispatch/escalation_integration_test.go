@@ -526,3 +526,31 @@ func TestTheSweepSparesAPreviewThatContinueTookBack(t *testing.T) {
 		}
 	}
 }
+
+// Regression (market-brain-like run, 2026-12-02): a Builder job the install proxy stopped
+// escalated as "the Builder job ended with error", and the owner had to ask which host was
+// refused. The card now carries the first line of the worker's reason.
+func TestAFailedJobCardNamesTheWorkersReason(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.advance() // queues the Builder job
+	job := r.lastJob()
+	appendErr := func(text string) {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]string{"error": text})
+		if _, err := r.q.AppendEvent(t.Context(), bookdb.AppendEventParams{
+			Tenant: r.task.Tenant, TaskID: pgtype.Int8{Int64: r.task.ID, Valid: true},
+			Kind: "worker.job.error", Actor: "worker:builder", Payload: payload,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendErr("runner: toolchain install failed: exit status 1; downloads failed from tools.example.org (a host missing from deploy/egress-install-acl.yaml is refused by the install proxy)\nmise ERROR details")
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'error', finished_at = now() WHERE id = $1`, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.advance()
+	cards := r.decisionCards()
+	if len(cards) != 1 || !strings.Contains(cards[0].Text, "ended with error: toolchain install failed: exit status 1; downloads failed from tools.example.org") || strings.Contains(cards[0].Text, "mise ERROR details") {
+		t.Fatalf("cards %+v", cards)
+	}
+}

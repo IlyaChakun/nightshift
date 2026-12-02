@@ -27,7 +27,7 @@ func TestEvalRunLeadGradesRepliesByTheChatRules(t *testing.T) {
 		t.Fatalf("stdout:\n%s", stdout.String())
 	}
 	raw, err := os.ReadFile(filepath.Join(out, "lead", "t", "long-answer.json")) //nolint:gosec // G304: a path under t.TempDir()
-	if err != nil || !strings.Contains(string(raw), "61 words") {
+	if err != nil || !strings.Contains(string(raw), "76 words") {
 		t.Fatalf("result file: %v %s", err, raw)
 	}
 }

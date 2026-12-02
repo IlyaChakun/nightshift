@@ -26,6 +26,7 @@ type Event struct {
 	From  string
 	To    string
 	Move  string
+	Merge string // a spec's choice of who merges: owner or factory, empty when it states none
 	Text  string // the payload, to tell repeats of the same failure apart
 }
 

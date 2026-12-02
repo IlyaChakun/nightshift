@@ -72,6 +72,45 @@ func (q *Queries) AppendJobEvent(ctx context.Context, arg AppendJobEventParams) 
 	return result.RowsAffected(), nil
 }
 
+const eventsSince = `-- name: EventsSince :one
+SELECT coalesce(max(id), $1::bigint)::bigint AS latest,
+       coalesce(bool_or(tenant = $2 AND actor NOT LIKE 'worker:%' AND actor NOT LIKE 'system:%'
+                        AND actor NOT IN ('system', 'nightshift', 'health', 'lead', 'builder', 'verifier', 'reader')), false)::bool AS mine
+FROM book.events WHERE id > $1::bigint
+`
+
+type EventsSinceParams struct {
+	After  int64
+	Tenant string
+}
+
+type EventsSinceRow struct {
+	Latest int64
+	Mine   bool
+}
+
+// EventsSince reads only the events after a known id: the newest id, and whether one of them is a
+// person's event of the tenant. The ticker starts a pass on it. The conductor's own actors and the
+// worker's progress events do not count: they would only spend the ticker's quick passes.
+func (q *Queries) EventsSince(ctx context.Context, arg EventsSinceParams) (EventsSinceRow, error) {
+	row := q.db.QueryRow(ctx, eventsSince, arg.After, arg.Tenant)
+	var i EventsSinceRow
+	err := row.Scan(&i.Latest, &i.Mine)
+	return i, err
+}
+
+const latestEventID = `-- name: LatestEventID :one
+SELECT coalesce(max(id), 0)::bigint FROM book.events
+`
+
+// LatestEventID is the newest event of any tenant, where the ticker starts to watch the book.
+func (q *Queries) LatestEventID(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, latestEventID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listDecisions = `-- name: ListDecisions :many
 SELECT id, task_id, kind, sha, actor, card_version, reason, created_at FROM book.decisions WHERE task_id = $1 ORDER BY id
 `

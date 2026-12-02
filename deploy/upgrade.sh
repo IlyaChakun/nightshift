@@ -103,30 +103,39 @@ tenant_file() {
   echo "${dir%/}/$tenant/tenant.yaml"
 }
 
-# verifier_provider fails early when the check tenant names no verifier provider. Without one the
-# factory fails closed: the sandbox task stops in human_review with verifier_unavailable, and the
-# check would wait for a release that never comes (docs/runbook/run.md, "Quiet hours and review waits").
-verifier_provider() {
-  local file
+# check_roles is every role the sandbox task and the journeys run: Lead writes the spec, Builder the
+# change, Verifier the review.
+check_roles="lead builder verifier"
+
+# role_providers fails early when the check tenant names no provider for a role the check needs.
+# Without Lead the tasks wait in idea (task #86 of a journey, 2026-12-02); without a Verifier the
+# factory fails closed and the sandbox task stops in human_review with verifier_unavailable
+# (docs/runbook/run.md, "Quiet hours and review waits"). Either way the check would wait for a
+# release that never comes.
+role_providers() {
+  local file role
   file=$(tenant_file "$repo/deploy/config")
   [[ -f $file ]] || die "no $file; set NIGHTSHIFT_CHECK_TENANT to a tenant of deploy/config"
-  # providers: { ..., verifier: [x] } or a block with verifier: [x] or a "- x" list under it.
-  awk -v q="'" '
-    { sub(/\r$/, ""); sub(/(^|[ \t])#.*/, ""); gsub(/"/, ""); gsub(q, "") }
-    flow { buf = buf " " $0; if (index($0, "}")) { flow = 0; if (buf ~ /verifier:[ \t]*\[[ \t]*[A-Za-z0-9_]/) found = 1 } ; next }
-    /^providers:/ {
-      rest = substr($0, 11)
-      if (index(rest, "{")) { buf = rest; if (index(rest, "}")) { if (buf ~ /verifier:[ \t]*\[[ \t]*[A-Za-z0-9_]/) found = 1 } else flow = 1 }
-      else block = 1
-      next
-    }
-    block && /^[^ \t]/ && NF { block = 0; list = 0 }
-    block && NF { i = match($0, /[^ \t]/) - 1; if (!ind) ind = i }
-    block && list && NF && i >= ind && /^[ \t]*-[ \t]*[A-Za-z0-9_]/ { found = 1; next }
-    block && NF && i == ind { list = 0 }
-    block && NF && i == ind && /^[ \t]+verifier:/ { v = $0; sub(/^[ \t]+verifier:[ \t]*/, "", v); if (v ~ /^\[[ \t]*[A-Za-z0-9_]/) found = 1; list = (v == ""); next }
-    END { exit !found }
-  ' "$file" || die "tenant $tenant names no verifier provider in $file (providers.verifier); without one the sandbox task stops in human_review with verifier_unavailable"
+  for role in $check_roles; do
+    # providers: { ..., role: [x] } or a block with role: [x] or a "- x" list under it.
+    awk -v q="'" -v role="$role" '
+      BEGIN { flowed = "(^|[{, \t])" role ":[ \t]*\\[[ \t]*[A-Za-z0-9_]"; key = "^[ \t]+" role ":" }
+      { sub(/\r$/, ""); sub(/(^|[ \t])#.*/, ""); gsub(/"/, ""); gsub(q, "") }
+      flow { buf = buf " " $0; if (index($0, "}")) { flow = 0; if (buf ~ flowed) found = 1 } ; next }
+      /^providers:/ {
+        rest = substr($0, 11)
+        if (index(rest, "{")) { buf = rest; if (index(rest, "}")) { if (buf ~ flowed) found = 1 } else flow = 1 }
+        else block = 1
+        next
+      }
+      block && /^[^ \t]/ && NF { block = 0; list = 0 }
+      block && NF { i = match($0, /[^ \t]/) - 1; if (!ind) ind = i }
+      block && list && NF && i >= ind && /^[ \t]*-[ \t]*[A-Za-z0-9_]/ { found = 1; next }
+      block && NF && i == ind { list = 0 }
+      block && NF && i == ind && $0 ~ key { v = $0; sub(key "[ \t]*", "", v); if (v ~ /^\[[ \t]*[A-Za-z0-9_]/) found = 1; list = (v == ""); next }
+      END { exit !found }
+    ' "$file" || die "tenant $tenant names no $role provider in $file (providers.$role); the sandbox task and the journeys need a provider for each of: $check_roles"
+  done
 }
 
 # copy_config gives the development stack its own copy of deploy/config in which the check tenant
@@ -437,7 +446,7 @@ main() {
   git -C "$repo" merge-base --is-ancestor "$commit" origin/main || die "$commit is not on main"
   [[ -f $repo/deploy/config/instance.yaml && -f $repo/deploy/.env ]] || die "the development stack is not set up (docs/setup.md)"
 
-  verifier_provider
+  role_providers
   same_versions
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT

@@ -35,7 +35,7 @@ func newUpgradeRepo(t *testing.T) *upgradeRepo {
 	r.write(r.dir, "deploy/upgrade.sh", string(script))
 	r.write(r.dir, "deploy/legacy-home.sh", "")
 	r.write(r.dir, "deploy/config/instance.yaml", "name: t\n")
-	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", "name: example-solo\nproviders: { lead: [claude-sub], verifier: [claude-sub] }\n")
+	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", "name: example-solo\nproviders: { lead: [claude-sub], builder: [claude-sub], verifier: [claude-sub] }\n")
 	r.write(r.dir, "deploy/.env", "")
 	r.write(r.dir, "deploy/secrets/token", "x")
 	r.write(r.dir, "scripts/drill.sh", "#!/bin/sh\necho \"drill subnet=$NIGHTSHIFT_DRILL_PREVIEW_SUBNET\" >>\"$CALLS\"\nexit \"$DRILL_EXIT\"\n")
@@ -150,31 +150,52 @@ func TestATenantWithoutAVerifierStopsBeforeAnythingStarts(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
 		"flow":         "providers: { lead: [claude-sub], builder: [claude-sub] }   # verifier: [claude-sub]\n",
-		"empty list":   "providers: { lead: [claude-sub], verifier: [] }\n",
-		"block":        "providers:\n  lead:\n    - claude-sub\nreview:\n  verifier:\n    - x\n",
-		"block, empty": "providers:\n  lead: [claude-sub]\n  verifier: []\n",
-		"nested":       "providers:\n  lead:\n    verifier: [claude-sub]\n",
+		"empty list":   "providers: { lead: [claude-sub], builder: [claude-sub], verifier: [] }\n",
+		"block":        "providers:\n  lead:\n    - claude-sub\n  builder: [claude-sub]\nreview:\n  verifier:\n    - x\n",
+		"block, empty": "providers:\n  lead: [claude-sub]\n  builder: [claude-sub]\n  verifier: []\n",
+		"nested":       "providers:\n  lead: [claude-sub]\n  builder: [claude-sub]\n  cheap:\n    verifier: [claude-sub]\n",
 	} {
-		r := newUpgradeRepo(t)
-		r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", body)
-		out, calls, err := r.run("--check-only")
-		if err == nil || !strings.Contains(out, "names no verifier provider") {
-			t.Errorf("%s: err = %v, out:\n%s", name, err, out)
-		}
-		if strings.Contains(calls, "stable compose stop worker") || strings.Contains(calls, "drill") {
-			t.Errorf("%s: the check started before the preflight:\n%s", name, calls)
-		}
+		assertPreflightRefuses(t, name, body, "names no verifier provider")
 	}
 }
 
-func TestEveryFormOfAVerifierPassesThePreflight(t *testing.T) {
+// Regression (Mac upgrade, 2026-12-02): the check tenant had no Lead provider, the preflight let
+// it through, and journey task #86 waited in idea until it was canceled. Every role the check
+// runs needs a provider; a key that only ends in the role's name does not count.
+func TestATenantWithoutALeadOrBuilderStopsBeforeAnythingStarts(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ body, want string }{
+		"no lead":         {"providers: { builder: [claude-sub], verifier: [claude-sub] }\n", "names no lead provider"},
+		"lead in comment": {"providers:   # lead: [claude-sub]\n  builder: [claude-sub]\n  verifier: [claude-sub]\n", "names no lead provider"},
+		"mislead":         {"providers: { mislead: [claude-sub], builder: [claude-sub], verifier: [claude-sub] }\n", "names no lead provider"},
+		"no builder":      {"providers:\n  lead: [claude-sub]\n  verifier: [claude-sub]\n", "names no builder provider"},
+	} {
+		assertPreflightRefuses(t, name, c.body, c.want)
+	}
+}
+
+func assertPreflightRefuses(t *testing.T, name, body, want string) {
+	t.Helper()
+	r := newUpgradeRepo(t)
+	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", body)
+	out, calls, err := r.run("--check-only")
+	if err == nil || !strings.Contains(out, want) || !strings.Contains(out, "lead builder verifier") {
+		t.Errorf("%s: err = %v, out:\n%s", name, err, out)
+	}
+	if strings.Contains(calls, "stable compose stop worker") || strings.Contains(calls, "drill") {
+		t.Errorf("%s: the check started before the preflight:\n%s", name, calls)
+	}
+}
+
+func TestEveryFormOfAProviderPassesThePreflight(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
-		"block list":   "providers:\n  lead: [claude-sub]\n  verifier:\n    - claude-sub\n",
-		"same indent":  "providers:\n  verifier:\n  - claude-sub\n",
-		"quoted":       "providers:\n  'verifier': ['claude-sub']\n",
-		"flow, broken": "providers: {\n  lead: [a],\n  verifier: [\"claude-sub\"]\n}\n",
-		"crlf":         "providers:\r\n  verifier:\r\n    - claude-sub\r\n",
+		"block list":   "providers:\n  lead: [claude-sub]\n  builder:\n    - claude-sub\n  verifier:\n    - claude-sub\n",
+		"same indent":  "providers:\n  lead:\n  - claude-sub\n  builder: [claude-sub]\n  verifier:\n  - claude-sub\n",
+		"quoted":       "providers:\n  \"lead\": [\"a\"]\n  builder: [a]\n  'verifier': ['claude-sub']\n",
+		"flow, broken": "providers: {\n  lead: [a],\n  builder: [a],\n  verifier: [\"claude-sub\"]\n}\n",
+		"flow":         "providers: {lead: [a], builder: [a], verifier: [a]}\n",
+		"crlf":         "providers:\r\n  lead: [a]\r\n  builder: [a]\r\n  verifier:\r\n    - claude-sub\r\n",
 	} {
 		r := newUpgradeRepo(t)
 		r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", body)
@@ -188,8 +209,8 @@ func TestThePreflightReadsTheTenantsDirectoryOfTheInstance(t *testing.T) {
 	t.Parallel()
 	r := newUpgradeRepo(t)
 	r.write(r.dir, "deploy/config/instance.yaml", "name: t\ntenants: packs/   # relative to the config directory\n")
-	r.write(r.dir, "deploy/config/packs/example-solo/tenant.yaml", "providers: { verifier: [claude-sub] }\n")
-	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", "providers: { lead: [claude-sub] }\n")
+	r.write(r.dir, "deploy/config/packs/example-solo/tenant.yaml", "providers: { lead: [a], builder: [a], verifier: [claude-sub] }\n")
+	r.write(r.dir, "deploy/config/tenants/example-solo/tenant.yaml", "providers: { lead: [claude-sub], builder: [claude-sub] }\n")
 	if out, _, err := r.run("--check-only"); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -473,7 +494,7 @@ func TestLegacyHomeIgnoresAPlantedTarget(t *testing.T) {
 // hours, whatever form its schedule has; the owner's file is not changed.
 func TestTheCheckTenantMayReleaseInQuietHoursOnTheDevelopmentStackOnly(t *testing.T) {
 	t.Parallel()
-	const head = "name: example-solo\nproviders: { verifier: [claude-sub] }\n"
+	const head = "name: example-solo\nproviders: { lead: [claude-sub], builder: [claude-sub], verifier: [claude-sub] }\n"
 	for name, schedule := range map[string]string{
 		"flow":        "schedule: { timezone: UTC, quiet_hours: \"22:00-09:00\" }\n",
 		"empty flow":  "schedule: {}\n",

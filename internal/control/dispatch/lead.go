@@ -33,6 +33,8 @@ const (
 	eventLeadRejected = "lead.rejected"
 	// eventLeadRetried records that a Lead job failed without a reply and runs again by itself.
 	eventLeadRetried = "lead.retried"
+	// eventLeadUnavailable records why a task was canceled before any Lead could answer it.
+	eventLeadUnavailable = "lead.unavailable"
 )
 
 // maxLeadCorrections is how many broken replies to one owner message go back to Lead before the
@@ -42,11 +44,18 @@ const maxLeadCorrections = 2
 // leading runs the Lead leg of a task in `idea` or `grilling`: each new owner message queues
 // a Lead job, and its reply goes back to the thread. A reply with a finished spec moves the
 // task to `spec`, where it waits for the owner's Approve, Edit or Reject. A tenant without a
-// Lead role and provider keeps the task in `idea`, as before the stage existed.
+// Lead role or provider cannot answer, so the task is canceled with a card that says why
+// (noLead) instead of waiting in `idea`.
 func (c *Conductor) leading(ctx context.Context, t config.Tenant, task bookdb.BookTask) error {
-	role, ok := c.Roles["lead"]
-	if !ok || len(c.Router.Chains["lead"]) == 0 || c.Outbox == nil {
+	if c.Outbox == nil {
 		return nil
+	}
+	role, ok := c.Roles["lead"]
+	if !ok {
+		return c.noLead(ctx, t, task, "the factory has no lead role")
+	}
+	if why := c.noLeadProvider(t); why != "" {
+		return c.noLead(ctx, t, task, why)
 	}
 	var err error
 	if flow.State(task.State) == flow.Idea {
@@ -82,7 +91,67 @@ func (c *Conductor) leading(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if len(jobs) > 0 && !limitHit(jobs[len(jobs)-1]) && !ownerWroteSince(events, jobs[len(jobs)-1].CreatedAt) && !rejectedSince(events, jobs[len(jobs)-1].CreatedAt) {
 		return nil
 	}
-	return c.enqueueLead(ctx, task, role, events)
+	err = c.enqueueLead(ctx, task, role, events)
+	if errors.Is(err, routing.ErrNoProvider) {
+		return c.noLead(ctx, t, task, "tenant "+t.Name+" has no provider Lead may use: "+strings.TrimPrefix(err.Error(), "conductor: routing: "))
+	}
+	return err
+}
+
+// noLeadProvider says why no provider can run Lead for the tenant, or "" when one can. Lead never
+// uses a fallback provider (ADR 0012), so a chain of only fallback ones counts as none; the check
+// runs before the task leaves `idea`.
+func (c *Conductor) noLeadProvider(t config.Tenant) string {
+	chain := c.Router.Chains["lead"]
+	if len(chain) == 0 {
+		return "tenant " + t.Name + " names no lead provider (providers.lead in tenant.yaml)"
+	}
+	for _, name := range chain {
+		if c.Router.Providers[name].Tier != "fallback" {
+			return ""
+		}
+	}
+	return "tenant " + t.Name + " lists only fallback providers for lead, which Lead never uses"
+}
+
+// noLead handles a task that no Lead can answer: a tenant without a Lead role or provider, or
+// with only fallback providers, which Lead never uses (ADR 0012). Before, such a task waited in
+// `idea` until someone canceled it (journey task #86, 2026-12-02). A new idea is canceled with a
+// card that says why and a `lead.unavailable` event. A task that already talked with Lead
+// (`grilling` after a Revisit or an Edit) is not thrown away: the owner gets the card once per
+// task version and decides. The card falls back to the owner's chat for a task without a thread.
+func (c *Conductor) noLead(ctx context.Context, t config.Tenant, task bookdb.BookTask, why string) error {
+	q := bookdb.New(c.Pool)
+	idea := flow.State(task.State) == flow.Idea
+	ru := chatapi.WantsRussian(c.ChatLanguage, task.Title)
+	text := "No Lead can answer this task: " + why + ". "
+	switch {
+	case idea && ru:
+		text = "Эту задачу некому вести: " + why + ". Я её отменил; добавь провайдера для lead и пришли задачу снова."
+	case idea:
+		text += "I canceled it; add a lead provider and send the task again."
+	case ru:
+		text = "Эту задачу некому вести: " + why + ". Она ждёт: добавь провайдера для lead или отмени её."
+	default:
+		text += "It waits: add a lead provider or cancel it."
+	}
+	if ref, ok := ownerThread(t, task); ok {
+		key := "lead-unavailable:" + strconv.FormatInt(task.ID, 10) + ":" + strconv.FormatInt(int64(task.Version), 10)
+		if err := c.postCard(ctx, q, task, chatapi.CardBlocker, text, nil, ref, key); err != nil {
+			return err
+		}
+	}
+	if !idea {
+		return nil
+	}
+	c.log().WarnContext(ctx, "no lead for task, canceled", "task", task.ID, "why", why)
+	if _, err := c.move(ctx, t, task, flow.Cancel, ""); err != nil {
+		if errors.Is(err, flow.ErrConflict) {
+			return nil
+		}
+		return err
+	}
+	return recordEvent(ctx, q, task, eventLeadUnavailable, why)
 }
 
 // ownerWroteSince reports whether an owner message is newer than the given time.

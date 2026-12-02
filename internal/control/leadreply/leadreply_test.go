@@ -104,3 +104,34 @@ func TestCheckCorrection(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckSpec(t *testing.T) {
+	reply := []byte(`{"spec":{"merge":"factory","goal":"Ship it.","adr_paths":["docs/adr/0001-Chart-Library.md"],"tasks":[{"id":"T-1","title":"Add the page"}]},"documents":[{"path":"docs/prd/x.md","body":"b"}]}`)
+	for name, c := range map[string]struct {
+		has, lacks []SpecRule
+		want       string // part of the error, empty for a pass
+	}{
+		"text, any case":           {has: []SpecRule{{Match: "ship IT"}}},
+		"pattern in a field":       {has: []SpecRule{{In: "adr_paths", Match: `re:chart-library`}}},
+		"two fields":               {has: []SpecRule{{In: "tasks,documents", Match: "re:docs/prd"}}},
+		"missing text":             {has: []SpecRule{{In: "tasks", Match: "xlsx"}}, want: `tasks lacks "xlsx"`},
+		"forbidden text":           {lacks: []SpecRule{{In: "goal", Match: "ship"}}, want: `goal carries "ship"`},
+		"forbidden in another one": {lacks: []SpecRule{{In: "tasks", Match: "ship"}}},
+		"unknown field":            {has: []SpecRule{{In: "taskz", Match: "a"}}, want: `no field "taskz"`},
+		"left-out field is empty":  {lacks: []SpecRule{{In: "non_goals", Match: "x"}}},
+		"left-out field has none":  {has: []SpecRule{{In: "non_goals", Match: "x"}}, want: `non_goals lacks "x"`},
+		"empty match":              {has: []SpecRule{{In: "tasks"}}, want: "no match"},
+		"no rules":                 {want: "needs spec_has"},
+		"broken pattern":           {lacks: []SpecRule{{Match: "re:("}}, want: "pattern"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := CheckSpec(reply, c.has, c.lacks)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Fatalf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+	if err := CheckSpec([]byte(`{"type":"question"}`), nil, nil); err == nil {
+		t.Error("a reply with no spec passed")
+	}
+}

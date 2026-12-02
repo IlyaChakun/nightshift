@@ -122,6 +122,7 @@ Report: `docs/research/harness-value.md`. No outside page read. It reuses the en
 ## Mentioned, not researched
 
 - [Clio](https://arxiv.org/abs/2412.13678): cited in ADR 0016; only its title was opened.
+- [Datadog Test Optimization](https://docs.datadoghq.com/tests/flaky_tests/) and [Buildkite Test Engine](https://buildkite.com/docs/test-engine/flaky-test-management): by a search summary of 2026-12-02, both call a test flaky when one commit gives both a pass and a fail; ADR 0032 uses that definition per job. The pages were not opened.
 - [Harbor](https://github.com/laude-institute/harbor) and Terminal-Bench: we use the Harbor task format (design section 20); the framework itself was not evaluated.
 - Hegel and Bombadil: named on Antithesis's pricing page as its open-source tools; not opened.
 - TLA+ and mutation testing: named in the table above as not taken now; not evaluated.

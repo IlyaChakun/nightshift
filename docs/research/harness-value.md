@@ -34,7 +34,7 @@ Status words: **live** ran on a real stack; **fakes** has tests only; **designed
 Task 1038 (market-brain, step 0.1.1, 2026-12-02) took a step that already had a card in the tenant's plan file. Read from its timeline:
 
 - 11 Lead jobs, $5.17 by the timeline's job costs, 6 replies rejected by reply and coverage gates and 1 failed, from 12:45 to 13:49 UTC, before Builder ran for 25 seconds and escalated. The second Builder job failed on the toolchain. No code was written.
-- A second approval after a revisit expanded the spec again: `T-2` became task 1040 while task 1039, the first `T-2`, stayed queued. The duplicate search does not see tasks made from a spec.
+- A second approval after a revisit expanded the spec again: `T-2` became task 1040 while task 1039, the first `T-2`, stayed queued. The run was on a tag without N18 (#549): on `main` a task of an expanded spec accepts only a spec of its own single task (`checkPartSpec` in `dispatch/partspec.go`), which closes this path; its live check is pending.
 - The local side of the A/B opened a green pull request for the same card in 27 minutes with no question (the A/B sheet; not rechecked here).
 
 So the first product step lost on planning overhead, not on missing memory.
@@ -64,13 +64,12 @@ A local session has the repository, its instructions, skills and a memory folder
 3. **Hits for Builder and Verifier.** Reuse `similarNote` over outcomes and findings on the same paths.
 4. **Search and memory in the MCP door**, so the owner's own agent asks the factory "did we do this".
 5. **Factory-scope lessons.** Tenant-neutral lessons, added by a PR to `nightshift`, searchable by every tenant. The toolchain failure of task 1038 (a lockfile declared and absent) is one.
-6. **Fix the double expansion** seen on task 1038.
 
 Drop or decide: stop collecting `notes[]` until something reads them; remove `book.decisions` or write it; keep embeddings frozen until the 20-question search eval exists.
 
 ## Strongest counter-argument
 
-Memory pays after dozens of tasks; market-brain has eleven. Proposals 2 to 5 cannot move the A/B this month, and `events` is append-only, so outcomes can be backfilled at any later date. By the focus rule only proposals 1 and 6 follow from a real tenant run. The honest order is 1 and 6 now, 2 next because it is small, the rest after the first product step merges. If the A/B still shows the factory losing on small and planned tasks after proposal 1, cut Lead to one pass for every task and keep the factory for the unattended queue, gates and the timeline.
+Memory pays after dozens of tasks; market-brain has eleven. Proposals 2 to 5 cannot move the A/B this month, and `events` is append-only, so outcomes can be backfilled at any later date. By the focus rule only proposal 1 follows from a real tenant run. The honest order is 1 now, 2 next because it is small, the rest after the first product step merges. If the A/B still shows the factory losing on small and planned tasks after proposal 1, cut Lead to one pass for every task and keep the factory for the unattended queue, gates and the timeline.
 
 ## Sources
 
@@ -79,6 +78,6 @@ No outside page was read for this note. Prior systems: `docs/prior-art.md` (Symp
 ## Basis
 
 **Checked:** `internal/knowledge/search/search.go`, `internal/knowledge/memory/memory.go`, `internal/control/dispatch/similar.go`, `hidden.go`, `lead.go` (prompt assembly), `build.go` (prompt suffix, standards), `roleoverride.go`, `internal/control/jobserver/memory.go`, `internal/execution/runner/context.go`, `internal/adapters/tracker.go`, `internal/assurance/policy/review.go`, the migrations and query names under `internal/data/book`, `grep` for every writer of `book.documents`, `book.decisions` and caller of `ListNotes` and `internal/evolution/learn`, `docs/design/04-knowledge.md`, `docs/plan.md`, `docs/plan/live-checks.md`, the MCP tools `recent` and `task_timeline` for task 1038 on 2026-12-02.
-**Inferred:** that a skill folder in a tenant repository is not loaded (read from `roleoverride.go` and `context.go`, not run); that default skills are used live (roles list them; no transcript opened); the cause of the double expansion; that the planned fast path would remove most Lead runs (not measured).
+**Inferred:** that a skill folder in a tenant repository is not loaded (read from `roleoverride.go` and `context.go`, not run); that default skills are used live (roles list them; no transcript opened); that the planned fast path would remove most Lead runs (not measured).
 **Not verified:** nothing was run on the Mac; the memory page content of market-brain was not read; Builder and Verifier gates were not audited; Linear's current features.
 **Confidence:** high for the status table, medium for the proposals' effect.

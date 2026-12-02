@@ -7,7 +7,7 @@ Done when: on a real tenant a planned step reaches Builder after at most two Lea
 ## Status
 
 - Last done: the plan and ADR 0031 (proposed). Nothing is built. The owner started the stream on 2026-12-02 and took the three decisions below.
-- Next: K1, then K8, then K2.
+- Next: K8, then K2 in a fresh thread.
 - Open: none for the owner.
 
 ## Rules for this stream
@@ -21,9 +21,9 @@ Done when: on a real tenant a planned step reaches Builder after at most two Lea
 
 ## Items
 
-Order: K1 and K2 remove the measured waste; K3 makes history findable; K4 to K6 use it. One item, one PR, except where a line says otherwise.
+Order: K8 and K2 first, K2 removes the measured waste; K3 makes history findable; K4 to K6 use it. One item, one PR, except where a line says otherwise.
 
-- [ ] K1. `fix(spec): a second approval reuses the spec's tasks` — source: task 1038, where an approval after a revisit made a second task for the same spec task (1039 and 1040). `createSiblings` in `internal/control/dispatch/deps.go` makes a new task on every expansion. Read the last expansion event of the parent: keep a sibling whose spec task id is still in the spec and has not started, cancel one the new spec dropped, create only the new ones. T2, and a T4 scenario: approve, escalate, revisit, approve gives the same sibling ids.
+- K1 is not built: the double tasks of task 1038 (1039 and 1040) came from a tag without N18. On `main`, `checkPartSpec` (`internal/control/dispatch/partspec.go`, #549) refuses a second spec with several tasks on a task of an expanded spec, so the path is closed; the proof on a real stack is `docs/live-checks/N18-lead-first-code-step.md`. A second way to reuse the tasks was written, reviewed and dropped as a duplicate of that rule.
 - [ ] K2. `feat(lead): a planned step is specified once` — the "dark mode for well-planned tasks" (ADR 0031). The ADR turns accepted and design sections 6 and 11 change in the same PR; two PRs if over 400 lines (card check, then the flow).
   - **A plan card** is a section of a file in the tenant repository on the base commit. `project.yaml` names where cards live. Code checks a card: a goal, at least one acceptance criterion, what is out of scope, how to check it. A task is planned when the owner's request names one card and the card passes.
   - **Card mode.** Lead runs once: it fills the spec from the card, adds nothing the card does not say, and may stop with a question only where the card contradicts the repository or leaves a required field open. The owner-message coverage check is replaced by a card coverage check (every criterion of the card is in the spec); the reply length gates apply to questions only.

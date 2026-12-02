@@ -19,6 +19,13 @@ import (
 // never checked: the check catches a path Lead named that is not there, not a vague source.
 var pathExt = regexp.MustCompile(`(?i)\.(md|go|ya?ml|json|toml|sql|tsx?|jsx?|py|sh|txt|html|css|mod|sum|lock)$`)
 
+// bareExt are the extensions a file name without a directory may have: ".js" or ".ts" alone is
+// usually a product ("Node.js"), not a file.
+var bareExt = regexp.MustCompile(`(?i)\.(md|go|ya?ml|json|toml|sql|mod|sum|lock|txt)$`)
+
+// gitName is what the git reader accepts as a path; any other name is not checked.
+var gitName = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._/-]*$`)
+
 // sectionWord begins the rest of an entry that names a place in a file ("docs/design.md section 7").
 var sectionWord = regexp.MustCompile(`(?i)^(section|§|line|lines|chapter|heading|\()`)
 
@@ -43,7 +50,10 @@ func repoPath(entry string) (string, bool) {
 	if clean == "." || clean != strings.TrimSuffix(token, "/") || strings.HasPrefix(clean, "/") || clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", false
 	}
-	if !dir && !pathExt.MatchString(clean) {
+	if !gitName.MatchString(clean) {
+		return "", false
+	}
+	if !dir && (!pathExt.MatchString(clean) || !strings.Contains(clean, "/") && !bareExt.MatchString(clean)) {
 		return "", false
 	}
 	return clean, true
@@ -125,7 +135,9 @@ func (c *Conductor) basisPathsStep(ctx context.Context, task bookdb.BookTask, jo
 		}
 		kind, err := c.Git.ObjectKind(ctx, mirror, base, p)
 		if err != nil {
-			return "", false, fmt.Errorf("conductor: %w", err)
+			// A name the reader refuses is not a missing file: the check never fails a reply.
+			c.log().WarnContext(ctx, "basis path not checked", "task", task.ID, "path", p, "error", err)
+			continue
 		}
 		if kind == "" {
 			missing = append(missing, p)

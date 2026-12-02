@@ -25,6 +25,9 @@ func TestABasisNamingAMissingFileGoesBackOnceThenShowsTheLine(t *testing.T) {
 	var back []string
 	for _, e := range events {
 		if e.Kind == "lead.rejected" {
+			if !e.JobID.Valid { // a repeated consumption of the job must not count or write it again
+				t.Errorf("the send-back is not a job event: %+v", e)
+			}
 			back = append(back, string(e.Payload))
 		}
 	}

@@ -257,10 +257,9 @@ func (c *Conductor) sendReplyBackSoft(ctx context.Context, task bookdb.BookTask,
 func (c *Conductor) sendBackSoft(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, why error, paths bool) error {
 	q := bookdb.New(c.Pool)
 	payload, _ := json.Marshal(map[string]any{"text": why.Error(), "soft": true, "paths": paths}) //nolint:errchkjson // a string map always encodes
-	if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{
-		Tenant: task.Tenant, TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: eventLeadRejected, Actor: "system", Payload: payload,
-	}); err != nil {
-		return fmt.Errorf("conductor: %w", err)
+	// A job event: a repeated consumption of this job writes it once and does not count it again.
+	if err := recordJobEvent(ctx, q, task, job.ID, eventLeadRejected, "system", payload); err != nil {
+		return err
 	}
 	_, err := q.ConsumeJob(ctx, job.ID)
 	return ignoreNoRows(err)

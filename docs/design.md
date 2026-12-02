@@ -122,7 +122,7 @@ Folder names under `internal/` follow the planes: `experience`, `control`, `exec
 | Agents and vendors | Every role runs through a harness adapter; a provider is a line of config (section 12) |
 | Testing | Factory code without models ($0); agent quality by evals, $60 per month cap (section 20) |
 | Rhythm | Artifacts in English, chat may be Russian; night 22:00–09:00 works silently, morning digest |
-| Budget and place | Personal: $200 per month subscription with its API credits, on the owner's machine, later a VM. Work: the employer's licences and infrastructure, never next to the personal one |
+| Budget and place | Personal instance: a subscription with its API credits, on the operator's machine, later a VM. Work instance: the company's API keys and infrastructure, never next to a personal one |
 
 ## 1. What it is and who it is for
 
@@ -213,11 +213,11 @@ Production deploys and migrations, billing, deleting data and tenants, access an
 
 ### Subscription terms in automation
 
-- The Claude subscription runs only through an unmodified `claude` on the owner's account, one session at a time, as ordinary individual use; bulk work uses API credits (section 12). If the use is judged not ordinary, the owner's own chats are limited too: hence `concurrency: 1` and a soft `weekly_share`.
-- Company code never runs on the personal subscription or credits.
+- The Claude subscription runs only through an unmodified `claude` on the account of the person who runs the instance, one session at a time, as ordinary individual use; bulk work uses API credits (section 12). If the use is judged not ordinary, that person's own chats are limited too: hence `concurrency: 1` and a soft `weekly_share`.
+- Company code never runs on a personal subscription or credits: a `trust_domain: work` instance refuses `auth: subscription` and `auth: chatgpt` when it loads.
 - Other people's Claude credentials are never stored or used; a product for others means their own instance or their API keys under commercial terms.
 - Codex: CI uses `CODEX_API_KEY`, never the ChatGPT plan. `codex-sub` follows the Claude subscription rules and keeps its token like a password. The Codex [auth](https://learn.chatgpt.com/docs/auth) page advises an API key for automation (**unverified**, paraphrase read 2026-11-26); if the terms forbid this use, roles move to `codex-api`, one line of `providers.yaml`.
-- `nightshift doctor` reminds the owner weekly to recheck the terms.
+- `nightshift doctor` reminds the operator weekly to recheck the terms.
 
 ### Reliability
 

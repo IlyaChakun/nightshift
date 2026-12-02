@@ -141,7 +141,7 @@ Role prompts, standards and skills are vendor-neutral text; everything CLI-speci
 - never in GitHub Actions, never through other wrappers;
 - the runner strips `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `apiKeyHelper` and cloud provider variables from the `claude-sub` environment.
 
-**Work instance.** Personal subscriptions and credits never touch company code; the company's commercial account is the default, and its policy, recorded in the work pack, says what is allowed. A tenant with `data_classification: pci` uses only a provider approved for that class.
+**Work instance.** Personal subscriptions and credits never touch company code: the config refuses `auth: subscription` and `auth: chatgpt` on `trust_domain: work`, and `nightshift setup --trust-domain work` starts from `claude-api`. The company's commercial account (`api_key` or `org_api_key`, run the same way) is the default, and its policy, recorded in the work pack, says what is allowed. A tenant with `data_classification: pci` uses only a provider approved for that class.
 
 **Continuity and handoff.** The book keeps the harness session id per (task, role), and Lead's next turn continues it. When a session cannot continue (restart, provider switch, context limit, `codex`), the runner starts a fresh one with the role's last `handoff` block (at most 2 KB: `done`, `pending`, `decisions`, validated against `schemas/`) as data under "Previous session, unverified", plus the task's `events`, the worktree diff and open findings. Without a handoff, `nightshift` builds one from the events, with no model. A handoff is never searched or shown to other roles and is deleted with the task's sessions (section 14).
 

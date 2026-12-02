@@ -31,12 +31,13 @@ Cross-phase owner requests:
 | Several tenants and agent-made configuration (ADR 0015) | open, partly frozen | [`plan/tenants/README.md`](plan/tenants/README.md) |
 | Other doors besides Slack (ADR 0006) | open, partly frozen | [`plan/doors/README.md`](plan/doors/README.md) |
 | Limits and the night queue (ADR 0012) | frozen (L6) | [`plan/limits/README.md`](plan/limits/README.md) |
-| Short documents and their budgets (owner, 2026-11-26) | frozen (D4) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
-| Architecture planes in code (owner, 2026-11-27) | done 2026-11-28 | [`plan/architecture/README.md`](plan/architecture/README.md) |
-| Go code quality (owner, 2026-11-27) | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
-| MVP validation on the Mac (owner, 2026-11-28) | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
-| Journeys before upgrades (owner, 2026-11-29) | open | [`plan/journeys/README.md`](plan/journeys/README.md) |
+| Short documents and their budgets | frozen (D4) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
+| Architecture planes in code | done 2026-11-28 | [`plan/architecture/README.md`](plan/architecture/README.md) |
+| Go code quality | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
+| MVP validation on the Mac | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
+| Journeys before upgrades | open | [`plan/journeys/README.md`](plan/journeys/README.md) |
 | Memory and planned steps | open | [`plan/knowledge/README.md`](plan/knowledge/README.md) |
+| CI and test speed (ADR 0032) | open | [`plan/ci-health/README.md`](plan/ci-health/README.md) |
 | Live checks owed by merged work | open | [`plan/live-checks.md`](plan/live-checks.md) |
 
 ## How the plan is kept

@@ -9,6 +9,7 @@ Until the factory merges a product step of market-brain (code, not docs), work g
 - Phase 5 items that change what the owner meets in chat (N-items).
 - Phase 6 leftovers already open beside phase 5, except the frozen ones below.
 - The stream [`knowledge`](knowledge/README.md): task memory and planned steps (owner, 2026-12-02, after task 1038).
+- The stream [`ci-health`](ci-health/README.md): CI and test speed per tenant (owner, 2026-12-02).
 
 ## Frozen
 

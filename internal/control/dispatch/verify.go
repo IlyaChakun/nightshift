@@ -18,6 +18,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
+	"github.com/ilyachakun/nightshift/internal/knowledge/search"
 )
 
 const recheckedFindings = "Rechecked every listed finding."
@@ -104,6 +105,8 @@ func (c *Conductor) enqueueVerifierJob(ctx context.Context, task bookdb.BookTask
 	}
 	instructions, skills := c.withRoleOverride(ctx, mirror, base, "verifier", instructions, role.Skills)
 	prompt, in := describe(base)
+	prior := c.earlierWork(ctx, task, search.ReaderVerifier, c.goalOf(ctx, task), c.specOf(ctx, task))
+	prompt += prior.text
 	inputs, err := json.Marshal(in)
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
@@ -130,12 +133,13 @@ func (c *Conductor) enqueueVerifierJob(ctx context.Context, task bookdb.BookTask
 		if err != nil {
 			return fmt.Errorf("conductor: %w", err)
 		}
-		if _, err := q.EnqueueJob(ctx, bookdb.EnqueueJobParams{
+		next, err := q.EnqueueJob(ctx, bookdb.EnqueueJobParams{
 			Tenant: task.Tenant, TaskID: task.ID, Role: "verifier", Provider: choice.Provider, Payload: payload,
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("conductor: enqueue: %w", err)
 		}
-		return nil
+		return recordEarlier(ctx, q, task, "verifier", next.ID, prior)
 	})
 }
 

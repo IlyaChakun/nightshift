@@ -213,6 +213,17 @@ Keep the provider chains you intend for each role. Running a task uses that prov
 credential and subscription allowance or API budget. Get the owner's approval before
 running a billable model. The service doctor checks the Builder chain.
 
+### A work instance
+
+A company's projects run in their own instance, never beside your personal one: its own
+checkout of this repository (or its own compose project name), book, secrets and tenants.
+Run setup with `--trust-domain work`; it names the instance `work` and defaults Builder to
+`claude-api`. The work credential goes into that instance's `deploy/secrets/harness/` only:
+`ANTHROPIC_API_KEY` for `claude-api` or for a provider with `auth: org_api_key` (the same CLI
+run, kept apart in pools), `OPENAI_API_KEY` for `codex-api`. A work instance refuses
+`auth: subscription` and `auth: chatgpt` when it loads: company code never runs on a personal
+plan (design section 12). Example: `testdata/instances/work/`.
+
 ### Config by hand
 
 ```sh

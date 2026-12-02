@@ -19,7 +19,7 @@ import (
 
 // answers are what only the person knows about a new instance.
 type answers struct {
-	tenant, repo, owner, member, channel, providers, review, claude, codex string
+	domain, tenant, repo, owner, member, channel, providers, review, claude, codex string
 }
 
 // knownProviders are the providers `setup` can write (design section 12).
@@ -49,10 +49,11 @@ func setupInstance(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		{&a.owner, "owner", "", "Your GitHub login (empty: the repository's owner)"},
 		{&a.member, "member", "", "Your chat member id (empty: no chat app, you answer from the terminal or your own Claude)"},
 		{&a.channel, "channel", "", "Channel id for tasks (empty: no chat app)"},
-		{&a.providers, "providers", "claude-sub", "Providers for Builder, in order (claude-sub, claude-api, codex-api)"},
+		{&a.providers, "providers", "", "Providers for Builder, in order (claude-sub, claude-api, codex-api; empty: claude-sub on personal, claude-api on work)"},
 		{&a.review, "review", "all", "Review mode (all, blast_radius, off)"},
 		{&a.claude, "claude-version", "", "Claude Code version for the worker (empty: leave out)"},
 		{&a.codex, "codex-version", "", "Codex version for the worker (empty: leave out)"},
+		{&a.domain, "trust-domain", "personal", "Trust domain: personal (your own projects) or work (a company's projects and credentials)"},
 	}
 	for _, q := range questions {
 		fs.StringVar(q.value, q.name, q.def, q.ask)
@@ -88,6 +89,19 @@ func setupInstance(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	return exitOK
 }
 
+// defaultProviders checks the trust domain and, with no providers given, picks its default: a
+// subscription on a personal instance, an API key on a work one (design section 12).
+func defaultProviders(domain, providers string) (string, error) {
+	domain = strings.TrimSpace(domain)
+	if domain != "personal" && domain != "work" {
+		return "", fmt.Errorf("the trust domain is personal or work, not %q", domain)
+	}
+	if providers == "" {
+		providers = map[string]string{"personal": "claude-sub", "work": "claude-api"}[domain]
+	}
+	return providers, nil
+}
+
 // files renders the files of an instance, by path under the deploy directory.
 func (a answers) files() (map[string][]byte, error) {
 	owner, name, ok := strings.Cut(a.repo, "/")
@@ -99,6 +113,10 @@ func (a answers) files() (map[string][]byte, error) {
 	}
 	if a.owner == "" {
 		a.owner = owner
+	}
+	var err error
+	if a.providers, err = defaultProviders(a.domain, a.providers); err != nil {
+		return nil, err
 	}
 	if !versionRe.MatchString(a.claude) || !versionRe.MatchString(a.codex) {
 		return nil, errors.New("a CLI version looks like 1.2.3")
@@ -126,7 +144,7 @@ func (a answers) files() (map[string][]byte, error) {
 	}
 	docs := map[string]any{
 		"config/instance.yaml": map[string]any{
-			"name": "personal", "trust_domain": "personal", "providers": "providers.yaml", "tenants": "tenants/",
+			"name": a.domain, "trust_domain": a.domain, "providers": "providers.yaml", "tenants": "tenants/",
 			"egress": map[string]any{"allow": []string{"api.anthropic.com", "api.openai.com", "proxy.golang.org", "sum.golang.org", "pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "api.deps.dev", "api.osv.dev"}},
 		},
 		"config/providers.yaml": providers,

@@ -2,6 +2,7 @@ package schemas_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -67,5 +68,28 @@ func TestEveryResultSchemaCompilesStandalone(t *testing.T) {
 		if _, err := c.Compile("file:///standalone.json"); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Regression (market-brain, 2026-12-02): with four documents per reply, Lead regrouped a spec's
+// six ADRs into four and renumbered them. A reply holds a PRD and seven ADRs.
+func TestALeadReplyHoldsAPRDAndSevenADRs(t *testing.T) {
+	t.Parallel()
+	raw, err := schemas.FS().ReadFile("lead-reply.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Properties struct {
+			Documents struct {
+				MaxItems int `json:"maxItems"`
+			} `json:"documents"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Properties.Documents.MaxItems; got < 8 {
+		t.Fatalf("documents.maxItems is %d, want at least 8", got)
 	}
 }

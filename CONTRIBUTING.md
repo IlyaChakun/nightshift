@@ -1,6 +1,6 @@
 # Contributing
 
-Nightshift is a personal project built mostly by coding agents, so [`AGENTS.md`](AGENTS.md) is the single rulebook for people and agents alike. This page is the short path.
+Nightshift is built mostly by coding agents, so [`AGENTS.md`](AGENTS.md) is the single rulebook for people and agents alike. This page is the short path.
 
 ## Set up
 

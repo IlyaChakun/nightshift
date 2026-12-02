@@ -414,7 +414,7 @@ func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.B
 		return head, nil
 	}
 	ref, err := c.Forge.OpenPR(ctx, codehost.OpenPR{
-		Repo: task.Repo, Head: branchOf(task), Base: c.base(), Title: name, Body: summary, Draft: true,
+		Repo: task.Repo, Head: branchOf(task), Base: c.base(), Title: name, Body: prBody(c.intentLine(ctx, task), summary), Draft: true,
 	})
 	if err != nil {
 		return "", fmt.Errorf("conductor: open pull request: %w", err)

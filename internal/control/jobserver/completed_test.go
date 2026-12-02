@@ -27,9 +27,10 @@ func TestACompletedJobCallsCompletedOnceItIsInTheBook(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls int
-	var stateAtCall string
-	s := &jobserver.Server{Pool: pool, WorkerTokenSHA256: jobserver.HashToken(workerToken), Completed: func() {
+	var stateAtCall, woken string
+	s := &jobserver.Server{Pool: pool, WorkerTokenSHA256: jobserver.HashToken(workerToken), Completed: func(tenant string) {
 		calls++
+		woken = tenant
 		jobs, err := q.AllTaskJobs(t.Context(), task.ID)
 		if err != nil || len(jobs) != 1 || jobs[0].ID != job.ID {
 			t.Errorf("jobs: %+v %v", jobs, err)
@@ -53,7 +54,7 @@ func TestACompletedJobCallsCompletedOnceItIsInTheBook(t *testing.T) {
 	if rec := call(t, h, "/jobs/"+claim.JobID+"/complete", claim.JobToken, done); rec.Code != http.StatusOK {
 		t.Fatalf("complete: %d %s", rec.Code, rec.Body)
 	}
-	if calls != 1 || stateAtCall != "done" {
-		t.Fatalf("Completed called %d times, job state at the call %q; want once, after the job is done", calls, stateAtCall)
+	if calls != 1 || stateAtCall != "done" || woken != "example-solo" {
+		t.Fatalf("Completed called %d times for %q, job state at the call %q; want once for example-solo, after the job is done", calls, woken, stateAtCall)
 	}
 }

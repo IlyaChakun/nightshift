@@ -169,7 +169,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 }
 
 // serveJobs starts the jobs API for the worker. The worker token is kept only as its hash.
-func serveJobs(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, addr string, wg *sync.WaitGroup, completed func()) (func(), error) {
+func serveJobs(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, addr string, wg *sync.WaitGroup, completed func(tenant string)) (func(), error) {
 	hash, err := sec.Read(secretWorkerHash)
 	if err != nil {
 		return nil, err

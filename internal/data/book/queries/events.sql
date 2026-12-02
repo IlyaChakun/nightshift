@@ -27,8 +27,11 @@ ON CONFLICT (job_id, kind) WHERE job_id IS NOT NULL DO NOTHING;
 -- name: LatestEventID :one
 SELECT coalesce(max(id), 0)::bigint FROM book.events;
 
--- EventsSince reads only the events after a known id: the newest id, and whether one of them
--- belongs to the tenant. The ticker uses it to start a pass as soon as something happened.
+-- EventsSince reads only the events after a known id: the newest id, and whether one of them is a
+-- person's event of the tenant. The ticker starts a pass on it. The conductor's own actors and the
+-- worker's progress events do not count: they would only spend the ticker's quick passes.
 -- name: EventsSince :one
-SELECT coalesce(max(id), @after::bigint)::bigint AS latest, coalesce(bool_or(tenant = @tenant), false)::bool AS mine
+SELECT coalesce(max(id), @after::bigint)::bigint AS latest,
+       coalesce(bool_or(tenant = @tenant AND actor NOT LIKE 'worker:%'
+                        AND actor NOT IN ('system', 'nightshift', 'health', 'lead', 'builder', 'verifier', 'reader')), false)::bool AS mine
 FROM book.events WHERE id > @after::bigint;

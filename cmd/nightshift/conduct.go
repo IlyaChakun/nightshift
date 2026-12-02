@@ -54,13 +54,14 @@ func (w *waker) set(tk *dispatch.Ticker) {
 	w.tk = tk
 }
 
-// Wake asks the conductor for a pass now; before the conductor runs it does nothing.
-func (w *waker) Wake() {
+// Wake asks the conductor for a pass over the tenant's tasks now; before the conductor runs it
+// does nothing.
+func (w *waker) Wake(tenant string) {
 	w.mu.Lock()
 	tk := w.tk
 	w.mu.Unlock()
 	if tk != nil {
-		tk.Wake()
+		tk.Wake(tenant)
 	}
 }
 

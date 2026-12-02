@@ -73,7 +73,9 @@ func (q *Queries) AppendJobEvent(ctx context.Context, arg AppendJobEventParams) 
 }
 
 const eventsSince = `-- name: EventsSince :one
-SELECT coalesce(max(id), $1::bigint)::bigint AS latest, coalesce(bool_or(tenant = $2), false)::bool AS mine
+SELECT coalesce(max(id), $1::bigint)::bigint AS latest,
+       coalesce(bool_or(tenant = $2 AND actor NOT LIKE 'worker:%'
+                        AND actor NOT IN ('system', 'nightshift', 'health', 'lead', 'builder', 'verifier', 'reader')), false)::bool AS mine
 FROM book.events WHERE id > $1::bigint
 `
 
@@ -87,8 +89,9 @@ type EventsSinceRow struct {
 	Mine   bool
 }
 
-// EventsSince reads only the events after a known id: the newest id, and whether one of them
-// belongs to the tenant. The ticker uses it to start a pass as soon as something happened.
+// EventsSince reads only the events after a known id: the newest id, and whether one of them is a
+// person's event of the tenant. The ticker starts a pass on it. The conductor's own actors and the
+// worker's progress events do not count: they would only spend the ticker's quick passes.
 func (q *Queries) EventsSince(ctx context.Context, arg EventsSinceParams) (EventsSinceRow, error) {
 	row := q.db.QueryRow(ctx, eventsSince, arg.After, arg.Tenant)
 	var i EventsSinceRow

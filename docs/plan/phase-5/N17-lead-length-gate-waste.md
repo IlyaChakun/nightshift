@@ -2,7 +2,7 @@
 
 State: open
 
-Progress: the owner asked for it on 2026-12-02. The length and retry part is built; the coverage part is next.
+Progress: the owner asked for it on 2026-12-02. Built: the length and retry part (#546); the coverage check ignores `#N`, `owner/repo#N`, "PR 15" and "задача 1030"; a `source_quote` matches the owner's words without regard to quote marks, dashes, case or formatting and may shorten them with "…" (never over a negation or a changed sign); a role result that misses its schema by a detail is repaired instead of failing the run. Live check pending.
 
 Source: live run on the market-brain tenant, 2026-12-02 (task #1037, plan review through Slack). Of 11 Lead jobs (134–144), 7 were bounced by a gate: four by `understood` at 26–27 words against 25 (`internal/control/leadreply/leadreply.go`), one by the whole reply at 65 words against 60, which ended the turn as `lead.failed` and posted "Не получилось ответить. Напиши ещё раз, я повторю." (`internal/control/dispatch/lead.go`), and three soft rejections by the coverage check for owner words "15", "1030" and a quoted phrase that the spec already carried (`internal/control/dispatch/coverage.go`). By the task timeline the bounced jobs cost $3.05 of $4.62, and the owner had to retype once. The spec card still showed "Not found in the spec: 15".
 

@@ -155,6 +155,7 @@ func TestAfterTheFirstSpecTheOwnersWordsWinOverTheCards(t *testing.T) {
 func TestAPlannedSpecStartsWithoutTheClickWhenTheOwnerAllowsIt(t *testing.T) {
 	r, rec := plannedRig(t, "Build #0.1.1")
 	r.tenant.Review.PlannedAutostart = true
+	r.protectPlans()
 	r.advance()
 	r.leadSays(specReply(plannedSpec))
 	r.advance()
@@ -203,4 +204,66 @@ func (r *cardRecorder) all() []chatapi.Card {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]chatapi.Card(nil), r.cards...)
+}
+
+// protectPlans makes the plan files protected paths, so only the owner can have merged the cards.
+func (r *rig) protectPlans() {
+	r.t.Helper()
+	r.commit(map[string]string{
+		".nightshift/project.yaml": "name: app\nstack: [docs]\nverify: make verify\nprotected: [\"docs/plan/**\"]\nplan: { cards: [docs/plan/phase-0.md] }\n",
+	})
+}
+
+// Review of K2b: a plan file the factory could change itself is no owner approval; the click waits.
+func TestAPlannedSpecFromUnprotectedPlansWaitsForTheClick(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1")
+	r.tenant.Review.PlannedAutostart = true
+	r.advance()
+	r.leadSays(specReply(plannedSpec))
+	r.advance()
+	r.advance()
+	if flow.State(r.task.State) != flow.Spec {
+		t.Fatalf("state %s", r.task.State)
+	}
+}
+
+// Review of K2b: a warning on the card (here a criterion the spec still drops after one send-back)
+// keeps the buttons.
+func TestAPlannedSpecWithAWarningWaitsForTheClick(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1")
+	r.tenant.Review.PlannedAutostart = true
+	r.protectPlans()
+	r.advance()
+	dropped := strings.Replace(plannedSpec, `,"source_quote":"a report over 10 MB is refused"`, ``, 1)
+	r.leadSays(specReply(dropped))
+	r.advance()
+	r.advance()
+	r.leadSays(specReply(dropped))
+	r.advance()
+	r.advance()
+	if flow.State(r.task.State) != flow.Spec {
+		t.Fatalf("state %s", r.task.State)
+	}
+}
+
+// Review of K2b: a spec rewritten after Edit is not the card the owner merged; it waits.
+func TestARewrittenPlannedSpecWaitsForTheClick(t *testing.T) {
+	r, _ := plannedRig(t, "Build #0.1.1")
+	r.protectPlans()
+	r.advance()
+	r.leadSays(specReply(plannedSpec))
+	r.advance()
+	r.tenant.Review.PlannedAutostart = true // the first spec waited; the rewrite must wait too
+	r.say("owner_message", "also keep reports for 30 days")
+	if _, err := r.c.Mover.Apply(t.Context(), flow.Move{TaskID: r.task.ID, Event: flow.Edit, Actor: "owner", Profile: flow.Solo}); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	r.advance()
+	r.leadSays(specReply(strings.Replace(plannedSpec, `"non_goals":["CSV export"]`, `"non_goals":["CSV export","reports kept 30 days"]`, 1)))
+	r.advance()
+	r.advance()
+	if flow.State(r.task.State) != flow.Spec {
+		t.Fatalf("state %s", r.task.State)
+	}
 }

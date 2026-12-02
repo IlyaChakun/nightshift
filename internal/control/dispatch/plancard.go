@@ -15,6 +15,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
 )
 
 // A plan card is one section of a plan file in the project repository: a heading whose first word
@@ -369,7 +370,7 @@ func planCardsOf(events []bookdb.BookEvent) []planCard {
 		var p struct {
 			Cards []planCard `json:"cards"`
 		}
-		if json.Unmarshal(e.Payload, &p) == nil {
+		if json.Unmarshal(e.Payload, &p) == nil && len(p.Cards) > 0 {
 			return p.Cards
 		}
 	}
@@ -474,10 +475,46 @@ func planLine(events []bookdb.BookEvent, l cardLabels, auto bool) string {
 // planActor is who approves a planned spec when the tenant starts planned steps without the click.
 const planActor = "system:plan-card"
 
-// autostart says whether a spec starts without the owner's click: the task is planned and the
-// owner switched planned_autostart on in tenant.yaml (solo only; ADR 0031).
+// autostart says whether a spec starts without the owner's click: the owner switched
+// planned_autostart on in tenant.yaml (solo only), and this is the task's first spec, written
+// from the cards with no owner word after them. A spec rewritten after Edit or Revisit, or one
+// that answers the owner's later words, is no longer the card the owner merged (ADR 0031).
 func autostart(t config.Tenant, events []bookdb.BookEvent) bool {
-	return t.Review.PlannedAutostart && flow.ProfileFor(t.Governance) == flow.Solo && planCardsOf(events) != nil
+	if !t.Review.PlannedAutostart || flow.ProfileFor(t.Governance) != flow.Solo || len(planCardsOf(events)) == 0 {
+		return false
+	}
+	specs, carded := 0, false
+	for _, e := range events {
+		switch e.Kind {
+		case eventPlanCards:
+			carded = true
+		case eventLeadSpec:
+			specs++
+		case "owner_message":
+			if carded {
+				return false
+			}
+		}
+	}
+	return specs == 1
+}
+
+// plansProtected says whether every card file is a protected path of the project, so only the
+// owner can have merged what the factory now treats as approved; a card the factory could change
+// itself waits for the click.
+func (c *Conductor) plansProtected(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, cards []planCard) bool {
+	var lead jobsapi.Job
+	_ = json.Unmarshal(job.Payload, &lead) // a job without a base reads the current one
+	setup, err := c.setupAt(ctx, task.Repo, lead.BaseSHA)
+	if err != nil || setup.con == nil {
+		return false
+	}
+	for _, card := range cards {
+		if setup.con.Check([]string{card.Path}) == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // startPlanned approves a planned spec as the plan card's merge did, and expands its tasks in the

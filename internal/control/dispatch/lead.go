@@ -528,33 +528,32 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 	if task, err = c.passDocSteps(ctx, t, task); err != nil {
 		return err
 	}
-	body := text + cardDivider + specText(withSpec.Spec, true, lbl)
-	tail := docsListing(withSpec.Docs) + coverage + c.readingNote(ctx, task, job, withSpec.Spec)
-	if err := c.postSpecCard(ctx, t, q, task, body, tail, specButtons(withSpec.Spec), ref, job.ID, lbl); err != nil {
+	body := text + cardDivider + specText(withSpec.Spec, true, lbl) + docsListing(withSpec.Docs)
+	tail := coverage + c.readingNote(ctx, task, job, withSpec.Spec)
+	if err := c.postSpecCard(ctx, t, q, task, body, tail, specButtons(withSpec.Spec), ref, job, lbl); err != nil {
 		return err
 	}
 	_, err = q.ConsumeJob(ctx, job.ID)
 	return ignoreNoRows(err)
 }
 
-// postSpecCard asks the owner to approve the spec; a planned spec on a tenant that starts planned
-// steps without the click (ADR 0031) gets no buttons and starts at once.
-func (c *Conductor) postSpecCard(ctx context.Context, t config.Tenant, q *bookdb.Queries, task bookdb.BookTask, body, tail string, buttons []chatapi.Button, ref chatapi.MessageRef, jobID int64, lbl cardLabels) error {
+// postSpecCard asks the owner to approve the spec. A planned spec on a tenant that starts planned
+// steps without the click (ADR 0031) starts first and then gets a card without buttons, so a card
+// never promises a start that has not happened.
+func (c *Conductor) postSpecCard(ctx context.Context, t config.Tenant, q *bookdb.Queries, task bookdb.BookTask, body, tail string, buttons []chatapi.Button, ref chatapi.MessageRef, job bookdb.BookJob, lbl cardLabels) error {
 	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
 	}
-	auto := autostart(t, events)
+	// A warning on the card (a miss, a protected path, a reading note) is for the owner to weigh.
+	auto := tail == "" && autostart(t, events) && c.plansProtected(ctx, task, job, planCardsOf(events))
 	if auto {
-		buttons = nil // nothing to press: the spec starts at once
+		if err := c.startPlanned(ctx, t, task); err != nil {
+			return err
+		}
+		buttons = nil
 	}
-	if err := c.postCard(ctx, q, task, chatapi.CardSpec, body+planLine(events, lbl, auto)+tail, buttons, ref, "lead-spec:"+strconv.FormatInt(jobID, 10)); err != nil {
-		return err
-	}
-	if auto {
-		return c.startPlanned(ctx, t, task)
-	}
-	return nil
+	return c.postCard(ctx, q, task, chatapi.CardSpec, body+planLine(events, lbl, auto)+tail, buttons, ref, "lead-spec:"+strconv.FormatInt(job.ID, 10))
 }
 
 // checkSpec runs the checks a finished spec must pass before the owner sees it: a sound task graph

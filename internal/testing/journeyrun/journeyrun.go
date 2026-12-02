@@ -224,7 +224,7 @@ func (r *Runner) act(ctx context.Context, taskID int64, j Journey, h journey.His
 	if j.Ask != "" && !p.asked && flow.State(h.State) == flow.Spec {
 		return r.editOnce(ctx, taskID, j.Ask, &p.asked)
 	}
-	return r.answer(ctx, taskID, j, h, p)
+	return r.answer(ctx, taskID, j, p)
 }
 
 // editOnce sends the waiting spec card back to Lead with the note, once.
@@ -257,13 +257,18 @@ func (r *Runner) waiting(ctx context.Context, taskID int64) (doors.Pending, bool
 // answer acts on the card that waits for the owner, if any.
 // A spec that still holds the pull request for the owner goes back once with MergeNote; if Lead
 // keeps it, the run approves and the task ends in human_review, which is a finding.
-func (r *Runner) answer(ctx context.Context, taskID int64, j Journey, h journey.History, p *progress) error {
+func (r *Runner) answer(ctx context.Context, taskID int64, j Journey, p *progress) error {
 	c, ok, err := r.waiting(ctx, taskID)
 	if err != nil || !ok {
 		return err
 	}
 	switch {
 	case slices.ContainsFunc(c.Buttons, func(b chatapi.Button) bool { return b.Action == "approve" }):
+		// Read the history after the card, so the spec judged is never older than the card.
+		h, err := r.Book.History(ctx, taskID)
+		if err != nil {
+			return err
+		}
 		note, done := "", (*bool)(nil)
 		switch {
 		case j.EditNote != "" && !p.edited:

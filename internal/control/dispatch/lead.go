@@ -111,19 +111,25 @@ func (c *Conductor) leadEnded(ctx context.Context, task bookdb.BookTask, job boo
 	if limitHit(job) {
 		return c.requeueAfterLimit(ctx, task, job)
 	}
-	if job.ExitReason.String == exitError && !retriedSince(events) {
+	if retryable(job.ExitReason.String) && !retriedSince(events, job.ID) {
 		return c.retryLead(ctx, task, job)
 	}
 	return c.leadFailed(ctx, task, job, "the Lead job ended with "+job.ExitReason.String)
 }
 
-// exitError is the exit reason of a job that ended without a result (harness.ExitError): a crash,
-// unreadable output or a result that failed its schema.
-const exitError = "error"
+// retryable are the exit reasons of a run that may pass on its own when run again: "error" (a
+// crash, unreadable output, a result that failed its schema; harness.ExitError) and
+// "lease_expired" (the worker went away). A spent budget is not one: it would only spend it again.
+func retryable(exit string) bool { return exit == "error" || exit == "lease_expired" }
 
-// retriedSince reports whether a failed Lead job was already run again since the owner's last message.
-func retriedSince(events []bookdb.BookEvent) bool {
+// retriedSince reports whether a failed Lead job was already run again since the owner's last
+// message. The job's own retry event does not count, so a repeated consumption does not take it
+// for an earlier one.
+func retriedSince(events []bookdb.BookEvent, jobID int64) bool {
 	for _, e := range slices.Backward(events) {
+		if ofJob(e, jobID) {
+			continue
+		}
 		switch e.Kind {
 		case "task_created", "owner_message", eventResearchRequested:
 			return false
@@ -135,11 +141,12 @@ func retriedSince(events []bookdb.BookEvent) bool {
 }
 
 // retryLead runs a Lead job that failed without a reply once more, without the owner: one failed
-// run is too often a passing fault to make the owner write again. The next tick queues the job.
+// run is too often a passing fault to make the owner write again. The next tick queues the job, and
+// its prompt says why (correctionNote).
 func (c *Conductor) retryLead(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob) error {
 	c.log().WarnContext(ctx, "lead job failed, running it again", "task", task.ID, "job", job.ID, "exit", job.ExitReason.String)
 	q := bookdb.New(c.Pool)
-	payload, _ := json.Marshal(map[string]string{"note": "the Lead job ended with " + job.ExitReason.String}) //nolint:errchkjson // a string map always encodes
+	payload, _ := json.Marshal(map[string]string{"text": "the run ended with " + job.ExitReason.String + " and no valid reply; a reply must match schemas/lead-reply.json"}) //nolint:errchkjson // a string map always encodes
 	if err := recordJobEvent(ctx, q, task, job.ID, eventLeadRetried, "system", payload); err != nil {
 		return err
 	}
@@ -172,7 +179,7 @@ func correctionNote(events []bookdb.BookEvent) string {
 		switch e.Kind {
 		case "task_created", "owner_message", eventLeadReply:
 			return ""
-		case eventLeadRejected, eventHiddenSentBack:
+		case eventLeadRejected, eventHiddenSentBack, eventLeadRetried:
 			var p struct {
 				Text string `json:"text"`
 			}
@@ -308,9 +315,9 @@ func (c *Conductor) leadFailed(ctx context.Context, task bookdb.BookTask, job bo
 	if err != nil {
 		return err
 	}
-	text := "I could not answer: my replies failed the factory's checks, and the retries did not help (the reason is in the task timeline). Write again and I will retry."
+	text := "I could not answer, and the factory's own retries did not help (the reason is in the task timeline). Write again and I will retry."
 	if chatapi.WantsRussian(c.ChatLanguage, task.Title) {
-		text = "Не получилось ответить: мои ответы не прошли проверки фабрики, повторы не помогли (причина в истории задачи). Напиши ещё раз, я повторю."
+		text = "Не получилось ответить, и повторы самой фабрики не помогли (причина в истории задачи). Напиши ещё раз, я повторю."
 	}
 	if err := c.postCard(ctx, q, task, chatapi.CardBlocker, text, nil, ref, "lead-failed:"+strconv.FormatInt(job.ID, 10)); err != nil {
 		return err
@@ -447,8 +454,8 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 }
 
 // checkSpec runs the checks a finished spec must pass before the owner sees it: a sound task graph
-// (a failure ends the job), quotes that are the owner's words and a coverage of the owner's words (a
-// miss sends the reply back to Lead). It returns a note for the card; stop means the job is handled.
+// and quotes that are the owner's words (a miss sends the reply back to Lead) and a coverage of the
+// owner's words (a soft send-back). It returns a note for the card; stop means the job is handled.
 func (c *Conductor) checkSpec(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, spec json.RawMessage) (note string, stop bool, err error) {
 	graphErr := checkTaskGraph(spec)
 	if graphErr == nil {

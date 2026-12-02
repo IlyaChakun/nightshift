@@ -3,6 +3,8 @@ package dispatch_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
 )
 
 // N17 regressions from a live run (2026-12-02): seven of eleven Lead turns were bounced by a word
@@ -119,5 +121,53 @@ func TestWrongTaskGraphGoesBackToLead(t *testing.T) {
 	}
 	if len(rec.cards) != 0 {
 		t.Fatalf("the owner saw %q", rec.last().Text)
+	}
+}
+
+// A worker that went away (lease_expired) is a passing fault too: the job runs again once, and its
+// prompt says why (review of #546).
+func TestLeadJobLostWithItsWorkerRunsAgainWithTheReason(t *testing.T) {
+	r, rec := leadRig(t)
+	r.advance()
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'lease_expired', finished_at = now() WHERE id = $1`, r.leadJob().ID); err != nil {
+		t.Fatal(err)
+	}
+	r.advance()
+	r.advance()
+	if j := r.leadJob(); j.State != "queued" || !strings.Contains(string(j.Payload), "lease_expired") {
+		t.Fatalf("the retry job is %s: %s", j.State, j.Payload)
+	}
+	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.cards) != 0 {
+		t.Fatalf("the owner heard of it: %q", rec.last().Text)
+	}
+}
+
+// A repeated consumption of the failed job does not take its own retry for an earlier one and tell
+// the owner to write again (review of #546).
+func TestRepeatedRetryOfAFailedLeadJobIsNotAFailure(t *testing.T) {
+	db := pgtest.Start(t)
+	r, rec := leadRigOnBook(t, db)
+	r.advance()
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET state = 'failed', exit_reason = 'error', finished_at = now() WHERE id = $1`, r.leadJob().ID); err != nil {
+		t.Fatal(err)
+	}
+	failNextConsume(t, db)
+	r.failingAdvance()
+	r.advance() // the repeat
+	if n := r.countEvents("lead.failed"); n != 0 {
+		t.Fatalf("%d lead.failed event(s) after a repeated retry", n)
+	}
+	r.advance()
+	if j := r.leadJob(); j.State != "queued" {
+		t.Fatalf("no retry job: %s", j.State)
+	}
+	if _, err := r.c.Outbox.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.cards) != 0 {
+		t.Fatalf("the owner heard of it: %q", rec.last().Text)
 	}
 }

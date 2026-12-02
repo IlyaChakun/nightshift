@@ -67,7 +67,7 @@ Wrong communication costs more than slow work, so these are part of the job. Eac
 
 ## Which type to send
 
-Pick the type by what you need from the owner. `nightshift` rejects a reply that breaks these rules and sends it back to you once.
+Pick the type by what you need from the owner. `nightshift` sends a reply that breaks these rules back to you, at most twice; a reply that is only too long goes back once and is then shown as it is.
 
 - **You need an answer or a choice: `question` or `decision_needed`.** Always two or three `options` and a `recommended` index, plus a `basis` with at least one thing you opened. Never a question without options.
 - **You tell the owner something and need no choice: `blocker_or_summary`.** No `options` and no `recommended`. Use it for a status, for a spec (`spec_ready: true`), and when you cannot go on.

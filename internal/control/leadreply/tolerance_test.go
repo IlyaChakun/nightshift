@@ -118,6 +118,10 @@ func TestTooLongKeepsTheReply(t *testing.T) {
 	if !errors.Is(err, ErrTooLong) || r.Text == "" {
 		t.Fatalf("got %v, %q", err, r.Text)
 	}
+	_, err = Check(v, []byte(`{"type":"blocker_or_summary","text":"`+strings.Repeat("word ", 80)+`","draft":"`+strings.Repeat("a\\n", 12)+`"}`))
+	if err == nil || !strings.Contains(err.Error(), "the text is 80 words") || !strings.Contains(err.Error(), "the draft is 12 lines") {
+		t.Fatalf("every overrun in one message: %v", err)
+	}
 	r, err = Check(v, []byte(`{"type":"decision_needed","understood":"u","text":"`+strings.Repeat("word ", 80)+`"}`))
 	if errors.Is(err, ErrTooLong) || err == nil || r.Text != "" {
 		t.Fatalf("a broken rule must win over length: %v", err)

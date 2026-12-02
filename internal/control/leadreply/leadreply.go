@@ -47,11 +47,6 @@ var ErrTooLong = errors.New("lead reply: too long")
 // model turn.
 func over(n, limit int) bool { return n > limit+limit/4 }
 
-// tooLong is a length miss, with the exact overrun, so one correction can fix it.
-func tooLong(what string, n, limit int, unit string) error {
-	return fmt.Errorf("%w: %s is %d %s, the limit is %d; cut %d", ErrTooLong, what, n, unit, limit, n-limit)
-}
-
 // Reply is a validated Lead chat message.
 type Reply struct {
 	Type        string `json:"type"`
@@ -96,19 +91,23 @@ func Check(v *config.Validator, raw []byte) (Reply, error) {
 	return r, nil
 }
 
-// checkLength finds the first part of a reply that misses its limit by more than the margin. The
-// basis is not among them: the card fits it (FitBasis), since the schema allows more than one line.
+// checkLength lists every part of a reply that misses its limit by more than the margin, so the
+// one correction a length miss gets can fix them all. The basis is not among them: the card fits
+// it (FitBasis), since the schema allows more than one line.
 func checkLength(r Reply) error {
-	if n := Words(r.Text); over(n, maxReplyWords) {
-		return tooLong("the text", n, maxReplyWords, "words")
+	var misses []string
+	miss := func(what string, n, limit int, unit string) {
+		if over(n, limit) {
+			misses = append(misses, fmt.Sprintf("%s is %d %s, the limit is %d; cut %d", what, n, unit, limit, n-limit))
+		}
 	}
-	if n := Words(r.Draft); over(n, maxDraftWords) {
-		return tooLong("the draft", n, maxDraftWords, "words")
+	miss("the text", Words(r.Text), maxReplyWords, "words")
+	miss("the draft", Words(r.Draft), maxDraftWords, "words")
+	miss("the draft", lines(r.Draft), maxDraftLines, "lines")
+	if len(misses) == 0 {
+		return nil
 	}
-	if n := lines(r.Draft); over(n, maxDraftLines) {
-		return tooLong("the draft", n, maxDraftLines, "lines")
-	}
-	return nil
+	return fmt.Errorf("%w: %s", ErrTooLong, strings.Join(misses, "; "))
 }
 
 // Words counts the words of s: the space-separated parts with a letter or a digit in them. A list

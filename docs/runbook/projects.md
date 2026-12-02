@@ -53,6 +53,13 @@ To brief one role for a project, add `.nightshift/roles/<lead|builder|verifier>.
 eight of each at most. It only adds; any other key, a bad path or a missing file skips the whole file
 with a "role override skipped" warning in the log, and the role runs as the factory defines it.
 
+To start planned steps without a dialogue, list the plan files in `.nightshift/project.yaml` as
+`plan: { cards: [docs/plan/phase-0.md] }`. A card is a heading whose first word is its id, followed by
+`Goal:`, `Acceptance criteria:` (a list), `Out of scope:` and `Check:`; a plan in another language adds
+its words, for example `labels: { goal: [Цель], check: [Проверка] }`. Then write `#0.1.1` (or
+`docs/plan/phase-0.md#0.1.1`) in the task: Lead writes the spec from the card in one reply, and the spec
+card says "From plan card". A card that lacks a field takes the usual dialogue, and Lead says what is missing.
+
 ## Previews and releases on this machine
 
 A project with `compose-local` in its `capabilities` gets a preview per task and a release at the merge, brought up by the `deployer` service (design section 17). A plain `docker compose up` starts no deployer; the first use needs these steps:

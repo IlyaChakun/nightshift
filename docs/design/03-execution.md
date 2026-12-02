@@ -72,7 +72,7 @@ A separate role exists only where a **different context, a different model or a 
 
 1. Before every question it searches the book (`ns search`). If the answer exists, it quotes the decision instead of asking.
 2. It checks: what problem we solve and how we will know it is solved; why now and what happens if we do nothing; the smallest version that tests the idea; contradictions with ADRs, standards and past decisions; money, data, access, architecture and irreversibility (then it sets a tag that raises the blast radius, section 11); what we deliberately do not do.
-3. It asks one question per message, with 2–3 options and a recommendation (a reply carries one set of options). It may recommend Reject outright.
+3. It asks what it needs in one message, at most three questions: the main one with 2–3 options and a recommendation (a reply carries one set of options), the others as `Open:` lines of the running draft, each with a proposed answer. It may recommend Reject outright.
 4. It stops at the Definition of Ready: goal, acceptance criteria, scope, blast radius tags, tasks and their dependencies.
 
 **Research before building.** When a task implies writing something new, an agent first answers "write it ourselves or take something that exists?" with a repeatable record, and does not start coding. Two own skills carry it: `research-options` (any design choice with two to four real options) and `build-vs-buy` (the same method for a new capability, with `nightshift deps check` as its tool). The trigger is detected by roles and enforced by code:

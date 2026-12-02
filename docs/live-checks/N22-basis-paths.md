@@ -1,0 +1,11 @@
+# A Lead basis names only files that exist
+
+Plan: `docs/plan/phase-5/N22-basis-names-real-files.md`. Runs on the owner's Mac stable instance, on a tag that holds N22, in the sandbox channel.
+
+1. Ask Lead a question about a file that is not in the project ("What does docs/runbook.md say about restores?" in a project without it).
+2. Read the task with `nightshift status --task <id>` and the worker log of the Lead jobs.
+3. Ask an ordinary planning question and read the card.
+
+Expect: for step 1 either one `lead.rejected` with "these paths are not in the repository" and a corrected answer that says it could not open the file, or an answer with the line "Not found in the repository: …" after a second miss; the log line "basis paths checked" shows `missing` greater than 0. For step 3 the card has no "Not found" line and the log shows `missing=0`. Not proven on fakes: whether a real Lead names a path with a section or a line suffix in a form the check cannot read, and how often a real Lead names a file it did not open.
+
+Status: pending

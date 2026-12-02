@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -307,7 +308,7 @@ func ownerSpec(keep bool) func(*factory) {
 		healthy(f)
 		if before != "spec" && f.h.State == "spec" {
 			merge := "owner"
-			if !keep && strings.Contains(strings.Join(f.did, "|"), journeyrun.MergeNote) {
+			if !keep && slices.Contains(f.did, "edit: "+journeyrun.MergeNote) {
 				merge = "factory"
 			}
 			f.h.Events = append(f.h.Events, journey.Event{At: f.now, Kind: "lead.spec", Merge: merge})

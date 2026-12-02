@@ -54,7 +54,7 @@ type Inbox struct {
 }
 
 // Handle records one chat event. A new thread creates a task; a message in a known
-// thread is noted on its task. Each message gets one reply, keyed by its id.
+// thread is noted on its task. A message gets at most one text reply, keyed by its id (ackOf).
 func (in *Inbox) Handle(ctx context.Context, t config.Tenant, ev chatapi.ChatEvent) error {
 	if !policy.CanDecideInChat(t.People, ev.User) {
 		return nil
@@ -134,10 +134,13 @@ func (in *Inbox) taskFor(ctx context.Context, q *bookdb.Queries, t config.Tenant
 }
 
 func (in *Inbox) reply(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, kind string, ev chatapi.ChatEvent) error {
-	text := replyText(kind == "task_created", task.ID, chatapi.WantsRussian(t.Language.Chat, ev.Text))
+	a := ackOf(flow.State(task.State), kind == "task_created")
+	if a == ackNone {
+		return nil // the 👀 reaction says it arrived; Lead's own reply is the answer
+	}
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: t.Name, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
-		Kind: chatapi.CardBlocker, Text: text, Thread: ev.Thread,
+		Kind: chatapi.CardBlocker, Text: replyText(a, task.ID, chatapi.WantsRussian(t.Language.Chat, ev.Text)), Thread: ev.Thread,
 	})
 	if err != nil {
 		return fmt.Errorf("inbox: card: %w", err)
@@ -150,19 +153,62 @@ func (in *Inbox) reply(ctx context.Context, q *bookdb.Queries, t config.Tenant, 
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, key, card)
 }
 
-// replyText is the bot's answer to an owner message: short, in the language of the
-// message, no echo of the task text, and it says what happens next. A first message
-// opens a task; later messages in its thread add to it.
-func replyText(created bool, taskID int64, ru bool) string {
-	switch {
-	case created && ru:
-		return fmt.Sprintf("Принял, это задача #%d. Lead подготовит спеку и пришлёт её сюда на согласование.", taskID)
-	case created:
-		return fmt.Sprintf("Got it, this is task #%d. Lead will draft a spec and post it here for your OK.", taskID)
-	case ru:
-		return fmt.Sprintf("Учёл в задаче #%d.", taskID)
+// ack is what the bot's instant reply to an owner message says, if anything.
+type ack int
+
+const (
+	ackNone       ack = iota // Lead reads the message with the thread: no text, the 👀 reaction is the receipt
+	ackCreated               // a new task: its number, and that Lead will draft a spec
+	ackOnSpec                // the spec waits for a decision: Lead reads the message only after Edit
+	ackOnDecision            // an escalated task waits on its Decision card: Revisit sends the message to Lead
+	ackRecorded              // Lead is not on the task: the message is kept on the task, nobody answers it now
+)
+
+// ackOf says what the instant reply to an owner message says. While Lead talks about the task it
+// says nothing (owner, 2026-11-29: a text such as "Added to task" read as the answer); it speaks
+// only when the owner must press a button for Lead to see the message, or when nobody will answer.
+func ackOf(state flow.State, created bool) ack {
+	if created {
+		return ackCreated
 	}
-	return fmt.Sprintf("Added to task #%d.", taskID)
+	switch state { //nolint:exhaustive // every other state only records the message
+	// Lead's next job reads the whole thread. Known gap: a tenant without a Lead role keeps its
+	// tasks in idea, where nobody answers; the inbox does not know the roles.
+	case flow.Idea, flow.Grilling, flow.DocChecks:
+		return ackNone
+	case flow.Spec:
+		return ackOnSpec
+	case flow.Escalated:
+		return ackOnDecision
+	}
+	return ackRecorded
+}
+
+// replyText is the bot's instant answer to an owner message: short, in the language of the
+// message, no echo of the task text, and it says what the owner can do.
+func replyText(a ack, taskID int64, ru bool) string {
+	texts := map[ack][2]string{
+		ackCreated: {
+			"Got it, this is task #%d. Lead will draft a spec and post it here for your OK.",
+			"Принял, это задача #%d. Lead подготовит спеку и пришлёт её сюда на согласование.",
+		},
+		ackOnSpec: {
+			"Saved on task #%d. The spec waits for your decision: press Edit to send this to Lead for an answer or a new spec.",
+			"Записал в задачу #%d. Спека ждёт решения: нажми Edit, чтобы Lead ответил на это или переделал спеку.",
+		},
+		ackOnDecision: {
+			"Saved on task #%d. The task waits for your decision on its card: Revisit sends this to Lead.",
+			"Записал в задачу #%d. Задача ждёт твоего решения на карточке: Revisit передаст это Lead.",
+		},
+		ackRecorded: {
+			"Saved on task #%d. Lead is not working on the task now, so this gets no answer here.",
+			"Записал в задачу #%d. Lead сейчас не работает над задачей, поэтому ответа здесь не будет.",
+		},
+	}[a]
+	if ru {
+		return fmt.Sprintf(texts[1], taskID)
+	}
+	return fmt.Sprintf(texts[0], taskID)
 }
 
 func (in *Inbox) log() *slog.Logger {
@@ -211,14 +257,9 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		return nil //nolint:nilerr // a card without a task id is not ours
 	}
 	q := bookdb.New(in.Pool)
-	task, err := q.GetTask(ctx, id)
-	if err != nil || task.Tenant != t.Name || !waitsForOwner(flow.State(task.State), ev.Action) {
-		in.log().WarnContext(ctx, "click ignored: not a task of this tenant waiting for it", "action", ev.Action, "task", id, "error", err)
-		return nil // a stale or foreign click is not an error
-	}
-	if ev.CardVersion != 0 && ev.CardVersion != int(task.Version) {
-		in.log().WarnContext(ctx, "click ignored: stale card", "action", ev.Action, "task", id, "card", ev.CardVersion, "task_version", task.Version)
-		return errStaleCard
+	task, ok, err := in.clickTarget(ctx, q, t, ev, id)
+	if !ok {
+		return err
 	}
 	profile := flow.Solo
 	if t.Governance == "team" {
@@ -238,9 +279,12 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		}
 		return fmt.Errorf("inbox: %w", err)
 	}
-	ref, err := dispatch.ThreadOf(task)
-	if err != nil {
-		return nil //nolint:nilerr // no thread, nowhere to answer
+	if e == flow.Cancel {
+		in.endStatus(ctx, q, t, task.ID)
+	}
+	ref, ok := clickThread(task, ev)
+	if !ok {
+		return nil // no thread, nowhere to answer
 	}
 	ru := chatapi.WantsRussian(t.Language.Chat, task.Title)
 	text := map[string][2]string{
@@ -259,11 +303,64 @@ func (in *Inbox) button(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 	if ru {
 		msg = text[1]
 	}
-	card, err := json.Marshal(chatapi.Card{Tenant: t.Name, TaskID: ev.TaskID, Version: int(task.Version) + 1, Kind: chatapi.CardBlocker, Text: msg, Thread: ref})
+	reply := chatapi.Card{Tenant: t.Name, TaskID: ev.TaskID, Version: int(task.Version) + 1, Kind: chatapi.CardBlocker, Text: msg, Thread: ref}
+	if ev.MessageID != "" {
+		// The clicked card shows the choice and loses its buttons (owner, 2026-11-29).
+		note := "Chosen"
+		if ru {
+			note = "Выбрано"
+		}
+		reply.Settles = &chatapi.Settle{Card: chatapi.MessageRef{Channel: ev.Thread.Channel, ID: ev.MessageID}, Note: note, Action: ev.Action, User: ev.User}
+	}
+	card, err := json.Marshal(reply)
 	if err != nil {
 		return fmt.Errorf("inbox: %w", err)
 	}
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, "button:"+ev.TaskID+":"+ev.Action+":"+strconv.Itoa(int(task.Version)), card)
+}
+
+// endStatus ends the status message of a task the owner canceled in chat.
+func (in *Inbox) endStatus(ctx context.Context, q *bookdb.Queries, t config.Tenant, id int64) {
+	if moved, err := q.GetTask(ctx, id); err == nil {
+		dispatch.ShowStatus(ctx, in.Pool, in.Outbox, t, moved)
+	}
+}
+
+// clickThread is where the answer to a click goes: the task's thread, or, for a door's task that
+// holds only its channel until a card starts its thread, under the clicked card (live on
+// 2026-11-29: the answer went to the channel).
+func clickThread(task bookdb.BookTask, ev chatapi.ChatEvent) (chatapi.MessageRef, bool) {
+	ref, err := dispatch.ThreadOf(task)
+	if err != nil {
+		return chatapi.MessageRef{}, false
+	}
+	if ref.ID == "" && ev.Thread.ID != "" && ev.Thread.Channel == ref.Channel {
+		ref = ev.Thread
+	}
+	return ref, true
+}
+
+// clickTarget reads the task a click names. ok is false when the click changes nothing: a foreign
+// task is ignored, and a versioned click on a task that moved or got a new card is errStaleCard.
+func (in *Inbox) clickTarget(ctx context.Context, q *bookdb.Queries, t config.Tenant, ev chatapi.ChatEvent, id int64) (bookdb.BookTask, bool, error) {
+	task, err := q.GetTask(ctx, id)
+	if err != nil || task.Tenant != t.Name {
+		in.log().WarnContext(ctx, "click ignored: not a task of this tenant", "action", ev.Action, "task", id, "error", err)
+		return task, false, nil // a foreign click is not an error
+	}
+	if !waitsForOwner(flow.State(task.State), ev.Action) {
+		in.log().WarnContext(ctx, "click ignored: the task does not wait for it", "action", ev.Action, "task", id, "state", task.State)
+		if ev.CardVersion != 0 {
+			// The task moved since the card was read, for example by another click: the card is stale.
+			return task, false, errStaleCard
+		}
+		return task, false, nil
+	}
+	if ev.CardVersion != 0 && ev.CardVersion != int(task.Version) {
+		in.log().WarnContext(ctx, "click ignored: stale card", "action", ev.Action, "task", id, "card", ev.CardVersion, "task_version", task.Version)
+		return task, false, errStaleCard
+	}
+	return task, true, nil
 }
 
 // applyButton persists an approved schedule before the scheduler can see the queued tasks.

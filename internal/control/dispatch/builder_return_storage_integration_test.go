@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -72,4 +73,27 @@ func TestBuilderReturnRetriesItsRecord(t *testing.T) {
 	check("after retry", true, 2, 1)
 	r.advance()
 	check("after subsequent tick", true, 2, 1)
+}
+
+// Regression (MCP door test 2026-11-29): a Builder return said only "the checks found problems",
+// so nobody could tell from the timeline which check blocked. It names the rules.
+func TestABuilderReturnNamesTheBlockingRules(t *testing.T) {
+	r := newRig(t)
+	r.advance()
+	tsc := bookdb.AddFindingParams{RuleID: "tsc.failed", Category: "code", Severity: "block", LayerCaught: "L1", Message: "tsc failed", Fingerprint: "f:tsc"}
+	r.finish(nil, red("a"), red("b"), tsc)
+	r.advance()
+	events, err := r.q.ListTaskEvents(t.Context(), pgtype.Int8{Int64: r.task.ID, Valid: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var note string
+	for _, e := range events {
+		if e.Kind == "builder.returned" {
+			note = string(e.Payload)
+		}
+	}
+	if !strings.Contains(note, "the checks found problems (verify.failed, tsc.failed)") {
+		t.Fatalf("builder.returned says %s", note)
+	}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/routing"
+	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
@@ -103,10 +104,8 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
 	}
-	blocking := false
-	for _, f := range found {
-		blocking = blocking || (f.Severity == "block" && f.Status == "open")
-	}
+	blockingRules := openBlockRules(found)
+	blocking := len(blockingRules) > 0
 	if environment := environmentOnly(found); len(environment) > 0 {
 		// The checks could not run (network, registry, disk): a new Builder round cannot fix
 		// that and would only spend the budget. The owner sees why; Continue runs it again.
@@ -114,7 +113,8 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return c.escalate(ctx, t, task, job, flow.JobFailed, "the checks could not run in the worker's environment ("+strings.Join(environment, ", ")+"), not because of the patch")
 	}
 	if blocking {
-		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems")
+		// The rule ids say which check blocked, so the timeline and an escalation name it.
+		return c.sendBack(ctx, t, task, job, res.Handoff, "the checks found problems ("+strings.Join(blockingRules, ", ")+")")
 	}
 	patch, err := c.patchOf(ctx, job)
 	if err != nil || patch == nil {
@@ -128,17 +128,15 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	head, err := c.push(ctx, task, job, patch, res.Summary)
 	var protected = errors.Is(err, policy.ErrProtected)
 	if protected {
-		if _, aerr := q.AddFinding(ctx, bookdb.AddFindingParams{
-			Tenant: task.Tenant, TaskID: task.ID, JobID: pgtype.Int8{Int64: job.ID, Valid: true},
-			RuleID: "constitution.protected", Category: "security", Severity: "block", LayerCaught: "L1",
-			Message: err.Error() + ". Protected paths are changed only by Lead or learn in a separate PR.", Fingerprint: "constitution:" + job.Tenant,
-		}); aerr != nil {
-			return fmt.Errorf("conductor: %w", aerr)
-		}
-		c.appendEvent(ctx, task, eventPatchRejected, err.Error())
-		return c.sendBack(ctx, t, task, job, res.Handoff, "the patch touches protected paths")
+		return c.rejectProtected(ctx, q, t, task, job, res.Handoff, err)
 	}
 	c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
+	if errors.Is(err, trustedgit.ErrPatchDoesNotApply) {
+		// The same patch on the same base fails every tick; a retry would only hold the
+		// tenant's slot. The owner sees why; Continue runs Builder again for a new patch.
+		c.appendEvent(ctx, task, eventPatchRejected, err.Error())
+		return c.escalate(ctx, t, task, job, flow.JobFailed, "git refused the Builder's patch on its base commit, so nothing was pushed: "+bounded(err.Error(), 400))
+	}
 	if err != nil {
 		return err
 	}
@@ -150,6 +148,26 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		return err
 	}
 	return c.consumeDone(ctx, task)
+}
+
+// bounded cuts s to at most n runes, so a long git message does not flood the owner's card.
+func bounded(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	return string(r[:n]) + "…"
+}
+
+// openBlockRules lists the rule ids of the open findings that block, each once, in order.
+func openBlockRules(found []bookdb.BookFindingState) []string {
+	var rules []string
+	for _, f := range found {
+		if f.Severity == "block" && f.Status == "open" && !slices.Contains(rules, f.RuleID) {
+			rules = append(rules, f.RuleID)
+		}
+	}
+	return rules
 }
 
 // consumeDone marks every finished Builder job of the task as acted on.
@@ -165,6 +183,52 @@ func (c *Conductor) consumeDone(ctx context.Context, task bookdb.BookTask) error
 		}
 	}
 	return nil
+}
+
+// rejectProtected records a patch that touched protected paths and decides what follows.
+func (c *Conductor) rejectProtected(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, err error) error {
+	// A retried tick never gets here twice for one job: the finding below blocks it earlier, in
+	// consume, as a failed check.
+	again := c.rejections(ctx, task, err.Error()) > 0
+	if _, aerr := q.AddFinding(ctx, bookdb.AddFindingParams{
+		Tenant: task.Tenant, TaskID: task.ID, JobID: pgtype.Int8{Int64: job.ID, Valid: true},
+		RuleID: "constitution.protected", Category: "security", Severity: "block", LayerCaught: "L1",
+		Message: err.Error() + ". Protected paths are changed only by Lead or learn in a separate PR.", Fingerprint: "constitution:" + job.Tenant,
+	}); aerr != nil {
+		return fmt.Errorf("conductor: %w", aerr)
+	}
+	c.appendEvent(ctx, task, eventPatchRejected, err.Error())
+	return c.afterProtected(ctx, t, task, job, handoff, err, again)
+}
+
+// afterProtected sends a patch that touched protected paths back to Builder, or escalates when
+// the same paths were rejected before: another round spends the budget on the same wall (live
+// check 2026-11-29, a task whose every patch touched AGENTS.md).
+func (c *Conductor) afterProtected(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, err error, again bool) error {
+	if !again {
+		return c.sendBack(ctx, t, task, job, handoff, "the patch touches protected paths")
+	}
+	c.storeHandoff(ctx, task, job.ID, "builder", handoff)
+	return c.escalate(ctx, t, task, job, flow.Escalate, "Builder keeps changing protected paths, which only the owner or Lead may change ("+
+		strings.TrimPrefix(err.Error(), policy.ErrProtected.Error()+": ")+"); revisit the spec without that change, or cancel")
+}
+
+// rejections counts the task's patches rejected with this note.
+func (c *Conductor) rejections(ctx context.Context, task bookdb.BookTask, note string) int {
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range events {
+		var p struct {
+			Note string `json:"note"`
+		}
+		if e.Kind == eventPatchRejected && json.Unmarshal(e.Payload, &p) == nil && p.Note == note {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *Conductor) appendEvent(ctx context.Context, task bookdb.BookTask, kind, note string) {
@@ -440,14 +504,21 @@ func builderPrompt(task bookdb.BookTask, open []bookdb.BookFindingState, spec, r
 }
 
 // projectContext reads the project's instruction files and the L0 checklist of its stacks
-// from .nightshift/project.yaml at the base commit. A project without the file gets neither.
+// from .nightshift/project.yaml at the base commit. A project without the file gets no
+// instructions and only the checklist of every project (standards.EveryProject).
 func (c *Conductor) projectContext(ctx context.Context, mirror, base string) (instructions, checklist []string, err error) {
 	doc, ok, err := c.Git.Show(ctx, mirror, base, ".nightshift/project.yaml")
 	if err != nil {
 		return nil, nil, fmt.Errorf("conductor: %w", err)
 	}
 	if !ok {
-		return nil, nil, nil
+		// No project.yaml yet (before the onboarding PR merges): the rules of every project still apply.
+		if c.Standards != nil {
+			if checklist, err = standards.Checklist(c.Standards, nil, jobsapi.StandardsDir); err != nil {
+				return nil, nil, fmt.Errorf("conductor: %w", err)
+			}
+		}
+		return nil, checklist, nil
 	}
 	var p struct {
 		Stack        []string `yaml:"stack"`

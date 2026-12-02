@@ -22,6 +22,9 @@ type backend struct {
 	replies  []string
 	approved []int64
 	cards    []int
+	resumed  []int64
+	canceled []int64
+	notes    []string // "edit 3 5 note": tool, task, card and text of a decision with words
 	since    time.Time
 	err      error
 }
@@ -49,8 +52,43 @@ func (b *backend) Approve(_ context.Context, task int64, card int) error {
 	return b.err
 }
 
+func (b *backend) Continue(_ context.Context, task int64, card int) error {
+	b.resumed = append(b.resumed, task)
+	b.cards = append(b.cards, card)
+	return b.err
+}
+
+func (b *backend) Edit(_ context.Context, task int64, card int, note string) error {
+	b.notes = append(b.notes, fmt.Sprintf("edit %d %d %s", task, card, note))
+	return b.err
+}
+
+func (b *backend) Reject(_ context.Context, task int64, card int, reason string) error {
+	b.notes = append(b.notes, fmt.Sprintf("reject %d %d %s", task, card, reason))
+	return b.err
+}
+
+func (b *backend) Revisit(_ context.Context, task int64, card int, note string) error {
+	b.notes = append(b.notes, fmt.Sprintf("revisit %d %d %s", task, card, note))
+	return b.err
+}
+
+func (b *backend) Cancel(_ context.Context, task int64) error {
+	b.canceled = append(b.canceled, task)
+	return b.err
+}
+
+func (b *backend) Task(_ context.Context, task int64) (summary.TaskLine, error) {
+	return summary.TaskLine{ID: task, Title: "Add CSV export", State: "released", PR: 12}, b.err
+}
+
 func (b *backend) Timeline(_ context.Context, task int64) ([]summary.Entry, error) {
-	return []summary.Entry{{At: time.Unix(0, 0).UTC(), Who: "lead", What: fmt.Sprintf("task #%d: grilling", task)}}, b.err
+	return []summary.Entry{{At: time.Unix(0, 0).UTC(), Who: "lead", What: fmt.Sprintf("task #%d: grilling", task), Full: fmt.Sprintf("task #%d: grilling, the whole spec", task)}}, b.err
+}
+
+func (b *backend) Recent(_ context.Context, since time.Time) ([]summary.TaskLine, error) {
+	b.since = since
+	return []summary.TaskLine{{ID: 8, Title: "Fix the footer", State: "released", PR: 11}}, b.err
 }
 
 func (b *backend) Digest(context.Context) (summary.SentDigest, error) {
@@ -100,7 +138,7 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if strings.Join(names, ",") != "approve,counters,digest,inbox,reply,status,task_add,task_timeline" {
+	if strings.Join(names, ",") != "approve,cancel,continue,counters,digest,edit,inbox,recent,reject,reply,revisit,status,task_add,task_timeline" {
 		t.Fatalf("tools: %v", names)
 	}
 
@@ -128,6 +166,87 @@ func TestToolsAreThinWrappersOverTheBackend(t *testing.T) {
 	}
 	if len(b.replies) != 1 || b.replies[0] != "All columns" || len(b.approved) != 1 || b.approved[0] != 3 || b.cards[0] != 5 {
 		t.Fatalf("backend saw replies %v approved %v on cards %v", b.replies, b.approved, b.cards)
+	}
+}
+
+// TestDecisionToolsPassTheTaskAndCard: continue and cancel reach the backend as called.
+func TestDecisionToolsPassTheTaskAndCard(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	if res, err := call(t, cs, mcpdoor.ToolContinue, map[string]any{"task": 4, "card": 6}); err != nil || res.IsError {
+		t.Fatalf("continue: %v %+v", err, res)
+	}
+	if res, err := call(t, cs, mcpdoor.ToolCancel, map[string]any{"task": 5}); err != nil || res.IsError {
+		t.Fatalf("cancel: %v %+v", err, res)
+	}
+	if !slices.Equal(b.resumed, []int64{4}) || !slices.Equal(b.cards, []int{6}) || !slices.Equal(b.canceled, []int64{5}) {
+		t.Fatalf("backend saw continue %v on cards %v, cancel %v", b.resumed, b.cards, b.canceled)
+	}
+}
+
+// TestTheOtherButtonsPassTheirWords: edit, reject and revisit reach the backend with the task,
+// the card and the owner's words.
+func TestTheOtherButtonsPassTheirWords(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{mcpdoor.ToolEdit, map[string]any{"task": 3, "card": 5, "note": "only visible columns"}},
+		{mcpdoor.ToolReject, map[string]any{"task": 4, "card": 2, "reason": "done elsewhere"}},
+		{mcpdoor.ToolReject, map[string]any{"task": 6, "card": 1}},
+		{mcpdoor.ToolRevisit, map[string]any{"task": 7, "card": 9, "note": "smaller scope"}},
+	} {
+		if res, err := call(t, cs, c.tool, c.args); err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", c.tool, err, res)
+		}
+	}
+	want := []string{"edit 3 5 only visible columns", "reject 4 2 done elsewhere", "reject 6 1 ", "revisit 7 9 smaller scope"}
+	if !slices.Equal(b.notes, want) {
+		t.Fatalf("backend saw %q, want %q", b.notes, want)
+	}
+}
+
+// TestEveryDecisionNeedsACard: like an approval, each decision names the card the owner read.
+func TestEveryDecisionNeedsACard(t *testing.T) {
+	t.Parallel()
+	b := &backend{}
+	cs := connect(t, b, mcpdoor.Options{})
+	for _, tool := range []string{mcpdoor.ToolContinue, mcpdoor.ToolEdit, mcpdoor.ToolReject, mcpdoor.ToolRevisit} {
+		if res, err := call(t, cs, tool, map[string]any{"task": 3, "note": "x"}); err == nil && !res.IsError {
+			t.Errorf("%s without a card was accepted", tool)
+		}
+	}
+	if len(b.resumed) != 0 || len(b.notes) != 0 {
+		t.Fatalf("the backend acted: continue %v, others %v", b.resumed, b.notes)
+	}
+}
+
+// TestTheServerSaysHowToUseIt: a client gets the workflow and the owner's-words rule at
+// initialize, and the inbox description points at the rule too.
+func TestTheServerSaysHowToUseIt(t *testing.T) {
+	t.Parallel()
+	cs := connect(t, &backend{}, mcpdoor.Options{})
+	got := cs.InitializeResult().Instructions
+	for _, want := range []string{"inbox", "owner's own words", "version", mcpdoor.ToolRevisit} {
+		if !strings.Contains(got, want) {
+			t.Errorf("instructions miss %q:\n%s", want, got)
+		}
+	}
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Description == "" || len(strings.Fields(tool.Description)) > 70 {
+			t.Errorf("%s: a description of %d words, want 1 to 70", tool.Name, len(strings.Fields(tool.Description)))
+		}
+		if tool.Name == mcpdoor.ToolInbox && !strings.Contains(tool.Description, "owner") {
+			t.Errorf("inbox does not say to act on the owner's words: %s", tool.Description)
+		}
 	}
 }
 
@@ -182,7 +301,8 @@ func TestReadToolsShowTheBook(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{mcpdoor.ToolTimeline, map[string]any{"task": 7}, "task #7: grilling"},
+		{mcpdoor.ToolTimeline, map[string]any{"task": 7}, `"pr":12,"state":"released"`},
+		{mcpdoor.ToolTimeline, map[string]any{"task": 7, "full": true}, "task #7: grilling, the whole spec"},
 		{mcpdoor.ToolDigest, map[string]any{}, "2 pull requests merged"},
 		{mcpdoor.ToolCounters, map[string]any{}, `"tokens":1200`},
 	} {
@@ -197,5 +317,29 @@ func TestReadToolsShowTheBook(t *testing.T) {
 	}
 	if d := time.Since(b.since); d < 24*time.Hour || d > 25*time.Hour {
 		t.Errorf("counters window starts %v ago, want 24 hours", d)
+	}
+}
+
+// TestRecentLooksBackAWeekAtMostAMonth: finished tasks stay findable without their number.
+func TestRecentLooksBackAWeekAtMostAMonth(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		args map[string]any
+		days int
+	}{{map[string]any{}, 7}, {map[string]any{"days": 2}, 2}, {map[string]any{"days": 400}, 30}} {
+		b := &backend{}
+		cs := connect(t, b, mcpdoor.Options{})
+		res, err := call(t, cs, mcpdoor.ToolRecent, tt.args)
+		if err != nil || res.IsError {
+			t.Fatalf("recent %v: %v %+v", tt.args, err, res)
+		}
+		raw, _ := json.Marshal(res.StructuredContent)
+		if !strings.Contains(string(raw), `"pr":11`) {
+			t.Errorf("recent: %s", raw)
+		}
+		want := time.Now().AddDate(0, 0, -tt.days)
+		if d := b.since.Sub(want); d < -time.Minute || d > time.Minute {
+			t.Errorf("recent %v looks back to %v, want %v", tt.args, b.since, want)
+		}
 	}
 }

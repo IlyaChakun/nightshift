@@ -39,8 +39,8 @@ const (
 // ciWorkflow is where the CI draft goes when the repository has no CI.
 const ciWorkflow = ".github/workflows/verify.yml"
 
-// Initialize reads the drafts, adds what the project lacks (AGENTS.md, LEARNINGS.md, a CI
-// workflow) and validates the result as the repository would look after the pull request.
+// Initialize reads the drafts, adds what the project lacks (AGENTS.md, the "how we work"
+// answers, LEARNINGS.md, a CI workflow) and validates the result as the repository would look after the pull request.
 // It returns problems instead of files while any is an error. It reads files only.
 func Initialize(repo, drafts fs.FS, v *config.Validator, packs []string, name string) (Init, []Problem) {
 	var out []Problem
@@ -78,6 +78,7 @@ func Initialize(repo, drafts fs.FS, v *config.Validator, packs []string, name st
 	if (noInstructions || slices.Contains(p.Instructions, "AGENTS.md")) && !exists(repo, "AGENTS.md") {
 		res.Files["AGENTS.md"] = agentsDraft(name, p.Verify)
 	}
+	out = append(out, addHowWeWork(repo, drafts, res.Files, p.Instructions)...)
 	if !exists(repo, "LEARNINGS.md") {
 		res.Files["LEARNINGS.md"] = []byte("# Learnings\n\nLessons the factory learned on this project. Short entries, newest first.\n")
 	}
@@ -99,11 +100,25 @@ func agentsDraft(name, verify string) []byte {
 	}
 	return fmt.Appendf(nil, `# AGENTS.md — %s
 
-A short draft from `+"`nightshift tenant init`"+`. Review it, keep it an index of about 100 lines.
+A short draft from `+"`nightshift tenant init`"+`. Keep it an index of about 100 lines and current: a change that adds a directory, command or document names the update in its pull request, and Lead or the owner makes it in a separate one.
+
+## What this is
+
+To write by the first task: the project in two or three sentences. How we work here (scope, quality, tests, documents, language, merging): `+"`docs/how-we-work.md`"+`.
 
 ## Commands
 
 - Check everything before a push: `+"`%s`"+`.
+
+## Layout
+
+To write by each task that adds a top-level directory: one line for it.
+
+## Documents
+
+- `+"`docs/how-we-work.md`"+`: how we work.
+- `+"`LEARNINGS.md`"+`: lessons, newest first.
+- `+"`docs/architecture.md`"+`, `+"`docs/adr/`"+`, `+"`docs/runbook.md`"+`: added by the first task that needs them.
 
 ## Rules
 

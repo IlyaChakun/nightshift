@@ -82,6 +82,40 @@ func (q *Queries) EnqueueOutbox(ctx context.Context, arg EnqueueOutboxParams) (i
 	return id, err
 }
 
+const listTaskChatCards = `-- name: ListTaskChatCards :many
+SELECT id, payload, created_at FROM book.outbox
+WHERE task_id = $1 AND target = 'chat'
+ORDER BY id
+`
+
+type ListTaskChatCardsRow struct {
+	ID        int64
+	Payload   []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+// ListTaskChatCards is every chat card of a task, oldest first, whatever its delivery state: the
+// doors read the cards from here, so a chat app tenant's inbox shows what its chat shows.
+func (q *Queries) ListTaskChatCards(ctx context.Context, taskID pgtype.Int8) ([]ListTaskChatCardsRow, error) {
+	rows, err := q.db.Query(ctx, listTaskChatCards, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTaskChatCardsRow{}
+	for rows.Next() {
+		var i ListTaskChatCardsRow
+		if err := rows.Scan(&i.ID, &i.Payload, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markOutboxFailed = `-- name: MarkOutboxFailed :exec
 UPDATE book.outbox SET status = 'failed', attempts = attempts + 1, last_error = $1 WHERE id = $2
 `
@@ -120,6 +154,18 @@ UPDATE book.outbox SET status = 'sent', sent_at = now(), attempts = attempts + 1
 func (q *Queries) MarkOutboxSent(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, markOutboxSent, id)
 	return err
+}
+
+const outboxKeyQueued = `-- name: OutboxKeyQueued :one
+SELECT EXISTS (SELECT 1 FROM book.outbox WHERE idempotency_key = $1)::boolean
+`
+
+// OutboxKeyQueued says whether a message with the idempotency key was ever queued.
+func (q *Queries) OutboxKeyQueued(ctx context.Context, idempotencyKey string) (bool, error) {
+	row := q.db.QueryRow(ctx, outboxKeyQueued, idempotencyKey)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const parkOutbox = `-- name: ParkOutbox :exec

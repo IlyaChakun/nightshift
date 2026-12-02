@@ -69,10 +69,16 @@ func (m *Mover) ApplyInTx(ctx context.Context, tx pgx.Tx, mv Move) (bookdb.BookT
 	if err != nil {
 		return bookdb.BookTask{}, err
 	}
-	out, err := Apply(Task{
+	t := Task{
 		State: State(cur.State), Profile: mv.Profile, Returns: int(cur.Returns),
 		NeedsHumanReview: mv.NeedsHumanReview, BudgetExhausted: spent,
-	}, mv.Event)
+	}
+	if t.State == Escalated && mv.Event == Continue {
+		if t.StoppedIn, t.StoppedBy, err = lastStop(ctx, q, cur); err != nil {
+			return bookdb.BookTask{}, err
+		}
+	}
+	out, err := Apply(t, mv.Event)
 	if err != nil {
 		return bookdb.BookTask{}, err
 	}
@@ -91,6 +97,38 @@ func (m *Mover) ApplyInTx(ctx context.Context, tx pgx.Tx, mv Move) (bookdb.BookT
 		return bookdb.BookTask{}, fmt.Errorf("flow: transition task %d: %w", cur.ID, err)
 	}
 	return moved, record(ctx, q, cur, out, mv, moved)
+}
+
+// lastStop reads the state and the event of the task's latest move to escalated.
+func lastStop(ctx context.Context, q *bookdb.Queries, cur bookdb.BookTask) (State, Event, error) {
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: cur.ID, Valid: true})
+	if err != nil {
+		return "", "", fmt.Errorf("flow: events of task %d: %w", cur.ID, err)
+	}
+	var from State
+	var by Event
+	for _, e := range events {
+		var p struct {
+			From  State `json:"from"`
+			To    State `json:"to"`
+			Event Event `json:"event"`
+		}
+		if e.Kind == "task.moved" && json.Unmarshal(e.Payload, &p) == nil && p.To == Escalated {
+			from, by = p.From, p.Event
+		}
+	}
+	if by == BudgetExhausted && (from == Review || from == Acceptance) {
+		// A Verifier job stopped by its own budget is a failed job, not a spent task budget from
+		// returns: Continue runs the Verifier again.
+		jobs, err := q.ListTaskJobs(ctx, bookdb.ListTaskJobsParams{TaskID: cur.ID, Role: "verifier"})
+		if err != nil {
+			return "", "", fmt.Errorf("flow: verifier jobs of task %d: %w", cur.ID, err)
+		}
+		if n := len(jobs); n > 0 && jobs[n-1].ExitReason.String == "budget" {
+			by = JobFailed
+		}
+	}
+	return from, by, nil
 }
 
 // budgetSpent reports whether the task has spent its budget. A task without a budget row has

@@ -134,3 +134,32 @@ func TestAdoptThreadsRecordsTheFirstCardsThread(t *testing.T) {
 		t.Errorf("a failed adoption failed the post: %v", err)
 	}
 }
+
+type settleChat struct {
+	postChat
+	got []chatapi.Settle
+}
+
+func (s *settleChat) Settle(_ context.Context, st chatapi.Settle) error {
+	s.got = append(s.got, st)
+	return nil
+}
+
+// Review of #527: serve wraps every tenant's chat in AdoptThreads, so the wrapper must pass a
+// settled click on, or no card ever loses its buttons.
+func TestAdoptThreadsPassesSettleOn(t *testing.T) {
+	t.Parallel()
+	chat := &settleChat{}
+	c := AdoptThreads(chat, &threadStore{}, nil)
+	st, ok := c.(chatapi.Settler)
+	if !ok {
+		t.Fatal("the wrapped chat is not a Settler")
+	}
+	want := chatapi.Settle{Card: chatapi.MessageRef{Channel: "C1", ID: "100.1"}, Note: "Chosen", Action: "approve", User: "U1"}
+	if err := st.Settle(t.Context(), want); err != nil || len(chat.got) != 1 || chat.got[0] != want {
+		t.Fatalf("settled %+v (%v), want %+v", chat.got, err, want)
+	}
+	if err := AdoptThreads(&postChat{}, &threadStore{}, nil).(chatapi.Settler).Settle(t.Context(), want); err != nil {
+		t.Fatalf("a chat that cannot settle: %v, want nil", err)
+	}
+}

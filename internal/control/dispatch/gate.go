@@ -236,6 +236,13 @@ func (c *Conductor) needsHuman(ctx context.Context, t config.Tenant, task bookdb
 	if t.Review.Mode == "" {
 		return true, nil
 	}
+	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+	if err != nil {
+		return false, fmt.Errorf("conductor: %w", err)
+	}
+	if ownerMerges(events) {
+		return true, nil // the owner chose to look at the pull request before it merges
+	}
 	// A Verifier that raised the blast radius holds the change for a person, whatever the policy says.
 	raised, err := bookdb.New(c.Pool).CountTaskEvents(ctx, bookdb.CountTaskEventsParams{TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: eventRaised})
 	if err != nil {
@@ -683,7 +690,14 @@ func (c *Conductor) handedOff(ctx context.Context, t config.Tenant, task bookdb.
 	}
 	switch {
 	case st.Merged:
-		_, err = c.move(ctx, t, task, flow.TeamMerged, "")
+		// The note goes first: once the task is merged_by_team nothing would send it.
+		if err := c.tellMerged(ctx, task); err != nil {
+			return err
+		}
+		var moved bookdb.BookTask
+		if moved, err = c.move(ctx, t, task, flow.TeamMerged, ""); err == nil {
+			c.showStatus(ctx, t, moved) // the status message ends at "Merged"
+		}
 	case st.State == "closed":
 		_, err = c.move(ctx, t, task, flow.PRClosed, "")
 	}
@@ -713,6 +727,8 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 			}
 			return false, c.requireTrainReview(ctx, t, task, host.HeadSHA)
 		},
+		// The thread hears of the merge before the task leaves merging (owner, 2026-11-29).
+		Merged: func(ctx context.Context) error { return c.tellMerged(ctx, task) },
 		// A person approves the head before it merges, but only a head that is the train's own
 		// rebase of the recorded one: another push needs reconciliation, not an approval.
 		Reapprove: func(ctx context.Context, head string) error {
@@ -724,6 +740,11 @@ func (c *Conductor) merging(ctx context.Context, t config.Tenant, task bookdb.Bo
 	})
 	if errors.Is(err, train.ErrClosed) {
 		_, err = c.move(ctx, t, task, flow.Cancel, "")
+	}
+	if err == nil && res.Outcome == train.Merged {
+		if done, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID); gerr == nil {
+			c.showStatus(ctx, t, done) // the status message ends at "Merged"
+		}
 	}
 	if err == nil && res.Outcome == train.Escalated {
 		moved, gerr := bookdb.New(c.Pool).GetTask(ctx, task.ID)

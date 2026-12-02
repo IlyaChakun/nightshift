@@ -30,6 +30,22 @@ type Reactor interface {
 	React(ctx context.Context, msg MessageRef, emoji string) error
 }
 
+// Settler is implemented by chat adapters that can change a card already posted: after a
+// person's click is taken, the card shows the choice and loses its buttons (owner, 2026-11-29).
+type Settler interface {
+	Settle(ctx context.Context, s Settle) error
+}
+
+// Settle names the card message a click was taken on, the word the note starts with, in the chat
+// language ("Chosen"), and the click that was applied: its action and who pressed it. A later click
+// on the same card that was refused does not change what the card shows.
+type Settle struct {
+	Card   MessageRef `json:"card"`
+	Note   string     `json:"note"`
+	Action string     `json:"action"`
+	User   string     `json:"user"`
+}
+
 // CardKind is one of the four message types of Lead (design section 7), or the spec card that the
 // conductor posts when a spec waits for the owner's Approve.
 type CardKind string
@@ -53,6 +69,12 @@ type Card struct {
 	Text    string     `json:"text"`
 	Buttons []Button   `json:"buttons,omitempty"`
 	Thread  MessageRef `json:"thread"`
+	// Settles, when set, marks the clicked card as decided before this card is posted.
+	Settles *Settle `json:"settles,omitempty"`
+	// Slot, when set, names one message that later cards with the same slot edit in place (the
+	// task's status line); an adapter that cannot edit posts each card. A card older than the one
+	// the slot shows, by Version, changes nothing.
+	Slot string `json:"slot,omitempty"`
 	// Delivery identifies the outbox message that carries the card; the sender sets it, so an
 	// adapter can tell a redelivery from a new card with the same text.
 	Delivery int64 `json:"delivery,omitempty"`
@@ -87,7 +109,7 @@ type ChatEvent struct {
 	Kind        ChatEventKind `json:"kind"`
 	User        string        `json:"user"` // checked against owner and approvers
 	Thread      MessageRef    `json:"thread"`
-	MessageID   string        `json:"message_id,omitempty"` // unique per message; replies are keyed by it
+	MessageID   string        `json:"message_id,omitempty"` // unique per message; replies are keyed by it; for a button, the clicked card
 	Text        string        `json:"text,omitempty"`
 	Action      string        `json:"action,omitempty"`
 	TaskID      string        `json:"task_id,omitempty"`

@@ -11,7 +11,7 @@ Merged work that still needs a real-stack check is reported as "merged, live che
 
 ## Pending
 
-Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md), [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md), [`V1-upgrade-preview-slot.md`](../live-checks/V1-upgrade-preview-slot.md).
+Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md), [`V4-door-task-slack-thread.md`](../live-checks/V4-door-task-slack-thread.md), [`V6-digest-health-review-plan.md`](../live-checks/V6-digest-health-review-plan.md), [`V1-upgrade-in-quiet-hours.md`](../live-checks/V1-upgrade-in-quiet-hours.md), [`V1-upgrade-preview-slot.md`](../live-checks/V1-upgrade-preview-slot.md), [`I10-door-decisions.md`](../live-checks/I10-door-decisions.md) (passed on tag .5 but the claude.ai question), [`N9-chat-ack-says-who-answers.md`](../live-checks/N9-chat-ack-says-who-answers.md), [`N10-lead-answers-and-draft.md`](../live-checks/N10-lead-answers-and-draft.md), [`N11-owner-chooses-who-merges.md`](../live-checks/N11-owner-chooses-who-merges.md), [`N12-pressed-button-shows-choice.md`](../live-checks/N12-pressed-button-shows-choice.md), [`N13-thread-hears-pr-and-merge.md`](../live-checks/N13-thread-hears-pr-and-merge.md), [`R3-patch-apply.md`](../live-checks/R3-patch-apply.md), [`N14-task-status-message.md`](../live-checks/N14-task-status-message.md), [`J2-journeys-before-upgrade.md`](../live-checks/J2-journeys-before-upgrade.md), [`P7-continue-after-verifier.md`](../live-checks/P7-continue-after-verifier.md), [`P8-protected-path-dead-end.md`](../live-checks/P8-protected-path-dead-end.md). Run on tag .5 (2026-11-29): N11 and N13 passed; R3, N10, N14, C10 (partial), C11 in part; N9 and N12 not run (each file has its status).
 
 ### Deployer on a real Docker engine
 
@@ -121,7 +121,7 @@ Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-chec
 ### Onboarding a new tenant
 
 - What: `tenant init` opens the onboarding PR, `tenant doctor` fails without a blast radius file or CI (tenants C6).
-- Run: the steps of [`onboarding-new-tenant.md`](../live-checks/onboarding-new-tenant.md) on a repository with only a README.
+- Run: the steps of [`onboarding-new-tenant.md`](../live-checks/onboarding-new-tenant.md) on a repository with only a README. Then [`C10-how-we-work.md`](../live-checks/C10-how-we-work.md) and [`C11-rules-for-every-project.md`](../live-checks/C11-rules-for-every-project.md) on the same tenant.
 - Expect: one draft PR, the doctor passes after the merge, the first task's CI reports.
 - Status: pending
 
@@ -164,8 +164,15 @@ Individual checks added 2026-11-29: [`I8-remote-door-claude-ai.md`](../live-chec
 
 - What: provider `codex-sub` (`auth: chatgpt`) runs Builder with a personal access token and no API key (phase 5 S4); also the codex part of S1.
 - Run: put the token in `deploy/secrets/harness/CODEX_ACCESS_TOKEN`, add `codex-sub` to `providers.yaml` and as the tenant's first Builder provider, rebuild the worker with `CODEX_VERSION` set, then one sandbox task of `example-solo`; `nightshift status --task <id>`.
-- Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Record where ChatGPT creates the token and fix `docs/runbook/models.md` with it.
+- Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Needs a Business or Enterprise workspace token; on a Plus or Pro plan it waits for [S4b](phase-5/S4b-codex-plan-login.md).
 - Status: pending
+
+### Codex as a door client
+
+- What: Codex reaches one tenant through the remote door (`docs/runbook/connectors.md`).
+- Run: the steps of the Codex section of `connectors.md`, in Codex CLI, then the Codex desktop app.
+- Expect: `status` lists only that tenant's tasks; a tenant's token on another tenant's path answers 401 (on a release with #516).
+- Status: CLI passed 2026-11-29 (codex-cli 0.172.0, both tenants, `~/nightshift-evals/2026-11-29/I8-door.txt`; persistent `codex mcp add` form confirmed by the owner). Pending: the desktop app, the 401 on a release with #516.
 
 ### Review reminder without a chat thread
 

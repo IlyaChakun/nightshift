@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
+	"github.com/ilyachakun/nightshift/internal/control/dispatch"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
@@ -70,7 +71,9 @@ func (d *Doors) Status(ctx context.Context, t config.Tenant) ([]TaskLine, error)
 }
 
 // Inbox lists the cards waiting for an answer: the newest card of a task, when the owner has
-// not written since and the card asks something (a question, a decision, buttons).
+// not written since and the card asks something (a question, a decision, buttons). The cards come
+// from the task's chat messages in the outbox, so a chat app tenant's inbox shows what its chat
+// shows, and an inbox tenant's shows what its door stored.
 func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 	q := bookdb.New(d.Pool)
 	tasks, err := q.ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: t.Name, States: openStates})
@@ -83,31 +86,37 @@ func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 		if err != nil {
 			return nil, fmt.Errorf("doors: %w", err)
 		}
-		if p, ok := pendingCard(task, events); ok {
+		cards, err := q.ListTaskChatCards(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		if p, ok := pendingCard(task, events, cards); ok {
 			out = append(out, p)
 		}
 	}
 	return out, nil
 }
 
-func pendingCard(task bookdb.BookTask, events []bookdb.BookEvent) (Pending, bool) {
+// pendingCard is the task's newest card when it asks something and no owner message came after it.
+func pendingCard(task bookdb.BookTask, events []bookdb.BookEvent, cards []bookdb.ListTaskChatCardsRow) (Pending, bool) {
+	if len(cards) == 0 {
+		return Pending{}, false
+	}
+	last := cards[len(cards)-1]
 	for _, e := range slices.Backward(events) {
-		switch e.Kind {
-		case "owner_message":
+		if e.Kind == "owner_message" && e.CreatedAt.Time.After(last.CreatedAt.Time) {
 			return Pending{}, false
-		case chatapi.InboxEventCard:
-			var c chatapi.Card
-			if json.Unmarshal(e.Payload, &c) != nil {
-				return Pending{}, false
-			}
-			asks := len(c.Buttons) > 0 || c.Kind == chatapi.CardQuestion || c.Kind == chatapi.CardDecisionNeeded
-			if !asks {
-				return Pending{}, false
-			}
-			return Pending{TaskID: task.ID, Title: task.Title, Version: c.Version, Kind: c.Kind, Text: c.Text, Buttons: c.Buttons}, true
 		}
 	}
-	return Pending{}, false
+	var c chatapi.Card
+	if json.Unmarshal(last.Payload, &c) != nil {
+		return Pending{}, false
+	}
+	asks := len(c.Buttons) > 0 || c.Kind == chatapi.CardQuestion || c.Kind == chatapi.CardDecisionNeeded
+	if !asks {
+		return Pending{}, false
+	}
+	return Pending{TaskID: task.ID, Title: task.Title, Version: c.Version, Kind: c.Kind, Text: c.Text, Buttons: c.Buttons}, true
 }
 
 // AddIdea starts a task from an idea; Lead takes it from there. On an inbox tenant the task gets a
@@ -199,12 +208,24 @@ func (d *Doors) Reply(ctx context.Context, t config.Tenant, taskID int64, text, 
 	if err != nil {
 		return err
 	}
+	if !flow.Open(flow.State(task.State)) {
+		// Nothing reads a finished task's thread: say so instead of storing a message nobody sees.
+		return fmt.Errorf("%w: task %d is in %s and reads no more messages; add a new task instead", ErrDoor, taskID, task.State)
+	}
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%w: the reply is empty", ErrDoor)
+	}
+	return d.ownerMessage(ctx, q, t.Name, task.ID, text, source, owner)
+}
+
+// ownerMessage records the owner's words on a task, masked, as a chat message would be.
+func (d *Doors) ownerMessage(ctx context.Context, q *bookdb.Queries, tenant string, taskID int64, text, source, owner string) error {
 	payload, err := json.Marshal(map[string]string{"text": d.Outbox.Mask.String(text), "source": source})
 	if err != nil {
 		return fmt.Errorf("doors: %w", err)
 	}
 	if _, err := q.AppendEvent(ctx, bookdb.AppendEventParams{
-		Tenant: t.Name, TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: "owner_message", Actor: source + ":" + owner, Payload: payload,
+		Tenant: tenant, TaskID: pgtype.Int8{Int64: taskID, Valid: true}, Kind: "owner_message", Actor: source + ":" + owner, Payload: payload,
 	}); err != nil {
 		return fmt.Errorf("doors: %w", err)
 	}
@@ -234,13 +255,65 @@ func (d *Doors) Cancel(ctx context.Context, t config.Tenant, taskID int64, sourc
 	if err != nil {
 		return err
 	}
-	if _, err := d.Mover.Apply(ctx, flow.Move{
+	moved, err := d.Mover.Apply(ctx, flow.Move{
 		TaskID: taskID, Event: flow.Cancel, Actor: actor, Profile: flow.ProfileFor(t.Governance), HeadSHA: task.HeadSha.String,
-	}); err != nil {
+	})
+	if err != nil {
 		if errors.Is(err, flow.ErrNotAllowed) {
 			return fmt.Errorf("%w: task %d is in %s and cannot be canceled", ErrDoor, taskID, task.State)
 		}
 		return err
+	}
+	dispatch.ShowStatus(ctx, d.Pool, d.Outbox, t, moved) // the status message ends at "Canceled"
+	return nil
+}
+
+// Continue presses Continue on the "Decision needed" card of an escalated task: the task runs
+// again with a fresh budget, as the chat button does. card is the version the owner read; 0 means
+// the card that waits now.
+func (d *Doors) Continue(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error {
+	return d.decide(ctx, t, taskID, "continue", card, source)
+}
+
+// Edit presses Edit on the spec card and gives Lead the owner's note: the task goes back to
+// grilling and Lead redrafts the spec from the note. The note is required, since Lead runs only
+// when the owner has written (in chat the owner answers "What should change?").
+func (d *Doors) Edit(ctx context.Context, t config.Tenant, taskID int64, card int, note, source string) error {
+	return d.decideWithNote(ctx, t, taskID, "edit", card, note, true, source)
+}
+
+// Reject presses Reject on the spec card: the task is closed. The reason is optional and is
+// kept on the task's history.
+func (d *Doors) Reject(ctx context.Context, t config.Tenant, taskID int64, card int, reason, source string) error {
+	return d.decideWithNote(ctx, t, taskID, "reject", card, reason, false, source)
+}
+
+// Revisit presses "Revisit the spec" on the Decision needed card of an escalated task: the spec
+// goes back to Lead with the owner's note, which is required for the same reason as Edit's.
+func (d *Doors) Revisit(ctx context.Context, t config.Tenant, taskID int64, card int, note, source string) error {
+	return d.decideWithNote(ctx, t, taskID, "revisit", card, note, true, source)
+}
+
+// decideWithNote presses a button and then records the owner's words, so a refused click stores
+// nothing and the note lands after the card it answers.
+func (d *Doors) decideWithNote(ctx context.Context, t config.Tenant, taskID int64, action string, card int, note string, required bool, source string) error {
+	note = strings.TrimSpace(note)
+	if required && note == "" {
+		return fmt.Errorf("%w: %s needs the owner's note on what Lead should change", ErrDoor, action)
+	}
+	owner, err := ownerOf(t)
+	if err != nil {
+		return err
+	}
+	if err := d.decide(ctx, t, taskID, action, card, source); err != nil {
+		return err
+	}
+	if note == "" {
+		return nil
+	}
+	if err := d.ownerMessage(ctx, bookdb.New(d.Pool), t.Name, taskID, note, source, owner); err != nil {
+		// The click stays: Lead waits for the note, which reply can still bring.
+		return fmt.Errorf("the %s landed but the note was not stored, send it with reply: %w", action, err)
 	}
 	return nil
 }
@@ -254,11 +327,18 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 	if err != nil {
 		return err
 	}
-	if s := flow.State(task.State); s != flow.Spec && s != flow.DesignReview {
-		return fmt.Errorf("%w: task %d is in %s, nothing waits for approval", ErrDoor, taskID, task.State)
+	if !waitsForOwner(flow.State(task.State), action) {
+		what := map[string]string{"continue": "a decision to continue", "revisit": "a decision to revisit the spec"}[action]
+		if what == "" {
+			what = "a decision on a spec"
+		}
+		return fmt.Errorf("%w: task %d is in %s, nothing waits for %s", ErrDoor, taskID, task.State, what)
 	}
 	if card == 0 {
 		card = int(task.Version)
+	}
+	if err := d.giveThread(ctx, t, task); err != nil {
+		return err
 	}
 	if card != int(task.Version) {
 		return fmt.Errorf("%w: task %d waits on card %d, not %d; read the inbox again", ErrDoor, taskID, task.Version, card)
@@ -272,7 +352,30 @@ func (d *Doors) decide(ctx context.Context, t config.Tenant, taskID int64, actio
 		// Chat ignores a click on a replaced card in silence; a door tells its caller.
 		return fmt.Errorf("%w: task %d changed before the %s landed; read the inbox again", ErrDoor, taskID, action)
 	}
+	if errors.Is(err, flow.ErrNotAllowed) {
+		return fmt.Errorf("%w: task %d is in %s, where %s does not apply", ErrDoor, taskID, task.State, action)
+	}
 	return err
+}
+
+// giveThread gives a task without a chat thread one before a door decision, so the answer to the
+// click and Lead's cards after a Revisit reach the owner (live check I10, 2026-11-29: a revisited
+// terminal task stayed in grilling, Lead's spec had nowhere to go). The caller already checked
+// that the tenant has an owner chat, which IdeaThread falls back to.
+func (d *Doors) giveThread(ctx context.Context, t config.Tenant, task bookdb.BookTask) error {
+	if task.ThreadRef.Valid {
+		return nil
+	}
+	ref, err := IdeaThread(t)
+	if err != nil {
+		return err
+	}
+	if _, err := bookdb.New(d.Pool).GiveTaskThread(ctx, bookdb.GiveTaskThreadParams{
+		ThreadRef: pgtype.Text{String: ref, Valid: true}, Tenant: t.Name, ID: task.ID,
+	}); err != nil {
+		return fmt.Errorf("doors: %w", err)
+	}
+	return nil
 }
 
 // ownerOf is the chat id the doors act as. It is the one the tenant names for its owner, so

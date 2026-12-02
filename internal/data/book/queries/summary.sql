@@ -78,6 +78,15 @@ SELECT
   count(j.id)::bigint AS jobs,
   coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
   coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost_usd,
-  (count(j.id) FILTER (WHERE j.exit_reason = 'rate_limit'))::bigint AS limit_hits
+  (count(j.id) FILTER (WHERE j.exit_reason = 'rate_limit'))::bigint AS limit_hits,
+  coalesce(sum(coalesce((j.usage->>'cache_read_tokens')::bigint, 0)), 0)::bigint AS cache_read_tokens
 FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
 WHERE t.tenant = @tenant AND j.finished_at >= @since;
+
+-- ListRecentTasks is the tenant's tasks that changed since a time, newest first: what the remote
+-- door's `recent` tool shows, finished ones included.
+-- name: ListRecentTasks :many
+SELECT id, title, state, repo, pr_number, created_at, updated_at FROM book.tasks
+WHERE tenant = @tenant AND updated_at >= @since
+ORDER BY updated_at DESC, id DESC
+LIMIT @max_rows;

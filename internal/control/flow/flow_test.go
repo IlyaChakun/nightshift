@@ -149,3 +149,34 @@ func TestOutsideMergeEndsATaskInEveryStateWithAPullRequest(t *testing.T) {
 		}
 	}
 }
+
+// Regression of sandbox task #1033 (live check 2026-11-29): Continue after the Verifier asked for
+// a person sent the task to Builder, which had nothing to change, and the task escalated again.
+func TestContinueResumesTheStepThatStopped(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   State
+		by   Event
+		want State
+	}{
+		{"the Verifier's review asked for a person", Review, Escalate, Review},
+		{"the Verifier's review job failed", Review, JobFailed, Review},
+		{"acceptance asked for a person", Acceptance, Escalate, Preview},
+		{"acceptance job failed", Acceptance, JobFailed, Preview},
+		{"a spent budget in review", Review, BudgetExhausted, Building},
+		{"the fourth return", Review, Returned, Building},
+		{"Builder asked for a person", Building, Escalate, Building},
+		{"the preview platform failed", Preview, InfraFailed, Building},
+		{"no recorded stop", "", "", Building},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Next(Task{State: Escalated, StoppedIn: tc.in, StoppedBy: tc.by}, Continue)
+			if err != nil || got != tc.want {
+				t.Errorf("got %s, %v; want %s", got, err, tc.want)
+			}
+		})
+	}
+}

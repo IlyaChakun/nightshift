@@ -8,7 +8,7 @@ The owner receives only what passed everything cheap to check. Each layer return
 
 | Layer | What it does | Code | Documents (PRD, ADR, design) | Cost |
 |---|---|---|---|---|
-| **L0. Input** | The runner selects the applicable standards (by task kind and paths) and puts a short checklist with links into the prompt | Language and project standards, `LEARNINGS.md` | Templates (ADR by MADR 4.0), glossary, past ADRs | ~0 |
+| **L0. Input** | The runner selects the applicable standards (by task kind and paths) and puts a short checklist with links into the prompt | Language and project standards; rules for every project whatever its stacks (`standards/industry/all/`: a current `AGENTS.md` index, documents by kind, notes in `LEARNINGS.md`, a formatter, linter and tests in `verify` for any language); `LEARNINGS.md` | Templates (ADR by MADR 4.0), glossary, past ADRs | ~0 |
 | **L1. Local tools** | `nightshift check` in the worktree before push | Formatters, linters, types, tests, opengrep, gitleaks, osv-scanner, squawk, hadolint, layer rules | doc-lint (sections, limits, front matter by JSON Schema, Given/When/Then in criteria, ≥ 2 alternatives in an ADR, English), markdownlint, Vale, lychee, mermaid rendering | Seconds, $0 |
 | **L2. Change metrics** | Ratchet: no worse than `main` | New-line coverage, complexity, duplicates, PR size, new dependencies | Length, number of open questions, links to ADRs | Seconds, $0 |
 | **L3. CI** | The same checks in a clean environment + e2e | GitHub Actions | GitHub Actions | CI minutes |
@@ -103,7 +103,7 @@ A discipline is not a new concept or role. It is a folder of cards in `standards
 
 The **review policy** in the tenant config decides when people are called. Review gets only what passed layers L0–L5, and every review is a record in the book.
 
-**Who approves.** In `solo` the `owner`. In `team` the `approvers` (people, a GitHub team or CODEOWNERS) under the repository rules in GitHub; since the code author is the factory bot, a required second person is one who did not create the task. `off` mode and SLA auto-merge cannot be switched on in `team`.
+**Who approves.** In `solo` the `owner`. In `team` the `approvers` (people, a GitHub team or CODEOWNERS) under the repository rules in GitHub; since the code author is the factory bot, a required second person is one who did not create the task. `off` mode and SLA auto-merge cannot be switched on in `team`. Per task, the spec's `merge` field records who merges, as the owner chose in the thread: `owner` holds the pull request for a person's Approve (the owner or an approver) in every mode and the SLA never approves it; `factory` leaves the tenant's policy as it is. Lead recommends `owner` for plans, designs and docs-only results; the spec card shows the choice.
 
 ### Design documents
 

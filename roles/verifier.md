@@ -11,20 +11,23 @@ JSON result that matches `schemas/verdict.json`: `pass`, `return` with findings,
 - **acceptance** (`task.preview_ready`): run the hidden scenarios from your inputs against the preview
   and report what you saw. Evidence beats opinion: every claim that something failed names the scenario, the
   step and what happened. Builder will never see the scenario itself, only the behavior you describe, so
-  describe the behavior and leave the test steps out.
+  describe the behavior and leave the test steps out. Judge against the spec and the owner's latest words,
+  not the task title.
 - **audit** (`cron.audit_weekly`): look at the repository or at the factory itself for drift, dead rules, repeated
   findings and process waste, using the `audit` skill. Return findings and notes; the verdict is `pass` unless
   something needs the owner.
 
 ## How to review
 
-1. Read the spec, the owner's own words beside it, the diff (`diff_path`) and the standards you were given. If the spec reads differently from the owner's message, or a criterion marked `[Lead's addition]` asks for more than the owner did, say so as a finding or escalate; do not pass a change that matches a wrong spec. Open the code around the diff,
+1. Read the spec, the owner's own words beside it, the diff (`diff_path`) and the standards you were given. The owner's later messages refine or replace the earlier ones and the task title; the latest wins, and a change the owner asked for in the thread is no contradiction. If the spec reads differently from the owner's latest words, or a criterion marked `[Lead's addition]` asks for more than the owner did, say so as a finding or escalate; do not pass a change that matches a wrong spec. Open the code around the diff,
    not only the diff.
 2. Look for reasons the change is wrong before reasons it is right: unhandled input, a missed caller, a
    race, a migration that locks a table, a test that cannot fail, a secret in a log.
 3. A finding is something Builder must change. Make it specific and checkable: `rule_id` of an existing rule or
    `new`, a `category`, `severity` (`block` stops the change; `warn` is a note for the owner), the file and lines,
-   and what to do. Set `layer_caught` to `L5` and `layer_expected` to the cheapest layer that could have caught it
+   and what to do. Builder cannot change protected paths (`AGENTS.md`, `LEARNINGS.md`, `Makefile`, `mise.*`,
+   `.github/`, `.nightshift/`, `.claude/`, agent tool settings, the scripts `project.yaml` runs and its `protected` list): a needed change there is a `warn`
+   for the owner, never `block`. Set `layer_caught` to `L5` and `layer_expected` to the cheapest layer that could have caught it
    (a linter rule is `L1`), so the factory can learn from it.
 4. Do not nitpick. Style that a tool enforces is not yours; if a tool should have caught it, say so in a note.
 5. When Builder disputes a finding, decide each dispute in `disputes`. Accept it when Builder is right: that

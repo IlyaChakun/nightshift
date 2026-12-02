@@ -6,9 +6,10 @@
 #
 # It runs, in order: CI of the commit, the drill, then on the development stack both doctors,
 # a tool install from an empty directory, a module download through modcache, a sandbox task
-# that must reach `released`, the off-site copy, the restore test and the logs. Then it tags
-# the commit, runs scripts/stable.sh up, reads the logs of the new release and moves CLI state
-# from before per-tenant HOMEs out of the agent's reach (deploy/legacy-home.sh).
+# that must reach `released`, the journeys (typical tasks judged end to end), the off-site copy,
+# the restore test and the logs. Then it tags the commit, runs scripts/stable.sh up, reads the
+# logs of the new release and moves CLI state from before per-tenant HOMEs out of the agent's
+# reach (deploy/legacy-home.sh).
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -257,7 +258,8 @@ module_download() {
 # factory will not cancel is named, and the check goes on.
 cancel_old_checks() {
   local old id
-  old=$(book dev "SELECT id FROM book.tasks WHERE tenant = '$tenant' AND title LIKE 'feat: add live-%.sh that prints exactly: live check %'
+  old=$(book dev "SELECT id FROM book.tasks WHERE tenant = '$tenant'
+    AND (title LIKE 'feat: add live-%.sh that prints exactly: live check %' OR title LIKE 'journey %')
     AND state NOT IN ('released', 'merged_by_team', 'handed_off', 'canceled', 'rejected', 'ready', 'merging') ORDER BY id") ||
     die "cannot read the earlier sandbox tasks"
   for id in $old; do
@@ -285,6 +287,14 @@ sandbox_task() {
     waited=$((waited + poll + 1))
   done
   die "sandbox task #$id is still in '$state' after ${task_timeout}s"
+}
+
+# journeys: typical tasks end to end on the sandbox tenant with real models (a large document, an
+# owner question, an Edit on the spec), each judged by the journey checks. Any finding stops the
+# upgrade; the output names the task and the rule (docs/runbook/stable.md, "Journeys").
+journeys() {
+  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}" ||
+    die "the journeys on $tenant found defects (above); nothing was tagged"
 }
 
 # errors_in <compose function> <since>: error lines of every service. A worker that asks for a
@@ -326,6 +336,8 @@ check() {
   module_download
   step "sandbox task"
   sandbox_task
+  step "journeys"
+  journeys
   step "backup, off-site copy and restore test"
   dev exec -T backup /etc/backup/dump.sh
   dev exec -T offsite sh /etc/backup/offsite.sh

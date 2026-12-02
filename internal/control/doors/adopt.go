@@ -37,6 +37,14 @@ type adopter struct {
 	log   *slog.Logger
 }
 
+// Settle passes a settled click on to the adapter, when it can change a posted card.
+func (a adopter) Settle(ctx context.Context, s chatapi.Settle) error {
+	if st, ok := a.Chat.(chatapi.Settler); ok {
+		return st.Settle(ctx, s)
+	}
+	return nil
+}
+
 func (a adopter) Post(ctx context.Context, c chatapi.Card) (chatapi.MessageRef, error) {
 	if c.Thread.ID != "" || c.TaskID == "" { // in a thread already, or a message of no task such as the digest
 		return a.Chat.Post(ctx, c)

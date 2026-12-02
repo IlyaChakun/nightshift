@@ -17,6 +17,17 @@ var healthNow = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 // worked is a tenant a person gave work before its pull requests were opened.
 var worked = prFacts{Since: healthNow.Add(-100 * time.Hour)}
 
+// failing is worked with red CI on the given pull requests: the only facts that open a task.
+func failing(prs ...summary.PRActivity) prFacts {
+	f := worked
+	f.Reads = true
+	f.CI = map[string]codehost.CIResult{}
+	for _, pr := range prs {
+		f.CI[prKey(pr)] = codehost.CIResult{State: codehost.CIFailure, Failing: []string{"verify"}}
+	}
+	return f
+}
+
 func alert(n int) summary.Alert {
 	return summary.Alert{Repo: "o/r", Number: n, Rule: "go/x", Severity: "high", Path: "a.go", Created: healthNow.Add(-5 * time.Hour)}
 }
@@ -28,7 +39,7 @@ func idlePR(n int, draft bool) summary.PRActivity {
 func TestPlanOpensOneTaskPerAlertAndIdlePRAndNoneTwice(t *testing.T) {
 	t.Parallel()
 	h := &summary.Health{Now: healthNow, Alerts: []summary.Alert{alert(1), alert(2)}, Idle: []summary.PRActivity{idlePR(7, false), idlePR(8, true), idlePR(9, false)}}
-	p := planHealthTasks(h, []healthTask{{ID: 5, State: "released", Key: alertKey(alert(2))}}, map[string]bool{"o/r#9": true}, worked, 10)
+	p := planHealthTasks(h, []healthTask{{ID: 5, State: "released", Key: alertKey(alert(2))}}, map[string]bool{"o/r#9": true}, failing(idlePR(7, false), idlePR(8, true), idlePR(9, false)), 10)
 	var keys []string
 	for _, n := range p.Create {
 		keys = append(keys, n.Key)
@@ -96,7 +107,7 @@ func TestPlanLeavesPreExistingAndOnHoldPullRequestsAlone(t *testing.T) {
 	if p := planHealthTasks(h, nil, nil, prFacts{Since: healthNow.Add(-10 * time.Hour)}, 3); len(p.Create) != 0 {
 		t.Fatalf("pull requests older than the first task got tasks %+v", p.Create)
 	}
-	if p := planHealthTasks(h, nil, nil, worked, 3); len(p.Create) != 1 || p.Create[0].Key != prKey(idlePR(7, false)) {
+	if p := planHealthTasks(h, nil, nil, failing(idlePR(7, false), held), 3); len(p.Create) != 1 || p.Create[0].Key != prKey(idlePR(7, false)) {
 		t.Fatalf("create = %+v, want only #7 (8 is on hold)", p.Create)
 	}
 }
@@ -121,9 +132,14 @@ func TestPlanCarriesCIFactsAndSkipsAPullRequestThatWaitsForAPerson(t *testing.T)
 	if len(p.Create) != 1 || !strings.Contains(p.Create[0].Text, "CI fails on abc: verify") || !strings.Contains(p.Create[0].Text, "boom") {
 		t.Fatalf("create = %+v", p.Create)
 	}
+	// Regression (MCP door test 2026-11-29, market-brain #7): a task about a pull request whose CI
+	// could not be read asked Builder to find out what holds it, which needs the code host.
 	f.CI, f.CIErr = nil, map[string]error{key: errors.New("403")}
-	if p := planHealthTasks(h, nil, nil, f, 3); len(p.Create) != 1 || !strings.Contains(p.Create[0].Text, "could not be read (403)") {
-		t.Fatalf("create = %+v", p.Create)
+	if p := planHealthTasks(h, nil, nil, f, 3); len(p.Create) != 0 {
+		t.Fatalf("unreadable CI opened %+v, want nothing", p.Create)
+	}
+	if p := planHealthTasks(h, nil, nil, worked, 3); len(p.Create) != 0 {
+		t.Fatalf("CI never read opened %+v, want nothing", p.Create)
 	}
 }
 
@@ -157,8 +173,11 @@ func TestFactsSkipPullRequestsWithATaskAndNeverGuessPastTheCap(t *testing.T) {
 	if len(checks.reads) != 2 {
 		t.Fatalf("reads = %v, want the two pull requests without a task", checks.reads)
 	}
-	if p := planHealthTasks(h, have, nil, f, 3); len(p.Create) != 1 || p.Create[0].Key != prKey(noHead) {
-		t.Fatalf("create = %+v, want only the one whose CI could not be read", p.Create)
+	if _, unread := f.CIErr[prKey(noHead)]; !unread {
+		t.Fatalf("a pull request without a head must be marked unread: %+v", f.CIErr)
+	}
+	if p := planHealthTasks(h, have, nil, f, 3); len(p.Create) != 0 {
+		t.Fatalf("create = %+v, want nothing: CI is green or unread", p.Create)
 	}
 	f.CI = map[string]codehost.CIResult{}
 	f.CIErr = nil
@@ -174,7 +193,7 @@ func TestPlanIgnoresPullRequestsOfOutsideAuthors(t *testing.T) {
 	own, outside := idlePR(7, false), idlePR(8, false)
 	own.Author, outside.Author = "example-owner", "stranger"
 	h := &summary.Health{Now: healthNow, Idle: []summary.PRActivity{own, outside}}
-	f := worked
+	f := failing(own, outside)
 	f.Trusted = func(login string) bool { return login == "example-owner" }
 	if p := planHealthTasks(h, nil, nil, f, 3); len(p.Create) != 1 || p.Create[0].Key != prKey(own) {
 		t.Fatalf("create = %+v, want only the owner's pull request", p.Create)

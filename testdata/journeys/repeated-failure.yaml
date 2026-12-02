@@ -1,0 +1,18 @@
+# A task that writes the same failure again and again and runs Builder past the bound.
+now: 30
+state: building
+events:
+  - { at: 0, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 0.1, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 3, kind: patch.rejected, text: "the patch touches protected paths" }
+  - { at: 6, kind: patch.rejected, text: "the patch touches protected paths" }
+  - { at: 9, kind: patch.rejected, text: "the patch touches protected paths" }
+jobs:
+  - { id: 1, role: builder, state: done, created: 0.2, finished: 2 }
+  - { id: 2, role: builder, state: done, created: 3, finished: 5 }
+  - { id: 3, role: builder, state: done, created: 6, finished: 8 }
+  - { id: 4, role: builder, state: done, created: 9, finished: 11 }
+  - { id: 5, role: builder, state: done, created: 12, finished: 14 }
+  - { id: 6, role: builder, state: done, created: 15, finished: 17 }
+  - { id: 7, role: builder, state: running, created: 18 }
+want: [loop, loop]

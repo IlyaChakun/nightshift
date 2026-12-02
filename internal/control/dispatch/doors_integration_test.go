@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -152,6 +153,17 @@ func TestDoorIdeaOnAChatTenantPostsInItsPlanningChannel(t *testing.T) {
 	if err != nil || got.ID != task.ID {
 		t.Fatalf("the owner's reply in the card's thread finds task %d, %v; want %d", got.ID, err, task.ID)
 	}
+	// Regression (MCP door test 2026-11-29): the inbox of a chat app tenant was always empty.
+	pending, err := d.Inbox(ctx, r.tenant)
+	if err != nil || len(pending) != 1 || pending[0].TaskID != task.ID || !strings.Contains(pending[0].Text, "Which columns?") {
+		t.Fatalf("inbox of a chat app tenant: %+v %v", pending, err)
+	}
+	if err := d.Reply(ctx, r.tenant, task.ID, "All columns", "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if pending, _ := d.Inbox(ctx, r.tenant); len(pending) != 0 {
+		t.Fatalf("an answered question is still pending: %+v", pending)
+	}
 }
 
 func TestPostingTheSameCardTwiceStoresItOnce(t *testing.T) {
@@ -301,5 +313,89 @@ func checkExpansionMap(t *testing.T, r *rig, want map[string]int64) {
 	}
 	if len(maps) != 1 || !reflect.DeepEqual(maps[0], want) {
 		t.Fatalf("expansion maps %v, want one %v", maps, want)
+	}
+}
+
+// ownerWords lists the owner messages a door recorded on the task, as "actor: text".
+func (r *rig) ownerWords() []string {
+	r.t.Helper()
+	events, err := r.q.ListTaskEvents(r.t.Context(), taskID(r.task.ID))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var out []string
+	for _, e := range events {
+		var p struct {
+			Text string `json:"text"`
+		}
+		if e.Kind == "owner_message" && json.Unmarshal(e.Payload, &p) == nil {
+			out = append(out, e.Actor+": "+p.Text)
+		}
+	}
+	return out
+}
+
+// specCard runs Lead to a spec card and returns its version.
+func (r *rig) specCard() int {
+	r.t.Helper()
+	r.advance()
+	r.leadSays(`{"type":"blocker_or_summary","text":"Spec is ready.","spec_ready":true,"understood":"The owner wants the change described in the task.","basis":{"checked":["docs/design.md section 7"],"confidence":"high"},"spec":` + leadSpec + `}`)
+	r.advance()
+	if r.task.State != string(flow.Spec) {
+		r.t.Fatalf("no spec card, the task is in %s", r.task.State)
+	}
+	return int(r.task.Version)
+}
+
+// Regression (MCP door review 2026-11-29): a claude.ai agent could approve a spec but not send it
+// back with the owner's note or reject it, which only the chat buttons did. The doors press Edit
+// and Reject as the owner, with the chat button's checks, and keep the owner's words.
+func TestTheDoorsEditAndRejectASpec(t *testing.T) {
+	r, _ := leadRig(t)
+	ctx := t.Context()
+	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	card := r.specCard()
+
+	other := r.tenant
+	other.Name = "example-team"
+	for name, err := range map[string]error{
+		"another tenant":   d.Edit(ctx, other, r.task.ID, card, "smaller", "mcp-remote"),
+		"an empty note":    d.Edit(ctx, r.tenant, r.task.ID, card, "  ", "mcp-remote"),
+		"an unread card":   d.Edit(ctx, r.tenant, r.task.ID, card+1, "smaller", "mcp-remote"),
+		"a Revisit":        d.Revisit(ctx, r.tenant, r.task.ID, card, "smaller", "mcp-remote"),
+		"a foreign reject": d.Reject(ctx, other, r.task.ID, card, "", "mcp-remote"),
+	} {
+		if !errors.Is(err, doors.ErrDoor) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	r.reload()
+	if r.task.State != string(flow.Spec) || len(r.ownerWords()) != 0 {
+		t.Fatalf("a refused call moved the task to %s or stored %q", r.task.State, r.ownerWords())
+	}
+
+	if err := d.Edit(ctx, r.tenant, r.task.ID, card, "Only the visible columns", "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	if r.task.State != string(flow.Grilling) || !reflect.DeepEqual(r.ownerWords(), []string{"mcp-remote:U1: Only the visible columns"}) {
+		t.Fatalf("Edit left the task in %s with %q", r.task.State, r.ownerWords())
+	}
+	before := r.leadJob().ID
+	card = r.specCard() // the note wakes Lead, which drafts the spec again
+	if r.leadJob().ID == before {
+		t.Fatal("the owner's note did not start a Lead job")
+	}
+
+	if err := d.Reject(ctx, r.tenant, r.task.ID, card, "Done elsewhere", "mcp-remote"); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+	words := r.ownerWords()
+	if r.task.State != string(flow.Rejected) || words[len(words)-1] != "mcp-remote:U1: Done elsewhere" {
+		t.Fatalf("Reject left the task in %s with %q", r.task.State, words)
+	}
+	if err := d.Reject(ctx, r.tenant, r.task.ID, 0, "", "mcp-remote"); !errors.Is(err, doors.ErrDoor) {
+		t.Fatalf("a Reject of a rejected task: %v", err)
 	}
 }

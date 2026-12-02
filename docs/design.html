@@ -18,17 +18,17 @@
 §4 covered 1ce95fa9cbd5 Components
 §5 skipped Stack and tools
 §6 covered 2317115ad1dc Roles
-§7 covered fe9690eed3eb Task flow
-§8 covered 588cd7014f06 Quality loop before a human
+§7 covered fb15ee47de87 Task flow
+§8 covered 2c27f7c72cef Quality loop before a human
 §9 covered bbfda54c7414 Standards: where they live and how they change
 §10 covered 4d874bb0aac7 Self-improvement: how the factory fixes itself
-§11 covered be4083529d04 Engineer in the loop: design and code review
+§11 covered 02d44db85eef Engineer in the loop: design and code review
 §12 skipped Models and harnesses
 §13 covered 2be623bf3f02 Search
 §14 skipped Data and logs: what lives where
 §15 skipped Doors and control panel
 §16 skipped Security
-§17 covered 601e92d4af16 Core and customization: packs, tenant, project
+§17 covered 1fd5fca43c91 Core and customization: packs, tenant, project
 §18 skipped Things to keep in mind
 §19 skipped What we take from each source
 §20 skipped Testing the factory and evals
@@ -276,14 +276,14 @@ const STEPS = [
     x: "The owner writes or dictates an idea. nightshift receives it over Socket Mode, records the idea in the book. The dispatcher queues agent work in book.jobs, and River schedules delivery of pending messages." },
   { st: "grilling", t: "Lead researches and asks", who: "Lead in a worker",
     on: ["ns", "runner", "harness", "tools", "egress", "llm", "slack"],
-    x: "A worker claims the Lead job through the jobs API. Lead studies the code and the book (ns search), asks one question at a time, with why it asks, what the answer affects, options and a recommendation, and may recommend Reject.",
+    x: "A worker claims the Lead job through the jobs API. Lead studies the code and the book (ns search), answers the owner's questions first, then asks one question at a time, with why it asks, what the answer affects, options and a recommendation, and may recommend Reject. A running draft on the card shows what is decided, proposed and open.",
     n: "The worker holds no GitHub, chat or tracker tokens; nightshift posts the questions." },
   { st: "doc_checks", t: "PRD and ADR pass the document loop", who: "runner · L0–L5 for documents",
     on: ["runner", "tools", "harness", "art"],
     x: "Templates and standards at the input, doc-lint and mermaid rendering, then LLM rubrics. Findings go back to Lead until green." },
   { st: "spec", t: "Spec card: do you want to review?", who: "nightshift → Owner",
     on: ["ns", "slack", "owner"],
-    x: "Buttons Approve / Review / Edit / Reject. Review opens design_review; Edit returns to grilling; Reject keeps the reason as a decision. The card carries one basis line: what Lead checked, what it inferred, confidence." },
+    x: "Buttons Approve / Review / Edit / Reject. Review opens design_review; Edit returns to grilling; Reject keeps the reason as a decision. The card lists criteria, non-goals and tasks one per line and carries one basis line: what Lead checked, what it inferred, confidence." },
   { st: "queued", t: "Docs merged, tasks created", who: "nightshift",
     on: ["ns", "github", "tracker", "pg"],
     x: "After Approve, nightshift merges the docs PR, creates tasks in the tracker and queues them with their dependencies. The dispatcher runs only unblocked tasks." },
@@ -299,10 +299,10 @@ const STEPS = [
   { st: "acceptance", t: "Hidden scenarios on preview", who: "Verifier · Playwright",
     on: ["tools", "egress", "env", "art"],
     x: "The preview comes up and Verifier runs hidden scenarios that Builder never saw. Video, screenshots and traces go to artifacts as evidence.",
-    n: "Any move to escalated (Verifier asks for a person, a failed job, a spent budget, the platform) posts a Decision needed card: reason, evidence, Continue / Revisit the spec / Cancel." },
+    n: "Any move to escalated (Verifier asks for a person, a failed job, a spent budget, the platform) posts a Decision needed card: reason, evidence, Continue / Revisit the spec / Cancel. Continue after the Verifier stopped runs its review or acceptance again on the same head; other stops go back to Builder." },
   { st: "ready", t: "Review policy and the evidence card", who: "nightshift → #deployments",
     on: ["ns", "slack", "owner", "pg"],
-    x: "Code computes the blast radius. A missing Verifier result or a policy that requires a person holds the task in human_review for an authorized reviewer. An open PR in ready or merging returns to human_review if its review evidence is missing. The card holds the PR, preview, video, metrics, level with reasons and trace_id." },
+    x: "Code computes the blast radius. A missing Verifier result, a policy that requires a person, or a spec whose merge is the owner's holds the task in human_review for an authorized reviewer. An open PR in ready or merging returns to human_review if its review evidence is missing. The card holds the PR, preview, video, metrics, level with reasons and trace_id." },
   { st: "released", profile: "solo", t: "Merge to Prod, merge train, release", who: "Owner's button → nightshift",
     on: ["owner", "slack", "ns", "github", "env"],
     x: "Merge train: rebase on fresh main → L1–L3 again → merge → release → smoke. Every step is journaled. The train rechecks the live head and review after candidate CI. Objections follow a patch-equivalent candidate into human review. A rebase that changes the patch-id, or cannot vouch for it after a crash, returns the task to human review. After a restart an already merged PR continues from the release journal. An approver's Merge on GitHub of the verified head counts as the approval and releases it. A failed smoke rolls back automatically and opens a revert PR.",
@@ -331,8 +331,8 @@ const ONBOARD = [
   ["2", "Chat", "Create the app from the manifest, or github-only without a Slack app"],
   ["3", "Tracker and GitHub", "Tracker access and the factory's GitHub App on the repository"],
   ["4", "Discovery", "tenant init --discover drafts project.yaml and gaps.md from the repository mirror, without a model"],
-  ["5", "Interview", "The onboard-tenant skill asks only about the gaps and fills tenant.yaml and project.yaml; later changes go through the configure-tenant skill and nightshift config validate"],
-  ["6", "Initialization", "tenant init validates against schemas/ and opens a PR with .nightshift/ and what the project lacks"],
+  ["5", "Interview", "The onboard-tenant skill asks only about the gaps and fills tenant.yaml and project.yaml, then asks how we work: scope, code quality, tests, docs, language, how far Lead clarifies, merging; later changes go through the configure-tenant skill and nightshift config validate"],
+  ["6", "Initialization", "tenant init validates against schemas/ and opens a PR with .nightshift/ and what the project lacks: AGENTS.md, docs/how-we-work.md (listed in instructions, so every role reads it), LEARNINGS.md"],
   ["7", "Check", "tenant doctor: tokens, channels, toolchain, setup and verify, a stack without a pack, baseline of existing violations, readiness report"],
   ["8", "Gates", "Optional .nightshift/gates.yaml: which checks block, warn or are off; the floor stays on and weakening needs the owner's Approve"],
 ];
@@ -343,7 +343,7 @@ const ROLES = [
   { n: "learn", term: "learn", x: "Nightly job. Clusters findings, finds the root cause, proposes the cheapest fix and opens a PR.", r: "PRs to standards, skills, templates and LEARNINGS.md; weakening a rule needs the owner." },
 ];
 const LAYERS = [
-  ["L0", "Input", "Standards, templates and LEARNINGS.md selected into the prompt", "~0"],
+  ["L0", "Input", "Standards, templates and LEARNINGS.md selected into the prompt; the rules in standards/industry/all reach every project", "~0"],
   ["L1", "Local tools", "nightshift check: linters, types, tests, opengrep, gitleaks, osv-scanner, doc-lint; each finding carries a remediation", "Seconds, $0"],
   ["L2", "Change metrics", "Ratchet against main: coverage, complexity, duplicates, PR size, new dependencies", "Seconds, $0"],
   ["L3", "CI", "The same checks in a clean environment plus e2e; a layer red three times escalates the task instead of a third Builder run", "CI minutes"],

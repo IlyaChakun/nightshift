@@ -3,6 +3,7 @@ package mcpdoor_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
@@ -37,7 +38,7 @@ func TestTimelineIsMaskedAndStaysInItsTenant(t *testing.T) {
 	}
 	var all strings.Builder
 	for _, e := range entries {
-		all.WriteString(e.Who + " " + e.What + "\n")
+		all.WriteString(e.Who + " " + e.What + " " + e.Full + "\n")
 	}
 	if strings.Contains(all.String(), leak) || !strings.Contains(all.String(), "auth failed") {
 		t.Fatalf("the timeline must keep the reason and mask the key:\n%s", all.String())
@@ -45,5 +46,18 @@ func TestTimelineIsMaskedAndStaysInItsTenant(t *testing.T) {
 	other := mcpdoor.Doors{Doors: &doors.Doors{Pool: pool}, Tenant: config.Tenant{Name: "example-team"}, Source: mcpdoor.SourceRemote}
 	if _, err := other.Timeline(ctx, task.ID); err == nil {
 		t.Fatal("another tenant read the task's timeline")
+	}
+	if _, err := other.Task(ctx, task.ID); err == nil {
+		t.Fatal("another tenant read the task's head")
+	}
+	if head, err := d.Task(ctx, task.ID); err != nil || head.ID != task.ID || head.State != task.State {
+		t.Fatalf("head %+v, err %v", head, err)
+	}
+	mine, err := d.Recent(ctx, time.Now().Add(-time.Hour))
+	if err != nil || len(mine) != 1 || mine[0].ID != task.ID {
+		t.Fatalf("recent %+v, err %v", mine, err)
+	}
+	if theirs, err := other.Recent(ctx, time.Now().Add(-time.Hour)); err != nil || len(theirs) != 0 {
+		t.Fatalf("another tenant's recent shows %+v, err %v", theirs, err)
 	}
 }

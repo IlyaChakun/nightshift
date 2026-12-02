@@ -119,6 +119,9 @@ func TestEveryDoorApprovesTheSameWay(t *testing.T) {
 			})
 		}
 	})
+	if len(effect) == 0 {
+		t.Skip("no door ran: Postgres is not available here (pgtest skipped every case)")
+	}
 	want, ok := effect["chat"]
 	if !ok {
 		t.Fatal("the chat door left no effect to compare with")

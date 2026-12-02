@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/periodic"
@@ -31,6 +32,13 @@ func (h *healthSource) DefaultBranchFailures(context.Context, string) ([]string,
 	return nil, nil
 }
 
+// redCI answers every CI read with a failing check: the facts a pull request task needs.
+type redCI struct{}
+
+func (redCI) CI(context.Context, string, string) (codehost.CIResult, error) {
+	return codehost.CIResult{State: codehost.CIFailure, Failing: []string{"verify"}, Detail: "boom"}, nil
+}
+
 func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 	db := pgtest.Start(t)
 	pool := db.ServicePool(t)
@@ -39,13 +47,13 @@ func TestHealthTasksOpenOnceAndCancelWhenTheAlertIsGone(t *testing.T) {
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	src := &healthSource{
 		alerts: []summary.Alert{{Number: 4, Rule: "go/x", Severity: "high", Path: "a.go", Created: now.Add(-40 * time.Hour)}},
-		prs:    []summary.PRActivity{{Number: 7, Title: "t", Updated: now.Add(-30 * time.Hour), Created: time.Now().Add(time.Hour), Author: "Example-Owner"}}, // logins ignore case
+		prs:    []summary.PRActivity{{Number: 7, Title: "t", Updated: now.Add(-30 * time.Hour), Created: time.Now().Add(time.Hour), HeadSHA: "abc", Author: "Example-Owner"}}, // logins ignore case
 	}
 	// Idle pull requests count only after a person gave the tenant work.
 	if _, err := doors.AddTask(ctx, pool, tenant, "example-owner/example-solo", "first work", "owner", doors.Plan{}); err != nil {
 		t.Fatal(err)
 	}
-	h := &periodic.HealthTasks{Pool: pool, Mover: &flow.Mover{Pool: pool}, Source: src, Now: func() time.Time { return now }}
+	h := &periodic.HealthTasks{Pool: pool, Mover: &flow.Mover{Pool: pool}, Source: src, Checks: redCI{}, Now: func() time.Time { return now }}
 	queued := func() []bookdb.BookTask {
 		ts, err := bookdb.New(pool).ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: tenant.Name, States: []string{"queued"}})
 		if err != nil {

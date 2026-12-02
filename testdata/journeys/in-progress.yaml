@@ -1,0 +1,12 @@
+# A task still inside every bound: approved 10 minutes ago, Builder runs, the owner's last
+# message is 5 minutes old. Nothing to report yet; the run asks again later.
+now: 14
+state: building
+events:
+  - { at: 0, kind: task.moved, from: grilling, to: spec, move: docs_drafted }
+  - { at: 4, kind: task.moved, from: spec, to: queued, move: approve }
+  - { at: 4.1, kind: task.moved, from: queued, to: building, move: deps_closed }
+  - { at: 9, kind: owner_message, text: "How is it going?" }
+jobs:
+  - { id: 1, role: builder, state: running, created: 4.2 }
+want: []

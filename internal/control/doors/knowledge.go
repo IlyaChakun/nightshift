@@ -84,7 +84,7 @@ func (d *Doors) Memory(ctx context.Context, t config.Tenant, source string) ([]F
 	live := LiveEntries(page.Entries, time.Now())
 	out := make([]Fact, 0, len(live))
 	for _, e := range live {
-		out = append(out, Fact{Key: e.Key, Text: m.String(e.Text), Source: m.String(e.Source), Expires: e.ExpiresAt})
+		out = append(out, Fact{Key: m.String(e.Key), Text: m.String(e.Text), Source: m.String(e.Source), Expires: e.ExpiresAt})
 	}
 	err = d.readEvent(ctx, t, EventMemoryRead, source, map[string]any{"revision": page.Revision, "entries": len(out)})
 	return out, err

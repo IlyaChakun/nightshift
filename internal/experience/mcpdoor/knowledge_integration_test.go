@@ -62,10 +62,15 @@ func TestDoorSearchAndMemoryStayInTheTokensTenant(t *testing.T) {
 	soloCS, teamCS := open(soloToken), open(teamToken)
 	got := text(soloCS, mcpdoor.ToolSearch, map[string]any{"words": "export"})
 	// The key crosses the cut at 300: it is masked whole first.
-	expectOnly(t, "solo search", got, "Solo export outcome", "Team", "hidden", "decision", "sk-ant-")
+	expectOnly(t, "solo search", got, "Solo export outcome", "Team", "hidden", "decision", "sk-ant-", "QUJD", "ghp_")
 	var hits struct{ Hits []doors.Found }
-	if err := json.Unmarshal([]byte(got), &hits); err != nil || len(hits.Hits) != 1 || len([]rune(hits.Hits[0].Quote)) > search.QuoteLen {
+	if err := json.Unmarshal([]byte(got), &hits); err != nil || len(hits.Hits) != 3 {
 		t.Fatalf("hits %+v, err %v", hits, err)
+	}
+	for _, h := range hits.Hits {
+		if len([]rune(h.Quote)) > search.QuoteLen {
+			t.Fatalf("a quote of %d characters", len([]rune(h.Quote)))
+		}
 	}
 	expectOnly(t, "team search", text(teamCS, mcpdoor.ToolSearch, map[string]any{"words": "export", "kinds": []string{"task_outcome"}}), "Team export outcome", "Solo")
 	for name, args := range map[string]map[string]any{
@@ -110,6 +115,9 @@ func seedTwoTenants(t *testing.T, pool *pgxpool.Pool) {
 	leak := "sk-ant-" + strings.Repeat("x", 30) // built, so no scanner takes it for a credential
 	for _, d := range []search.Document{
 		{Tenant: "example-solo", Kind: "task_outcome", Source: "task:1", Title: "Solo export outcome", Body: "export released " + strings.Repeat("a ", 134) + "key " + leak},
+		// Review of K4: a key block far longer than the quote, and one without its end line.
+		{Tenant: "example-solo", Kind: "note", Source: "task:3", Title: "Solo export key note", Body: "export deploy key " + "-----BEGIN RSA " + "PRIVATE KEY-----\n" + strings.Repeat("QUJD", 400) + "\n-----END RSA " + "PRIVATE KEY-----"},
+		{Tenant: "example-solo", Kind: "note", Source: "https://example.test/?t=ghp_" + strings.Repeat("y", 30), Title: "Solo export cut note", Body: "export half key -----BEGIN RSA " + "PRIVATE KEY-----\n" + strings.Repeat("QUJD", 400)},
 		{Tenant: "example-solo", Kind: "hidden_scenarios", Source: "task:1", Title: "Solo hidden export", Body: "export hidden scenario", Visibility: "lead_verifier"},
 		{Tenant: "example-solo", Kind: "decision", Source: "task:1", Title: "Solo export decision", Body: "export decision"},
 		{Tenant: "example-team", Kind: "task_outcome", Source: "task:2", Title: "Team export outcome", Body: "export merged by the team"},

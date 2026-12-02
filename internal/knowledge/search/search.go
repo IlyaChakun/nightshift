@@ -25,7 +25,7 @@ type Embedder interface {
 type Index struct {
 	Pool     *pgxpool.Pool
 	Embedder Embedder // nil: full text only
-	// Mask, when set, masks each hit's title and quote before the quote is cut, so a secret
+	// Mask, when set, masks each hit's title, source and quote before the quote is cut, so a secret
 	// across the cut is masked whole; a door that sends hits off the host sets it.
 	Mask func(string) string
 }
@@ -90,11 +90,11 @@ func Fuse(lists ...[]Hit) []Hit {
 	return out
 }
 
-// QuoteLen caps a hit's quote in characters. The query reads twice as much, so Mask sees a
-// secret that crosses the cut whole before the quote is cut.
+// QuoteLen caps a hit's quote in characters. The query reads the whole body, so Mask sees a
+// secret that crosses the cut whole, however long, before the quote is cut.
 const QuoteLen = 300
 
-const selectHit = `SELECT id, kind, title, source_url, left(body, 600), coalesce(quoted_at, created_at), status FROM book.documents`
+const selectHit = `SELECT id, kind, title, source_url, body, coalesce(quoted_at, created_at), status FROM book.documents`
 
 const filter = ` WHERE tenant = $1 AND visibility = ANY($2) AND ($3::text[] IS NULL OR kind = ANY($3)) AND ($4 OR status <> 'superseded')`
 
@@ -151,7 +151,11 @@ func (ix *Index) query(ctx context.Context, sql string, args ...any) ([]Hit, err
 			return nil, fmt.Errorf("search: %w", err)
 		}
 		if ix.Mask != nil {
-			h.Title, h.Quote = ix.Mask(h.Title), ix.Mask(h.Quote)
+			h.Title, h.Source, h.Quote = ix.Mask(h.Title), ix.Mask(h.Source), ix.Mask(h.Quote)
+			// A key block without its end line is no shape the masker knows: keep the text before it.
+			if i := strings.Index(h.Quote, "-----BEGIN"); i >= 0 {
+				h.Quote = h.Quote[:i]
+			}
 		}
 		h.Quote = cut(h.Quote, QuoteLen)
 		out = append(out, h)

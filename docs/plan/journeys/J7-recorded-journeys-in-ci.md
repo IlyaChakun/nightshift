@@ -2,7 +2,7 @@
 
 State: proposed
 
-Source: the owner, 2026-12-02 ("сделать так, чтобы тесты реально показывали проблему"), after the overbuilt audit of that day (`docs/live-checks/`: 36 of 49 checks pending) and the Mac upgrade where both journey defects showed only live. Unit and scenario tests feed the gates hand-written agent results; real models answer differently (N17: 7 of 11 Lead jobs of task 1037 bounced on gates that passed every test). Live journeys cost model tokens and run only before an upgrade (rule of this stream), 7–13 min each by the coordinator's account (not checked here).
+Source: the owner, 2026-12-02 (make the tests show real problems), after the overbuilt audit of that day (`docs/live-checks/`: 36 of 49 checks pending) and the Mac upgrade where both journey defects showed only live. Unit and scenario tests feed the gates hand-written agent results; real models answer differently (N17: 7 of 11 Lead jobs of task 1037 bounced on gates that passed every test). Live journeys cost model tokens and run only before an upgrade (rule of this stream), 7–13 min each by the coordinator's account (not checked here).
 
 What to do:
 

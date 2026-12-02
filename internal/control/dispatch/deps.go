@@ -203,6 +203,9 @@ func ExpandApprovedTasks(ctx context.Context, qt *bookdb.Queries, task bookdb.Bo
 	}); err != nil {
 		return false, fmt.Errorf("conductor: %w", err)
 	}
+	if err := markSiblings(ctx, qt, task, ids); err != nil {
+		return false, err
+	}
 	return slices.ContainsFunc(tasks, specTask.scheduled), nil
 }
 
@@ -233,6 +236,29 @@ func createSiblings(ctx context.Context, qt *bookdb.Queries, task bookdb.BookTas
 		}
 		if _, err := qt.AppendEvent(ctx, bookdb.AppendEventParams{
 			Tenant: task.Tenant, TaskID: pgtype.Int8{Int64: nt.ID, Valid: true}, Kind: eventMergeChosen, Actor: "system", Payload: []byte(`{"merge":"owner"}`),
+		}); err != nil {
+			return fmt.Errorf("conductor: %w", err)
+		}
+	}
+	return nil
+}
+
+// markSiblings gives every later task of a spec the expansion too, with the task the spec was
+// written on, so Builder, the Verifier and Lead of that task find the spec and its part (K9).
+func markSiblings(ctx context.Context, qt *bookdb.Queries, task bookdb.BookTask, ids map[string]int64) error {
+	if len(ids) < 2 {
+		return nil
+	}
+	payload, err := json.Marshal(expansion{Tasks: ids, From: task.ID})
+	if err != nil {
+		return fmt.Errorf("conductor: %w", err)
+	}
+	for _, id := range ids {
+		if id == task.ID {
+			continue
+		}
+		if _, err := qt.AppendEvent(ctx, bookdb.AppendEventParams{
+			Tenant: task.Tenant, TaskID: pgtype.Int8{Int64: id, Valid: true}, Kind: eventSpecExpanded, Actor: "system", Payload: payload,
 		}); err != nil {
 			return fmt.Errorf("conductor: %w", err)
 		}

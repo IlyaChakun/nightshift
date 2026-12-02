@@ -40,6 +40,11 @@ SET used_iterations = used_iterations + @iterations, used_tokens = used_tokens +
 WHERE task_id = @task_id
 RETURNING *;
 
+-- ResetBudget gives an escalated task a fresh budget when a person continues or revisits it:
+-- the limits stay, the usage and the clock start again.
+-- name: ResetBudget :exec
+UPDATE book.budgets SET used_iterations = 0, used_tokens = 0, started_at = now() WHERE task_id = @task_id;
+
 -- GetTaskByThread finds the task a chat thread belongs to.
 -- name: GetTaskByThread :one
 SELECT * FROM book.tasks WHERE tenant = @tenant AND thread_ref = @thread_ref ORDER BY id LIMIT 1;

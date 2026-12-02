@@ -165,8 +165,7 @@ func (r *rig) finish(patch []byte, findings ...bookdb.AddFindingParams) {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			r.t.Fatal(err)
 		}
-		// os.Root keeps the write inside dir without a nolint: gosec's taint check flags a joined
-		// path in one build and not in another, so a directive was unused in CI (main, d5328b4).
+		// os.Root confines the write to dir, so gosec needs no directive here.
 		root, err := os.OpenRoot(dir)
 		if err != nil {
 			r.t.Fatal(err)

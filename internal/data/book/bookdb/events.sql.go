@@ -74,7 +74,7 @@ func (q *Queries) AppendJobEvent(ctx context.Context, arg AppendJobEventParams) 
 
 const eventsSince = `-- name: EventsSince :one
 SELECT coalesce(max(id), $1::bigint)::bigint AS latest,
-       coalesce(bool_or(tenant = $2 AND actor NOT LIKE 'worker:%'
+       coalesce(bool_or(tenant = $2 AND actor NOT LIKE 'worker:%' AND actor NOT LIKE 'system:%'
                         AND actor NOT IN ('system', 'nightshift', 'health', 'lead', 'builder', 'verifier', 'reader')), false)::bool AS mine
 FROM book.events WHERE id > $1::bigint
 `

@@ -108,6 +108,7 @@ func TestAPersonsEventStartsAPassAtOnce(t *testing.T) {
 	r.event(t, "example-solo", "system")
 	r.event(t, "example-solo", "lead")
 	r.event(t, "example-solo", "worker:builder")
+	r.event(t, "example-solo", "system:review-sla")
 	r.stays(t, 1, "events that are not the solo owner's")
 	r.event(t, "example-solo", "chat:U1")
 	r.waitPasses(t, 2, "the owner's message")

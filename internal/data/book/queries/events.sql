@@ -32,6 +32,6 @@ SELECT coalesce(max(id), 0)::bigint FROM book.events;
 -- worker's progress events do not count: they would only spend the ticker's quick passes.
 -- name: EventsSince :one
 SELECT coalesce(max(id), @after::bigint)::bigint AS latest,
-       coalesce(bool_or(tenant = @tenant AND actor NOT LIKE 'worker:%'
+       coalesce(bool_or(tenant = @tenant AND actor NOT LIKE 'worker:%' AND actor NOT LIKE 'system:%'
                         AND actor NOT IN ('system', 'nightshift', 'health', 'lead', 'builder', 'verifier', 'reader')), false)::bool AS mine
 FROM book.events WHERE id > @after::bigint;

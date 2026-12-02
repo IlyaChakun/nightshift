@@ -27,3 +27,35 @@ func TestARepositoryBelongsToOneTenant(t *testing.T) {
 		t.Fatalf("distinct repositories refused: %v", err)
 	}
 }
+
+// TestAWorkInstanceRefusesPersonalPlans: company code never runs on a personal subscription or
+// ChatGPT login (design section 12); the config enforces what the docs promise (T1).
+func TestAWorkInstanceRefusesPersonalPlans(t *testing.T) {
+	t.Parallel()
+	for _, auth := range []string{"subscription", "chatgpt"} {
+		inst := Instance{Name: "work", TrustDomain: "work", Providers: map[string]Provider{"p": {Harness: "claude", Auth: auth}}}
+		if err := inst.check(); err == nil || !strings.Contains(err.Error(), "personal plan") {
+			t.Errorf("work instance with auth %s: %v", auth, err)
+		}
+		inst.TrustDomain = "personal"
+		if err := inst.check(); err != nil {
+			t.Errorf("personal instance with auth %s refused: %v", auth, err)
+		}
+	}
+	for _, auth := range []string{"api_key", "org_api_key"} {
+		inst := Instance{Name: "work", TrustDomain: "work", Providers: map[string]Provider{"p": {Harness: "claude", Auth: auth, KeyEnv: "ANTHROPIC_API_KEY"}}}
+		if err := inst.check(); err != nil {
+			t.Errorf("work instance with auth %s refused: %v", auth, err)
+		}
+	}
+}
+
+// TestClaudeReadsOnlyItsOwnKeyVariable: the claude adapter passes only ANTHROPIC_API_KEY, so a
+// claude provider naming another key_env would run with no key at all (T1).
+func TestClaudeReadsOnlyItsOwnKeyVariable(t *testing.T) {
+	t.Parallel()
+	inst := Instance{Name: "work", TrustDomain: "work", Providers: map[string]Provider{"p": {Harness: "claude", Auth: "org_api_key", KeyEnv: "ANTHROPIC_WORK_KEY"}}}
+	if err := inst.check(); err == nil || !strings.Contains(err.Error(), "reads only ANTHROPIC_API_KEY") {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -61,7 +61,7 @@ embedder, backfill and quality check are planned. [Architecture map](docs/design
 [MCP door status](docs/plan/doors/README.md) · [Hybrid search plan](docs/plan/phase-9/README.md) ·
 [Task lifecycle](docs/design/02-control.md).
 
-**The MVP passed** on the owner's machine on 2026-11-29 ([validation record](docs/plan/mvp-validation/README.md)).
+**The MVP passed** on a local instance on 2026-11-29 ([validation record](docs/plan/mvp-validation/README.md)).
 
 - **Works today:** an idea in Slack becomes a spec; after your Approve it goes through a build, a
   preview and acceptance to an evidence card and your approval, then a release; a failed release rolls back on

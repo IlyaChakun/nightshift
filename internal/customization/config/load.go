@@ -231,10 +231,7 @@ func (inst *Instance) check() error {
 	sort.Strings(names)
 	errs = append(errs, inst.sharedRepos(names)...)
 	for _, name := range slices.Sorted(maps.Keys(inst.Providers)) {
-		p := inst.Providers[name]
-		if _, ok := inst.Pools[p.Pool]; p.Pool != "" && !ok {
-			errs = append(errs, fmt.Errorf("provider %s names undefined credit pool %q", name, p.Pool))
-		}
+		errs = append(errs, inst.providerErrors(name)...)
 	}
 	for _, name := range names {
 		t := inst.Tenants[name]
@@ -253,6 +250,27 @@ func (inst *Instance) check() error {
 	}
 	return errors.Join(errs...)
 }
+
+// providerErrors checks one provider against its instance: a work instance takes no personal
+// plan, the claude adapter reads one key variable, and a pool must exist.
+func (inst *Instance) providerErrors(name string) []error {
+	var errs []error
+	p := inst.Providers[name]
+	if inst.TrustDomain == "work" && personalPlans[p.Auth] {
+		errs = append(errs, fmt.Errorf("provider %s: auth %s is a personal plan, and instance %s is a work instance: company code never runs on a personal subscription (design section 12); use api_key or org_api_key", name, p.Auth, inst.Name))
+	}
+	if p.Harness == "claude" && p.KeyEnv != "" && p.KeyEnv != "ANTHROPIC_API_KEY" {
+		errs = append(errs, fmt.Errorf("provider %s: the claude harness reads only ANTHROPIC_API_KEY, not %s; one instance holds one Anthropic key", name, p.KeyEnv))
+	}
+	if _, ok := inst.Pools[p.Pool]; p.Pool != "" && !ok {
+		errs = append(errs, fmt.Errorf("provider %s names undefined credit pool %q", name, p.Pool))
+	}
+	return errs
+}
+
+// personalPlans are the auth modes that pay with one person's own plan, not an organization's
+// account: a Claude subscription and a ChatGPT login.
+var personalPlans = map[string]bool{"subscription": true, "chatgpt": true}
 
 // sharedRepos reports every repository that a second tenant names. Mirrors are keyed by
 // owner/name, so neither the host nor the case tells two apart.

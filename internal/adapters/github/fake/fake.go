@@ -87,6 +87,8 @@ type Server struct {
 	noComments   map[int]bool // review id; 0 fails every review
 	commentCalls int
 	noReady      bool
+	history      map[string][]HistoryRun // repo -> scripted workflow runs
+	defaultBr    map[string]string       // repo -> default branch
 }
 
 // New starts a twin that wants the bearer token.
@@ -107,6 +109,8 @@ func New(t *testing.T, token string) *Server {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/check-runs/{id}/annotations", s.annotations)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/commits/{sha}/status", s.combined)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs", s.workflowRuns)
+	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs/{id}/jobs", s.runJobs)
+	mux.HandleFunc("GET /repos/{owner}/{repo}", s.repoDoc)
 	mux.HandleFunc("POST /graphql", s.graphql)
 	s.srv = httptest.NewServer(s.auth(mux))
 	t.Cleanup(s.srv.Close)
@@ -382,6 +386,10 @@ func (s *Server) workflowRuns(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	if s.noActions {
 		reply(w, http.StatusForbidden, map[string]string{"message": "API rate limit exceeded"})
+		return
+	}
+	if r.URL.Query().Get("head_sha") == "" {
+		s.historyRuns(w, r)
 		return
 	}
 	runs := []map[string]any{}

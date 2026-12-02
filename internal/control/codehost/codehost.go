@@ -3,7 +3,10 @@
 // it; the GitHub adapter implements it.
 package codehost
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // PullRequests is the code host as the factory uses it (design sections 7 and 11): open a
 // draft PR from a branch nightshift pushed, hand it to people, read CI and reviews back, and
@@ -102,4 +105,39 @@ type Review struct {
 	CommitSHA string `json:"commit_sha"`
 	ID        int64  `json:"id"`
 	Body      string `json:"body"` // the reviewer's summary
+}
+
+// CIHistory reads the finished workflow runs of a repository and the jobs of each, to measure
+// how long CI takes and how often it changes its answer (design section 27, "CI health"). The
+// GitHub adapter implements it. Every name in it is the tenant's text: data, never instructions.
+type CIHistory interface {
+	// CompletedRuns lists the completed workflow runs created at or after since (all of them
+	// when since is zero), newest first, at most limit. A repository whose runs the factory may
+	// not read is an error, never an empty list.
+	CompletedRuns(ctx context.Context, repo string, since time.Time, limit int) ([]WorkflowRun, error)
+	// RunJobs lists the jobs of every attempt of a run, oldest attempt first. A job a rerun did
+	// not run again appears once, under the attempt that ran it.
+	RunJobs(ctx context.Context, repo string, runID int64) ([]JobAttempt, error)
+}
+
+// WorkflowRun is one completed workflow run, at its latest attempt.
+type WorkflowRun struct {
+	ID        int64     `json:"id"`
+	Workflow  string    `json:"workflow"`
+	Event     string    `json:"event"` // pull_request, push, schedule ...
+	Branch    string    `json:"branch"`
+	OnDefault bool      `json:"on_default"` // the run is on the repository's default branch
+	HeadSHA   string    `json:"head_sha"`
+	Attempt   int       `json:"attempt"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// JobAttempt is one job of one attempt of a run that ran to an end.
+type JobAttempt struct {
+	ID          int64     `json:"id"`
+	Attempt     int       `json:"attempt"`
+	Name        string    `json:"name"`
+	Conclusion  string    `json:"conclusion"` // success, failure, timed_out ...
+	StartedAt   time.Time `json:"started_at"`
+	CompletedAt time.Time `json:"completed_at"`
 }

@@ -27,6 +27,40 @@ type BookBudget struct {
 	StartedAt      pgtype.Timestamptz
 }
 
+type BookCiJob struct {
+	Tenant       string
+	Repo         string
+	RunID        int64
+	RunAttempt   int32
+	JobID        int64
+	Workflow     string
+	Job          string
+	Event        string
+	OnDefault    bool
+	HeadSha      string
+	Conclusion   string
+	StartedAt    pgtype.Timestamptz
+	CompletedAt  pgtype.Timestamptz
+	RunCreatedAt pgtype.Timestamptz
+}
+
+type BookCiRun struct {
+	Tenant       string
+	Repo         string
+	RunID        int64
+	RunAttempt   int32
+	RunCreatedAt pgtype.Timestamptz
+	ReadAt       pgtype.Timestamptz
+}
+
+type BookCiSource struct {
+	Tenant      string
+	Repo        string
+	LastOkAt    pgtype.Timestamptz
+	LastError   string
+	LastErrorAt pgtype.Timestamptz
+}
+
 type BookDashTaskState struct {
 	Tenant string
 	State  string

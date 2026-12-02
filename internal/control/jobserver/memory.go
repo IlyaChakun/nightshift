@@ -141,7 +141,7 @@ func noteDocument(ctx context.Context, q *bookdb.Queries, job bookdb.BookJob, id
 
 // titleHead keeps the words of the note's first noteTitleRunes runes. It cuts only at a space,
 // so a token is kept whole or left out: the masker, which runs later, needs it whole. The
-// migration 00021 cuts the same way.
+// migration 00022 cuts the same way.
 func titleHead(text string) string {
 	r := []rune(text)
 	if len(r) <= noteTitleRunes {

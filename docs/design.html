@@ -24,7 +24,7 @@
 §10 covered 4d874bb0aac7 Self-improvement: how the factory fixes itself
 §11 covered 5a022e099fb9 Engineer in the loop: design and code review
 §12 skipped Models and harnesses
-§13 covered 698b5be2f884 Search
+§13 covered a5305012cbfc Search
 §14 skipped Data and logs: what lives where
 §15 skipped Doors and control panel
 §16 skipped Security
@@ -315,7 +315,7 @@ const STEPS = [
   { st: "learn", t: "At night: learn", who: "learn job",
     on: ["pg", "ns", "runner", "harness", "github"],
     x: "Every check failure, return, owner comment and rollback is a finding. Nightly learn clusters them and proposes the cheapest fix (tool → template → rubric → skill → LEARNINGS) as a PR, validated on the polygon.",
-    n: "When a task ends, code writes a task_outcome document from the book for Lead to find later; a later end supersedes it. Every search names its reader, and code decides what that reader may see; the MCP door reads its token's tenant, visible documents only, masked. Builder and the Verifier get up to three matching outcomes and the rules that fired before on the spec's paths, recorded per job. Factory lesson cards from the nightshift repository are found by every tenant. Agent notes are stored as proposed and reach a prompt only after learn promotes them." },
+    n: "When a task ends, code writes a task_outcome document from the book for Lead to find later; a later end supersedes it. Every search names its reader, and code decides what that reader may see; the MCP door reads its token's tenant, visible documents only, masked. Builder and the Verifier get up to three matching outcomes and the rules that fired before on the spec's paths, recorded per job. Factory lesson cards from the nightshift repository are found by every tenant. Agent notes are stored as proposed, found as unverified (a Verifier's or Lead's note by Lead and the Verifier only) and reach a prompt only after learn promotes them." },
 ];
 
 const MEMORY = [

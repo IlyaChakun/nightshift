@@ -3,11 +3,13 @@ package jobserver_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/ilyachakun/nightshift/internal/control/jobserver"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/jobsapi"
+	"github.com/ilyachakun/nightshift/internal/knowledge/search"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
 )
 
@@ -51,5 +53,17 @@ func TestCompleteStoresFindingsAndNotes(t *testing.T) {
 	notes, err := q.ListNotes(t.Context(), bookdb.ListNotesParams{Tenant: "example-solo", Status: "proposed"})
 	if err != nil || len(notes) != 1 || notes[0].Role != "verifier" || notes[0].Kind != "gotcha" || notes[0].TaskID != task.ID {
 		t.Fatalf("notes: %+v, %v", notes, err)
+	}
+	// K7: the note is a document too, unverified; a Verifier's note stays with Lead and the
+	// Verifier, so chat never finds it, and no prompt takes it.
+	ix := &search.Index{Pool: pool}
+	op, err := ix.Read(t.Context(), search.ReaderOperator, "example-solo", "race", nil, 5)
+	if err != nil || len(op) != 1 || op[0].Kind != "note" || op[0].Status != "proposed" || op[0].Source != "note:"+strconv.FormatInt(notes[0].ID, 10) {
+		t.Fatalf("the operator finds %+v, %v", op, err)
+	}
+	for _, r := range []search.Reader{search.ReaderChat, search.ReaderLead, search.ReaderBuilder} {
+		if got, err := ix.Read(t.Context(), r, "example-solo", "race", nil, 5); err != nil || len(got) != 0 {
+			t.Fatalf("%s finds a verifier's note: %+v, %v", r, got, err)
+		}
 	}
 }

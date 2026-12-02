@@ -126,7 +126,11 @@ func (in *Inbox) searchText(ctx context.Context, t config.Tenant, words string) 
 	}
 	var b strings.Builder
 	for _, h := range hits {
-		fmt.Fprintf(&b, "- [%s] %s (%s)\n", chatapi.Escape(h.Kind), chatapi.Escape(h.Title), chatapi.Escape(h.Source))
+		mark := ""
+		if h.Status == "proposed" {
+			mark = " (unverified)"
+		}
+		fmt.Fprintf(&b, "- [%s] %s (%s)%s\n", chatapi.Escape(h.Kind), chatapi.Escape(h.Title), chatapi.Escape(h.Source), mark)
 	}
 	return "Book search:\n" + strings.TrimRight(b.String(), "\n"), nil
 }

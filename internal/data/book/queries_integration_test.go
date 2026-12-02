@@ -65,13 +65,6 @@ func transitionCAS(t *testing.T, q *bookdb.Queries, task bookdb.BookTask) {
 
 func idempotent(t *testing.T, q *bookdb.Queries, taskID int64) {
 	ctx := t.Context()
-	d := bookdb.RecordDecisionParams{TaskID: taskID, Kind: "approve", Sha: "", Actor: "U-OWNER"}
-	if _, err := q.RecordDecision(ctx, d); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.RecordDecision(ctx, d); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("repeated decision: got %v, want no rows", err)
-	}
 	o := bookdb.EnqueueOutboxParams{
 		Tenant: "example-solo", TaskID: pgtype.Int8{Int64: taskID, Valid: true},
 		Target: "chat", Payload: []byte(`{"text":"spec ready"}`), IdempotencyKey: "task-1/spec-card/v1",

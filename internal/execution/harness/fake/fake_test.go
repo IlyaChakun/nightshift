@@ -150,8 +150,8 @@ func TestPatchIsWrittenAsTheAgentUser(t *testing.T) {
 	}
 }
 
-// TestDelayHonoursCancelAndKeepsTheStep: a delayed turn that is cancelled ends at once and the
-// step stays for the retry; an uncancelled one answers after the delay.
+// TestDelayHonoursCancelAndKeepsTheStep: a delayed turn that is canceled ends at once and the
+// step stays for the retry; an uncanceled one answers after the delay.
 func TestDelayHonoursCancelAndKeepsTheStep(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -167,10 +167,10 @@ func TestDelayHonoursCancelAndKeepsTheStep(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	if _, err := f.Run(ctx, req); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("cancelled run: got %v, want deadline exceeded", err)
+		t.Fatalf("canceled run: got %v, want deadline exceeded", err)
 	}
 	if f.Remaining() != 1 {
-		t.Fatalf("a cancelled turn consumed its step: %d left", f.Remaining())
+		t.Fatalf("a canceled turn consumed its step: %d left", f.Remaining())
 	}
 	start := time.Now()
 	if _, err := f.Run(t.Context(), req); err != nil {

@@ -49,7 +49,7 @@ type AgentStep struct {
 	Result yaml.Node `yaml:"result"` // a path to a JSON file or an inline mapping
 	Patch  string    `yaml:"patch"`  // optional path to a patch file
 	// Delay is how long the turn runs before it answers, so a test can stop the worker or the
-	// service mid-job. A cancelled context ends it at once and the step is not consumed.
+	// service mid-job. A canceled context ends it at once and the step is not consumed.
 	Delay time.Duration `yaml:"delay"`
 	Usage struct {
 		InputTokens  int `yaml:"input_tokens"`

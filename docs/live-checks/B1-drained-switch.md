@@ -8,4 +8,4 @@ Plan: `docs/plan/upgrades/README.md`, item B1; source: the owner, 2026-12-03 (AD
 Expect: the output shows `stable: draining the worker of <old tag>`, then `stable: the worker of <old tag> is stopped` only after that job's state is `done` or `failed` in the book with its first attempt; the worker's log holds `worker drained`; the new release's worker takes the next queued job. Not proven on fakes: how the real `docker compose kill -s SIGUSR1` reaches the worker process and how long a real job takes to drain.
 
 Where: stack
-Status: pending
+Status: passed 2026-12-04 on factory-stable-2026-12-04 (5164b44), by the Mac thread's account: job 311 ran on the old worker through the switch, the output showed "draining" then "stopped", the new worker took job 312 (`~/nightshift-evals/2026-12-04/B-checks.md` on the Mac). Not captured: the old worker's `worker drained` log line.

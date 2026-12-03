@@ -739,3 +739,19 @@ func TestWithASharedSessionTheStableWorkerKeepsWorking(t *testing.T) {
 		})
 	}
 }
+
+// The scripts run from this checkout, so a checkout older than the commit to install is refused
+// before anything starts (Mac upgrade 2026-12-04: the release was built without its version).
+func TestAnOlderCheckoutIsRefused(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	r.write(r.dir, "scripts/new.sh", "")
+	r.git("add", "scripts/new.sh")
+	r.git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "newer")
+	r.git("fetch", "-q", "origin")
+	r.git("checkout", "-q", "--detach", "HEAD~1") // main, and so origin/main, stays newer
+	out, calls, err := r.run("--check-only")
+	if err == nil || !strings.Contains(out, "is older than") || strings.Contains(calls, "drill") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}

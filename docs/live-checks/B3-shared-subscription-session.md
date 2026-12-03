@@ -8,4 +8,6 @@ Plan: `docs/plan/upgrades/README.md`, item B3; source: the owner, 2026-12-03, wh
 Expect: the output shows `the stable worker keeps working`, never `pause the stable worker`; the tenant task moves on during the check; `docker volume inspect nightshift-sublease` exists; at no moment do both workers run a subscription session (worker logs `waited for the subscription lock` when one waited, and each wait sits between `worker.lease.waiting` and `worker.lease.waited` events in its book); the journeys pass. After the check, `docker volume ls` still lists `nightshift-sublease` (the drill's `down -v` left it). Not proven on fakes: `flock` across two containers on one Docker Desktop volume, an external volume with Compose, and the journeys' bounds with real waits.
 
 Where: stack
+Result so far (a real lock wait is still owed): partly passed 2026-12-04 on factory-stable-2026-12-04 (5164b44): the check ran with no pause and `example-solo` task #1064 reached `released` meanwhile (`~/nightshift-evals/2026-12-04/B-checks.md` on the Mac). Pending: a real wait for the lock; that run had no `worker.lease.*` event, so `flock` across the two containers is still unproven. Found: the upgrade ran from a checkout at c3a871d, older than the release, which was built without its version; `deploy/upgrade.sh` now refuses an older checkout.
+
 Status: pending

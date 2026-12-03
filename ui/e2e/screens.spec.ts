@@ -164,6 +164,9 @@ test("Memory shows facts, notes marked unverified, and a search", async ({ page 
   await expect(page).toHaveURL(/q=health/);
   await expect(page.getByRole("heading", { name: "Results for “health”" })).toBeVisible();
   await expect(page.getByText("Shipped.")).toBeVisible();
+  await page.getByRole("link", { name: "Memory", exact: true }).click();
+  await expect(page.getByLabel("Search earlier work")).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Results for “health”" })).toHaveCount(0);
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
@@ -202,7 +205,7 @@ test("Agents shows model, limits and the prompt as text", async ({ page }) => {
 test("Tools tells reads from decisions and who switched them off", async ({ page }) => {
   const methods = await serveFixtures(page);
   await page.goto("/t/example-solo/tools");
-  await expect(page.getByRole("heading", { name: "Tools" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tools", exact: true })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "approve" })).toBeVisible();
   await expect(page.getByText("takes a decision")).toBeVisible();
   await expect(page.getByRole("cell", { name: "example-solo" })).toBeVisible();

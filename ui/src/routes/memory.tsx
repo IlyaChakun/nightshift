@@ -1,6 +1,6 @@
 import { Badge, Card, Flex, Heading, Text, TextField } from "@radix-ui/themes";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { $api } from "../api";
 import { when } from "../format";
 
@@ -19,8 +19,9 @@ function Notes({ title, hint, notes }: { title: string; hint: string; notes: Not
         <Text className="muted">None yet.</Text>
       ) : (
         <Flex direction="column" gap="2">
-          {notes.map((n) => (
-            <Card key={`${n.at}-${n.title}`}>
+          {notes.map((n, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two notes can share a title and a time
+            <Card key={`${n.at}-${n.title}-${i}`}>
               <Flex gap="2" align="center" wrap="wrap">
                 <Text weight="medium">{n.title}</Text>
                 {n.unverified && (
@@ -48,6 +49,8 @@ export function Memory() {
   const { q } = useSearch({ from: "/t/$tenant/memory" });
   const navigate = useNavigate();
   const [draft, setDraft] = useState(q ?? "");
+  // The box follows the URL: the nav link, back and forward change q without remounting.
+  useEffect(() => setDraft(q ?? ""), [q]);
   const memory = $api.useQuery("get", "/api/v1/tenants/{tenant}/memory", { params: { path: { tenant } } });
   const hits = $api.useQuery(
     "get",
@@ -72,7 +75,7 @@ export function Memory() {
         maxLength={200}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             navigate({
               to: "/t/$tenant/memory",
               params: { tenant },
@@ -90,8 +93,9 @@ export function Memory() {
           {hits.error && <Text color="red">The search failed.</Text>}
           {hits.data && hits.data.hits.length === 0 && <Text className="muted">Nothing found.</Text>}
           <Flex direction="column" gap="2">
-            {hits.data?.hits.map((h) => (
-              <Card key={`${h.at}-${h.title}`}>
+            {hits.data?.hits.map((h, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a task outcome and a lesson can share a title and a time
+              <Card key={`${h.at}-${h.title}-${i}`}>
                 <Flex gap="2" align="center" wrap="wrap">
                   <Text weight="medium">{h.title}</Text>
                   <Badge color="gray" highContrast>
@@ -123,8 +127,9 @@ export function Memory() {
               <Text className="muted">None yet.</Text>
             ) : (
               <ul className="timeline">
-                {m.facts.map((f) => (
-                  <li key={f.text}>
+                {m.facts.map((f, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: two facts can read the same
+                  <li key={`${f.text}-${i}`}>
                     {f.text} <span className="muted">· {f.source}</span>
                     {f.expires && <span className="muted"> · until {when(f.expires)}</span>}
                   </li>

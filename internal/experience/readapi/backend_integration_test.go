@@ -1,10 +1,12 @@
 package readapi_test
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/experience/readapi"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/pgtest"
 )
 
@@ -201,4 +204,131 @@ func unknownTenantRefused(t *testing.T, b *readapi.Book) {
 			t.Error("an unknown tenant was read")
 		}
 	}
+}
+
+type activityEnv struct {
+	b      *readapi.Book
+	svc    *pgxpool.Pool
+	q      *bookdb.Queries
+	taskID int64
+	leak   string
+}
+
+func (e activityEnv) add(t *testing.T, n int, kind string) {
+	t.Helper()
+	for i := range n {
+		if _, err := e.svc.Exec(t.Context(), `INSERT INTO book.events (tenant, task_id, kind, actor, payload) VALUES ('example-solo', $1, $2, 'U0PERSON1', jsonb_build_object('text', $3::text))`,
+			e.taskID, kind, fmt.Sprintf("message %d %s", i, e.leak)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// pageAll reads the log page by page, adding 7 events after the first page, and returns how many it saw.
+func (e activityEnv) pageAll(t *testing.T) int {
+	t.Helper()
+	total, before := 0, int64(0)
+	for page := 0; ; page++ {
+		p, err := e.b.Activity(t.Context(), "example-solo", readapi.ActivityQuery{Before: before})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page == 0 {
+			e.add(t, 7, "owner_message") // arrives while the reader pages: must not shift the next pages
+		}
+		for _, ev := range p.Events {
+			total++
+			if strings.Contains(ev.What+ev.Who, e.leak) || strings.Contains(ev.Who, "U0PERSON1") {
+				t.Fatalf("a secret or a person's id on the activity log: %+v", ev)
+			}
+			if ev.Task == nil || ev.Task.Title != "Add a page" {
+				t.Fatalf("task not named: %+v", ev)
+			}
+		}
+		if p.Last == 0 || len(p.Events) < 50 {
+			return total
+		}
+		before = p.Last
+	}
+}
+
+func (e activityEnv) checkSpend(t *testing.T, ro *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	job, err := e.q.EnqueueJob(ctx, bookdb.EnqueueJobParams{Tenant: "example-solo", TaskID: e.taskID, Role: "builder", Provider: "claude-sub", Payload: []byte(`{}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Exec(ctx, `UPDATE book.jobs SET state = 'done', finished_at = now(), exit_reason = 'done',
+		usage = '{"input_tokens": 1000, "output_tokens": 500, "cost_usd": 1.25, "model": "claude-sonnet-5-5"}' WHERE id = $1`, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Exec(ctx, `UPDATE book.tasks SET state = 'canceled', pr_number = 12 WHERE id = $1`, e.taskID); err != nil {
+		t.Fatal(err)
+	}
+	since := time.Now().Add(-time.Hour)
+	s, err := e.b.Spend(ctx, since, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := summary.Count(ctx, ro, "example-solo", since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Total.CostUSD != c.CostUSD || s.Total.Tokens != c.Tokens || s.Total.Jobs != c.Jobs || s.Total.Jobs != 1 {
+		t.Errorf("spend %+v differs from counters %+v", s.Total, c)
+	}
+	if len(s.ByModel) != 1 || s.ByModel[0].Name != "claude-sonnet-5-5" || len(s.ByRole) != 1 || len(s.ByTask) != 1 || s.Shipped.LostTasks != 1 || s.Shipped.LostUSD != 1.25 {
+		t.Errorf("spend %+v", s)
+	}
+}
+
+func (e activityEnv) checkDecision(t *testing.T) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := e.svc.Exec(ctx, `INSERT INTO book.events (tenant, task_id, kind, actor, payload) VALUES
+		('example-solo', $1, 'task.moved', 'U0PERSON1', '{"from":"spec","to":"queued","event":"approve"}')`, e.taskID); err != nil {
+		t.Fatal(err)
+	}
+	d, err := e.b.Decisions(ctx, "example-solo", time.Now().Add(-time.Hour))
+	if err != nil || len(d.Decisions) != 1 {
+		t.Fatalf("decisions %+v, err %v", d, err)
+	}
+	if got := d.Decisions[0]; got.Who != "owner" || got.What != "approve" || got.Link != "https://example.test/example/app/pull/12" {
+		t.Errorf("decision %+v", got)
+	}
+	if d.Digest != nil {
+		t.Errorf("a digest without one queued: %+v", d.Digest)
+	}
+}
+
+// T3: the activity log pages newest first by id without gaps or repeats while new events arrive,
+// filters by task and group, and masks a planted secret; spend totals match the counters; a
+// decision links to its pull request and the last digest comes back.
+func TestBookActivityDecisionsAndSpend(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ro := readOnlyPool(t, db)
+	q := bookdb.New(svc)
+	task, err := q.CreateTask(t.Context(), bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add a page"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := activityEnv{svc: svc, q: q, taskID: task.ID, leak: "sk-ant-" + strings.Repeat("z", 30),
+		b: &readapi.Book{Pool: ro, CodeHostURL: "https://example.test", Roles: os.DirFS("../../../roles"), Mask: mask.NewMasker(),
+			Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}}}
+	e.add(t, 120, "owner_message")
+	e.add(t, 5, "job.stage")
+	// 125 events existed when the first page was read; the 7 later ones are newer than its first id.
+	if total := e.pageAll(t); total != 125 {
+		t.Errorf("paged %d events, want exactly the 125 that existed (no gap, no repeat)", total)
+	}
+	if g, err := e.b.Activity(t.Context(), "example-solo", readapi.ActivityQuery{Group: "jobs"}); err != nil || len(g.Events) != 5 {
+		t.Errorf("group jobs: %d events, err %v", len(g.Events), err)
+	}
+	if g, err := e.b.Activity(t.Context(), "example-solo", readapi.ActivityQuery{Task: task.ID + 1000}); err != nil || len(g.Events) != 0 {
+		t.Errorf("another task: %d events, err %v", len(g.Events), err)
+	}
+	e.checkSpend(t, ro)
+	e.checkDecision(t)
 }

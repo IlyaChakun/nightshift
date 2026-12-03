@@ -60,9 +60,10 @@ child=""
 stop_child() {
   if [[ -n $child ]]; then
     # The child is a subshell running dev(); its own child is docker compose, so stop that first.
-    pkill -TERM -P "$child" 2>/dev/null
-    kill -TERM "$child" 2>/dev/null
-    wait "$child" 2>/dev/null
+    # errexit holds in a trap too: a failed stop must not end it before `exit 130`.
+    pkill -TERM -P "$child" 2>/dev/null || true
+    kill -TERM "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
     child=""
   fi
 }

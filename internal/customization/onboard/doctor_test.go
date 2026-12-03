@@ -236,13 +236,19 @@ func TestDoctorFindsAStackInATopLevelDirectory(t *testing.T) {
 	t.Parallel()
 	project := strings.Replace(validProject, "stack: [go]", "stack: [go, ts]", 1)
 	repo := fstest.MapFS{".nightshift/project.yaml": file(project), ".nightshift/blast-radius.yaml": file(blastRules), "mise.toml": file("x"),
-		"api/go.mod": file("module x\n"), "web/tsconfig.json": file("{}"), "web/node_modules/lib/go.mod": file("module y\n")}
+		"api/go.mod": file("module x\n"), "web/tsconfig.json": file("{}"), "node_modules/go.mod": file("module y\n")}
 	d := doctor(repo, "", "", "inbox")
 	d.Packs = stack.Packs{"go": {Name: "go", Detect: []string{"go.mod"}}, "ts": {Name: "ts", Detect: []string{"tsconfig.json"}}}
 	for _, name := range []string{"stack go", "stack ts"} {
 		if r, ok := byName(d.Run(), name); ok {
 			t.Errorf("%s: %+v", name, r)
 		}
+	}
+	// A detect_unless file in the same directory hands it to another pack, as in the runner.
+	d.Packs["ts"] = stack.Pack{Name: "ts", Detect: []string{"tsconfig.json"}, DetectUnless: []string{"deno.json"}}
+	repo["web/deno.json"] = file("{}")
+	if r, ok := byName(d.Run(), "stack ts"); !ok || r.Status != onboard.Warn {
+		t.Fatalf("a directory another pack covers: %+v", r)
 	}
 	delete(repo, "api/go.mod")
 	repo["services/api/go.mod"] = file("module x\n")

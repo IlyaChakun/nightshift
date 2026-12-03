@@ -208,7 +208,7 @@ func (d Doctor) stacksWithoutPacks(p projectFile) []Result {
 			out = append(out, Result{"stack " + s, Warn, "no stack pack: patches are checked by `verify` alone", "make `verify` cover this stack's tests and linters, or add a pack in `.nightshift/stacks/" + s + "/pack.yaml`"})
 		// The runner looks in the root and in each top-level directory, so the doctor does too: a
 		// project with go.mod in api/ and tsconfig.json in web/ has both stacks (Mac live check, 2026-12-03).
-		case len(pack.Detect) > 0 && len(stack.Dirs(d.Repo, pack.Detect, nil)) == 0:
+		case len(pack.Detect) > 0 && len(stack.Dirs(d.Repo, pack.Detect, pack.DetectUnless)) == 0:
 			out = append(out, Result{"stack " + s, Warn, "none of " + strings.Join(pack.Detect, ", ") + " is in the repository root or a top-level directory: the pack's checks run once a patch adds one", "list only stacks the project has, or keep it if the first task adds them"})
 		}
 	}

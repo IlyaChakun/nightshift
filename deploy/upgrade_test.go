@@ -74,9 +74,10 @@ case "$*" in
 *"SELECT state"*) echo "$TASK_STATE" ;;
 *"eval journeys"*)
   if [ -n "$JOURNEYS_HANG" ]; then
-    trap 'echo "journeys stopped" >>"$CALLS"; exit 143' TERM
+    sleep 60 & nap=$!
+    trap 'kill $nap; echo "journeys stopped" >>"$CALLS"; exit 143' TERM
     echo "journeys started" >>"$CALLS"
-    sleep 60 & wait $!
+    wait $nap
   fi
   echo "journey large-doc: task #8 in released: ok"; exit "${JOURNEYS_EXIT:-0}" ;;
 esac
@@ -692,7 +693,10 @@ func TestATermDuringTheJourneysStopsThemAtOnce(t *testing.T) {
 	if took := time.Since(start); took > 20*time.Second {
 		t.Fatalf("the script ended %s after TERM", took)
 	}
-	if err == nil || !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
+	if code := cmd.ProcessState.ExitCode(); code != 130 {
+		t.Errorf("exit code %d, want 130 (%v)", code, err)
+	}
+	if !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
 		t.Fatalf("exit %v; the journeys were not stopped or the stable worker not woken:\n%s", err, calls)
 	}
 }

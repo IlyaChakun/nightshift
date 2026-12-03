@@ -8,4 +8,6 @@ Plan: `docs/plan/journeys/README.md`, item J4; source: the Mac upgrade of 2026-1
 
 Expect: step 1 stops before the stable worker pauses, with "names no lead provider" and the list `lead builder verifier`; step 2 ends `canceled` within a tick or two, with a `lead.unavailable` event and a card in the thread that names the reason. Not proven on fakes: the message on the Mac's real config and a card in Slack.
 
+Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 1 passed. Not run: steps 2 and 3 (a Slack idea on a tenant without Lead).
+
 Status: pending

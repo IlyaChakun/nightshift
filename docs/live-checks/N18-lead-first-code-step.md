@@ -10,4 +10,6 @@ Plan: `docs/plan/phase-5/README.md`, item N18; source: market-brain task #1038 o
 
 Expect: when Builder stops with `needs_research`, the timeline shows `research.requested` and a Lead job, not `escalated`; Lead's next card is a spec with one task; after Approve the second task is still the only sibling. For step 4, Lead's first card asks for the toolchain pin and the CI change as the owner's separate pull request before any Builder work, and no spec gives Builder `Makefile`, `mise.toml` or `.github/`. Not proven on fakes: whether a real Lead decides the library itself and follows the protected-path note.
 
+Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 4 passed in substance (tasks #1049, #1050). Not run: steps 1 to 3.
+
 Status: pending

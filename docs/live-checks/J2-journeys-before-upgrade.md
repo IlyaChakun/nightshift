@@ -13,4 +13,6 @@ Item J9: `spec-edit` reaches `released` without an acceptance escalation; a jour
 
 The thread note of #529 ("Builder opened pull request #N") is what satisfies `pr_in_thread`.
 
-Status: pending
+Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): the upgrade check ran the three journeys and reported 3 of 3 passed, so `large-doc` reached `released` (J11) and `spec-edit` passed acceptance (J9). Not noted: the step's duration and the tokens of the three tasks.
+
+Status: passed 2026-12-03 on 02b6283, journeys 3 of 3 passed (the Mac thread's account, tag `factory-stable-2026-12-03`, not read from here)

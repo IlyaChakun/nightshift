@@ -7,4 +7,6 @@ Plan: `docs/plan/journeys/J13-upgrade-reruns.md`; source: the Mac upgrades of 20
 
 Expect: step 1 prints the step "earlier tasks of the development book" and names the old smoke tasks as left out, and its log step finds no errors of theirs (if one still shows, note its log line: it carries no task id); both runs pass the journeys, whose task titles carry `<commit>-<MMDDhhmmss>`, and no journey task is canceled as a duplicate. Not proven on fakes: the real development book, the real log lines and Lead's duplicate check.
 
+Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 1 passed (the leftover development tasks were named and left out, journey titles carried the run's time). Not run: step 2, a second run on the same commit.
+
 Status: pending

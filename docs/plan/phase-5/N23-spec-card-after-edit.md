@@ -1,8 +1,8 @@
 # N23. A spec sent back always comes back as a card
 
-State: open
+State: done
 
-Built, live check pending: [N23-spec-card-after-edit.md](../../live-checks/N23-spec-card-after-edit.md). This item turns `done` when that check passes.
+Built; the live check [N23-spec-card-after-edit.md](../../live-checks/N23-spec-card-after-edit.md) passed 2026-12-03.
 
 Source: journey `owner-question` on the Mac upgrade to 95184a1 (task #102, 2026-12-02 23:44–00:29 UTC, by the Mac thread's account). The owner pressed Edit with a question ("which file will you add, and will you post the PR link?"). Lead answered both as a `blocker_or_summary` message without a spec, so the task sat in `grilling` with no card to press for 44 minutes until it was canceled. Each Lead turn of that task also went back once for naming `docs/prd/<slug>.md`, the PRD path its own spec planned, which `roles/lead.md` says need not exist.
 

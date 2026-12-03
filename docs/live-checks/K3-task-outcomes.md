@@ -8,5 +8,5 @@ Plan: `docs/plan/knowledge/README.md`, item K3; design section 13. Runs on the o
 
 Expect: one active outcome per ended task; the chat answer lists `[task_outcome]` with `task:1037`. Not proven on fakes: real event payloads of old tasks, and how long the backfill takes.
 
-Where: stack
-Status: pending
+Where: ci
+Status: passed 2026-12-03 in CI (job `stack`, checks K3, head 9e685d1, PR #601): the sweep wrote one active outcome for the finished task and `nightshift search --kind task_outcome` found it as `task:<id>`. Not covered: the backfill of old tasks such as 1037 and its duration (Mac, stays pending).

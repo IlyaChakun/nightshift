@@ -24,7 +24,7 @@ test("Overview answers what needs me, what runs, how the day went", async ({ pag
   await expect(page.getByText("this page only reads")).toBeVisible();
   await expect(page.getByRole("button", { name: /approve|reject|cancel/i })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Running now" })).toBeVisible();
-  await expect(page.getByText("builder")).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "builder" })).toBeVisible();
   await expect(page.getByText("$4.50")).toBeVisible();
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -38,7 +38,7 @@ test("Tasks groups tasks by who has the next step and links to one", async ({ pa
   await expect(page.getByRole("heading", { name: "In progress" })).toBeVisible();
   const link = page.getByRole("link", { name: "#7 Add a health page" });
   await expect(link).toBeVisible();
-  await expect(page.getByText("building")).toBeVisible();
+  await expect(page.getByText("building", { exact: true })).toBeVisible();
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
@@ -58,6 +58,78 @@ test("Task shows the flow with its path and the timeline", async ({ page }) => {
   await expect(flow.locator("g")).toHaveCount(22);
   await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible();
   await expect(page.getByText("idea: add a health page")).toBeVisible();
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Activity pages through older events", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  const seen: string[] = [];
+  await page.route("**/api/v1/tenants/example-solo/activity**", async (route) => {
+    const url = new URL(route.request().url());
+    seen.push(url.search);
+    const older = url.searchParams.get("before") === "5";
+    const body = older
+      ? { events: [{ at: "2026-11-30T09:00:00Z", who: "builder", what: "an older event" }] }
+      : {
+          events: [{ at: "2026-12-01T10:00:00Z", who: "lead", what: "spec ready" }],
+          next: "/api/v1/tenants/example-solo/activity?before=5",
+        };
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto("/t/example-solo/activity");
+  await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
+  await expect(page.getByText("spec ready")).toBeVisible();
+  await page.getByRole("button", { name: "Older events" }).click();
+  await expect(page.getByText("an older event")).toBeVisible();
+  await expect(page.getByText("spec ready")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Older events" })).toHaveCount(0);
+  expect(seen.some((s) => s.includes("before=5"))).toBe(true);
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Decisions shows who decided what, with the pull request and the digest", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/decisions");
+  await expect(page.getByRole("heading", { name: "Decisions" })).toBeVisible();
+  await expect(page.getByText("Morning digest")).toBeVisible();
+  await expect(page.getByText("approve: spec → queued")).toBeVisible();
+  await expect(page.getByRole("link", { name: "pull request" })).toHaveAttribute(
+    "href",
+    "https://example.test/example/app/pull/12",
+  );
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Spend shows the total, the median per shipped task and what never shipped", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/spend");
+  await expect(page.getByRole("heading", { name: "Spend" })).toBeVisible();
+  await expect(page.getByText("total, 7 days")).toBeVisible();
+  await expect(page.getByText("median per shipped task")).toBeVisible();
+  await expect(page.getByText("$2.25")).toBeVisible();
+  await expect(page.getByText("on 1 tasks that never shipped")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dearest tasks" })).toBeVisible();
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Health says what is recorded and what is not", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/health");
+  await expect(page.getByRole("heading", { name: "Health" })).toBeVisible();
+  await expect(page.getByText("reachable")).toBeVisible();
+  await expect(page.getByText("not recorded")).toBeVisible();
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);

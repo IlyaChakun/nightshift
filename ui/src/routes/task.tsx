@@ -7,9 +7,14 @@ import { when, words } from "../format";
 
 export function Task() {
   const { tenant, task } = useParams({ from: "/t/$tenant/tasks/$task" });
-  const { data, error, isPending } = $api.useQuery("get", "/api/v1/tenants/{tenant}/tasks/{task}", {
-    params: { path: { tenant, task: Number(task) } },
-  });
+  const id = Number(task);
+  const { data, error, isPending } = $api.useQuery(
+    "get",
+    "/api/v1/tenants/{tenant}/tasks/{task}",
+    { params: { path: { tenant, task: id } } },
+    { enabled: Number.isInteger(id) && id > 0 },
+  );
+  if (!(Number.isInteger(id) && id > 0)) return <Text color="red">This is not a task number.</Text>;
   if (isPending) return <Text>Loading…</Text>;
   if (error || !data) return <Text color="red">This task could not be read.</Text>;
   const t = data.task;

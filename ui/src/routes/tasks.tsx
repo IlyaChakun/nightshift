@@ -1,6 +1,7 @@
-import { Flex, Heading, SegmentedControl, Table, Text } from "@radix-ui/themes";
+import { Flex, Heading, Table, Text } from "@radix-ui/themes";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { $api } from "../api";
+import { Days } from "../components/Days";
 import { StateBadge, useGroups } from "../components/StateBadge";
 import { ago } from "../format";
 
@@ -25,16 +26,10 @@ export function Tasks() {
         <Heading as="h1" size="6">
           Tasks
         </Heading>
-        <SegmentedControl.Root
-          value={String(days)}
-          aria-label="Period"
-          onValueChange={(v) =>
-            navigate({ to: "/t/$tenant/tasks", params: { tenant }, search: { days: Number(v) } })
-          }
-        >
-          <SegmentedControl.Item value="7">7 days</SegmentedControl.Item>
-          <SegmentedControl.Item value="30">30 days</SegmentedControl.Item>
-        </SegmentedControl.Root>
+        <Days
+          value={days}
+          onChange={(d) => navigate({ to: "/t/$tenant/tasks", params: { tenant }, search: { days: d } })}
+        />
       </Flex>
       <Text className="muted">
         Open tasks and those that ended in the period, grouped by who has the next step.

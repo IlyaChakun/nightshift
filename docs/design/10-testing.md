@@ -21,6 +21,8 @@ Two questions, kept apart: **does the factory code work** (state machine, gates,
 
 A `fake` scenario (`testdata/scenarios/*.yaml`) lists the steps: `chat`, `agent` (role and result fixture, optional patch), `click`, `ci`, `github_review`, `expect` (state, status, golden events). The suite covers the happy paths of both profiles, Builder returns, disputes, Request changes, rebase conflicts, tracker cancels, rollback after smoke and an exhausted budget. Every factory bug adds a scenario.
 
+The same twins also run as processes for the compose stack in CI: `nightshift twin github`, built only with the tag `twins`, serves the code host's REST subset and Git over HTTP, and `code_host` in `instance.yaml` points the service at it (ADR 0033).
+
 ### Evals: agent quality
 
 **The polygon** (`evals/tasks/`) uses the [Harbor](https://github.com/laude-institute/harbor) task format (instruction, hidden tests, reference solution) with our own runner, because the worker has no Docker socket. Tasks cover the stacks of the connected packs. **Regression** tasks should almost always pass; **capability** tasks show what agents still do poorly and move to regression once mastered. We start with 10 and grow the set from escapes.

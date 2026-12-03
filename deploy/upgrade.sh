@@ -586,7 +586,7 @@ main() {
   # lacks their fixes for the release it builds (2026-12-04, a checkout at c3a871d built 5164b44
   # without its version, so the UI showed "dev").
   git -C "$repo" merge-base --is-ancestor "$commit" HEAD ||
-    die "this checkout ($(git -C "$repo" rev-parse --short HEAD)) is older than ${commit:0:7}; update it first: git -C $repo pull --ff-only"
+    die "this checkout ($(git -C "$repo" rev-parse --short HEAD)) is older than ${commit:0:7}; update it first: git -C $repo checkout main && git -C $repo pull --ff-only"
   if ((uionly)); then
     work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
     trap 'rm -rf "$work"' EXIT

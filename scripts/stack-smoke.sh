@@ -8,8 +8,8 @@
 #   scripts/stack-smoke.sh          run, then remove the project
 #   scripts/stack-smoke.sh --keep   leave the project running for a look
 #
-# deploy/secrets/github_token must be empty or `twin-token`; the CI job writes it (a real token
-# there means a real instance's secrets: the script stops).
+# deploy/secrets/github_token must hold `twin-token`; the CI job writes it. The script stops when it
+# can read the file and finds anything else, such as a real token.
 set -uo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -52,12 +52,14 @@ cleanup() {
 command -v docker >/dev/null || { echo "stack-smoke: docker is not installed" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "stack-smoke: the Docker daemon does not answer" >&2; exit 2; }
 [[ -f $repo/deploy/secrets/restic_repository ]] || { echo "stack-smoke: run once: sudo deploy/init-secrets.sh" >&2; exit 2; }
-token=$(cat "$repo/deploy/secrets/github_token" 2>/dev/null || true)
-if [[ $token != "" && $token != twin-token ]]; then
-  echo "stack-smoke: deploy/secrets/github_token holds a real token; this stack needs 'twin-token'" >&2
-  exit 2
+# On Linux the secret is 0400 and owned by nightshift's uid, so the CI runner cannot read it (it
+# wrote it with sudo). A file we can read must hold twin-token: never run against a real token.
+if token=$(cat "$repo/deploy/secrets/github_token" 2>/dev/null); then
+  [[ $token == twin-token ]] || {
+    echo "stack-smoke: deploy/secrets/github_token must hold twin-token (it holds something else, maybe a real token): sudo sh -c 'printf twin-token > deploy/secrets/github_token'" >&2
+    exit 2
+  }
 fi
-[[ $token == twin-token ]] || { echo "stack-smoke: github_token must hold twin-token: sudo sh -c 'printf twin-token > deploy/secrets/github_token'" >&2; exit 2; }
 trap cleanup EXIT
 compose down -v --remove-orphans >/dev/null 2>&1
 

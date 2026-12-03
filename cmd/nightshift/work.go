@@ -140,6 +140,7 @@ func harnessFor(scenario string, uid, gid uint32) func(jobsapi.Job) (harness.Har
 				fakeErr = errors.New("work: " + err.Error())
 				return
 			}
+			h.AgentUID, h.AgentGID = uid, gid
 			fakeH = h
 		})
 		return fakeH, fakeErr

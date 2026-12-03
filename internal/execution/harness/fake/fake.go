@@ -3,11 +3,13 @@
 package fake
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -54,10 +56,13 @@ type AgentStep struct {
 // Harness replays agent steps in order. It is safe for concurrent use, but
 // steps are consumed strictly in file order.
 type Harness struct {
-	dir   string // scenario directory; file paths are relative to it
-	mu    sync.Mutex
-	steps []AgentStep
-	next  int
+	// AgentUID and AgentGID, when set, are the user that owns the workspace: the patch file is
+	// written as that user.
+	AgentUID, AgentGID uint32
+	dir                string // scenario directory; file paths are relative to it
+	mu                 sync.Mutex
+	steps              []AgentStep
+	next               int
 }
 
 // Load reads a scenario file.
@@ -149,6 +154,18 @@ func (h *Harness) copyPatch(rel, workspace string) error {
 	if err != nil {
 		return fmt.Errorf("fake: read patch: %w", err)
 	}
+	if h.AgentUID != 0 {
+		// The worker runs this harness as root without the right to write into a directory of
+		// another user, or to give a file away; git runs as the agent user. So the agent user
+		// writes the file, as a real agent CLI would (found by the CI stack, ADR 0033).
+		cmd := exec.CommandContext(context.Background(), "tee", PatchFile)
+		cmd.Dir, cmd.Stdin = workspace, bytes.NewReader(raw)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: h.AgentUID, Gid: h.AgentGID}}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("fake: write patch as the agent user: %w: %s", err, out)
+		}
+		return nil
+	}
 	root, err := os.OpenRoot(workspace)
 	if err != nil {
 		return fmt.Errorf("fake: open workspace: %w", err)
@@ -156,17 +173,6 @@ func (h *Harness) copyPatch(rel, workspace string) error {
 	defer func() { _ = root.Close() }()
 	if err := root.WriteFile(PatchFile, raw, 0o600); err != nil {
 		return fmt.Errorf("fake: write patch: %w", err)
-	}
-	// The worker runs the harness as root but git as the agent user: the file belongs to whoever
-	// owns the workspace, or git cannot read it (found by the CI stack, ADR 0033).
-	st, err := root.Stat(".")
-	if err != nil {
-		return fmt.Errorf("fake: stat workspace: %w", err)
-	}
-	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		if err := root.Chown(PatchFile, int(sys.Uid), int(sys.Gid)); err != nil {
-			return fmt.Errorf("fake: give the patch to the workspace owner: %w", err)
-		}
 	}
 	return nil
 }

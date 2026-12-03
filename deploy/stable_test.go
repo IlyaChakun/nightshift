@@ -40,6 +40,8 @@ func newStableRepo(t *testing.T, oldDrains bool) *stableRepo {
 echo "docker $*" >>"$CALLS"
 case "$*" in
 *"ps -q --status running worker"*) echo c1 ;;
+*"ps -q --status running ui"*) [ -z "$UI_RUNNING" ] || echo u1 ;;
+*"--no-deps ui"*) [ -z "$UI_UP_FAIL" ] || exit 1 ;;
 *" logs "*)
   echo '{"level":"INFO","msg":"worker drained"}'
   n=$(grep -c ' logs ' "$CALLS")
@@ -72,7 +74,12 @@ func write(t *testing.T, root, name, body string) {
 
 func (r *stableRepo) up(env ...string) (string, string, error) {
 	r.t.Helper()
-	cmd := exec.CommandContext(r.t.Context(), "bash", filepath.Join(r.dir, "scripts/stable.sh"), "up", "new")                              //nolint:gosec // the script under test
+	return r.stable([]string{"up", "new"}, env...)
+}
+
+func (r *stableRepo) stable(args []string, env ...string) (string, string, error) {
+	r.t.Helper()
+	cmd := exec.CommandContext(r.t.Context(), "bash", append([]string{filepath.Join(r.dir, "scripts/stable.sh")}, args...)...)             //nolint:gosec // the script under test
 	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.state, "NIGHTSHIFT_STABLE_SECRETS="+filepath.Join(r.dir, "deploy/secrets"), //nolint:forbidigo // the script needs the test's PATH with the stand-in first
 		"PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.logf, "NIGHTSHIFT_DRAIN_POLL_SECONDS=0") //nolint:forbidigo // as above
 	cmd.Env = append(cmd.Env, env...)
@@ -124,5 +131,55 @@ func TestAReleaseWithoutDrainGetsNoSignal(t *testing.T) {
 	out, calls, err := r.up()
 	if err != nil || strings.Contains(calls, "SIGUSR1") || !strings.Contains(out, "cannot drain") {
 		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}
+
+// The web UI of a tag starts alone: the core and the worker are not touched (ADR 0036).
+func TestTheUIOfATagStartsAlone(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	out, calls, err := r.stable([]string{"ui", "new"})
+	if err != nil {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+	newFile := filepath.Join(r.state, "releases/new/deploy/docker-compose.yml")
+	if !strings.Contains(calls, newFile+" --profile obs --profile deploy --profile ui build ui") ||
+		!strings.Contains(calls, "--profile ui up -d --no-deps ui") || strings.Contains(calls, "worker") {
+		t.Fatalf("want only the ui built and started:\n%s", calls)
+	}
+	if got, _ := os.ReadFile(filepath.Join(r.state, "ui")); strings.TrimSpace(string(got)) != "new" {
+		t.Errorf("ui tag: %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(r.state, "current")); strings.TrimSpace(string(got)) != "old" {
+		t.Errorf("the running release moved: %q", got)
+	}
+}
+
+// A running web UI follows a full switch; one that is not running stays off.
+func TestARunningUIFollowsTheRelease(t *testing.T) {
+	t.Parallel()
+	for running, want := range map[string]bool{"1": true, "": false} {
+		r := newStableRepo(t, true)
+		out, calls, err := r.up("UI_RUNNING=" + running)
+		if err != nil {
+			t.Fatalf("%v: %s\n%s", err, out, calls)
+		}
+		if got := strings.Contains(calls, "--no-deps ui"); got != want {
+			t.Errorf("ui running %q: restarted %v, want %v:\n%s", running, got, want, calls)
+		}
+	}
+}
+
+// A UI that does not start after a switch is named with the command to retry, and its tag is not
+// recorded as running (review of B2: a subshell ran on past the failure).
+func TestAUIThatFailsAfterASwitchIsNamed(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	out, calls, err := r.up("UI_RUNNING=1", "UI_UP_FAIL=1")
+	if err != nil || !strings.Contains(out, "retry: scripts/stable.sh ui new") || strings.Contains(out, "the ui of new is running") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+	if _, err := os.Stat(filepath.Join(r.state, "ui")); err == nil {
+		t.Error("the tag of a UI that did not start was recorded")
 	}
 }

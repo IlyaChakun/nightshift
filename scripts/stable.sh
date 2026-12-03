@@ -26,6 +26,7 @@ die() {
 usage() {
   cat >&2 <<'USAGE'
 usage: scripts/stable.sh up <tag>              build the tag, drain the old worker, start it and run doctor
+       scripts/stable.sh ui <tag>              build the tag's web UI and restart only the ui service
        scripts/stable.sh compose <args>...     docker compose on the running release
        scripts/stable.sh current               print the running tag
 USAGE
@@ -111,21 +112,39 @@ drained_lines() {
   compose "$1" logs --no-log-prefix worker 2>/dev/null | grep -c '"msg":"worker drained"' || true
 }
 
-up() {
-  local tag=$1 previous="" i
+# prepare <tag>: the checks before a tag runs, its sources and its secrets.
+prepare() {
+  local tag=$1
   [[ $tag =~ ^[A-Za-z0-9._-]+$ ]] || die "a tag may hold letters, digits, dots, dashes and underscores"
   [[ -f $state/config/instance.yaml ]] || die "no config in $state/config"
   [[ -f $state/env ]] || die "no $state/env (CLAUDE_CODE_VERSION, CODEX_VERSION)"
   [[ -d $secrets ]] || die "no secrets directory $secrets"
-  if [[ -f $state/current ]]; then previous=$(current); fi
   mkdir -p "$state/offsite"
   export_tag "$tag"
   fill_secrets "$state/releases/$tag/deploy" "$tag"
+}
+
+# ui <tag>: the web UI of the tag, alone; the core and the worker keep running (ADR 0036). Its tag
+# is kept in $state/ui, since it may differ from the running release.
+ui() {
+  local tag=$1
+  prepare "$tag"
+  compose "$tag" --profile ui build ui || die "build of the ui of $tag failed"
+  compose "$tag" --profile ui up -d --no-deps ui || die "the ui of $tag did not start"
+  echo "$tag" >"$state/ui"
+  echo "stable: the ui of $tag is running"
+}
+
+up() {
+  local tag=$1 previous="" ui_running="" i
+  if [[ -f $state/current ]]; then previous=$(current); fi
+  prepare "$tag"
 
   # The running containers stay as they are; images that did build are replaced, so the
   # current tag must be built again before anything recreates a container.
   compose "$tag" build ||
     die "build of $tag failed${previous:+; restore the images with: scripts/stable.sh up $previous}"
+  if [[ -n $previous ]]; then ui_running=$(compose "$previous" --profile ui ps -q --status running ui 2>/dev/null || true); fi
   if [[ -n $previous && $previous != "$tag" ]]; then
     drain "$previous"
     echo "$previous" >"$state/previous"
@@ -141,6 +160,10 @@ up() {
   done
   compose "$tag" exec -T nightshift nightshift doctor
   compose "$tag" exec -T worker nightshift doctor --worker
+  # A running web UI follows the release, so it never shows an older API's screens.
+  if [[ -n $ui_running ]]; then
+    (ui "$tag") || echo "stable: the ui of $tag did not start; retry: scripts/stable.sh ui $tag" >&2
+  fi
   echo "stable: $tag is running"
 }
 
@@ -148,6 +171,10 @@ case ${1:-} in
 up)
   [[ $# -eq 2 ]] || usage
   up "$2"
+  ;;
+ui)
+  [[ $# -eq 2 ]] || usage
+  ui "$2"
   ;;
 compose)
   shift

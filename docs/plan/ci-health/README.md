@@ -1,6 +1,6 @@
 # Stream — CI and test speed, measured for the factory and every tenant
 
-Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-12-02: slow CI was noticed by a person, not by the factory; he asked for numbers over a count of runs, no false alarms for a young tenant, and Lead proposing fixes, and approved building it during the focus freeze. Decision: ADR 0032; design section 27, "CI health".
+Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-12-02: slow CI was noticed by a person, not by the factory; he asked for numbers over a count of runs, no false alarms for a young tenant, and Lead proposing fixes, and approved building it. Decision: ADR 0032; design section 27, "CI health".
 
 Done when: on the owner's instance the weekly morning summary shows the CI line for the `nightshift` tenant and for a second real tenant, with numbers that match the code host; the shadow signals of both were read and recorded; and one confirmed signal became a task that Lead answered.
 

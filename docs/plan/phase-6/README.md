@@ -18,7 +18,7 @@ Done when: a Slack task ends with an evidence card and a torn-down preview on `c
 - Last done (2026-11-29): P5c, the live run on `compose-local`, passed as MVP validation V4 to V6 (`docs/plan/mvp-validation/README.md`), which meets this phase's Done criterion.
 - Last done (2026-11-29, P7): the acceptance prompt carries the spec and every owner message, the latest winning; Continue after the Verifier stopped a task resumes its review, or its acceptance through `preview`, on the same head. T4 on the twins and a journey replay; merged, live check pending.
 - Last done (2026-11-29, P8): the protected-path dead end of a tenant task is closed from both sides; `AGENTS.md` updates go in a separate pull request (`docs/decisions.md`, 2026-11-29). T4 on the twins; merged, live check pending.
-- Next: leftovers only: P6e is proposed; P3 and a preview back on demand are frozen (`docs/plan/focus.md`); live checks P5a (failing-scenario path), P6a, P6c (held second task, conflicting revert) and P6d.
+- Next: leftovers only: P6e is proposed; P3 and a preview back on demand; live checks P5a (failing-scenario path), P6a, P6c (held second task, conflicting revert) and P6d.
 - Open (P6d): a torn-down preview is not brought back on demand yet; the card keeps its dead preview URL.
 - Open (P6c): the revert pull request merges on code-host checks alone; design section 7 asks for L1 and L2 on it too, which needs a model-free check job in the worker (the train itself reruns only code-host CI). Proposed: [P6e](P6e-revert-checks.md).
 

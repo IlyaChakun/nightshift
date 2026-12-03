@@ -43,6 +43,6 @@ Order: K9, K8 and K2 first; K2 removes the measured waste; K3 makes history find
 
 ## Owner decisions (taken 2026-12-02)
 
-1. The stream starts now; the freeze of `docs/plan/focus.md` does not hold it.
+1. The stream starts now.
 2. K2: a planned spec may start without the Approve click on a tenant where the owner turns the setting on; off by default.
 3. K7: agent notes are kept as unverified documents.

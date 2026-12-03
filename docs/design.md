@@ -89,7 +89,7 @@ Observability is a plane of its own: signals, metric definitions, read models an
 
 | Plane | File | Sections | Packages today | Planned |
 |---|---|---|---|---|
-| Experience | [01-experience.md](design/01-experience.md) | 15 (doors, panel) | `mcpdoor`, `adapters/chat`, `adapters/tracker` | a separate web UI (section 23) |
+| Experience | [01-experience.md](design/01-experience.md) | 15 (doors, panel, web UI) | `mcpdoor`, `adapters/chat`, `adapters/tracker` | the read API and the `ui` app (ADR 0034) |
 | Observability | [11-observability.md](design/11-observability.md) | 27 | `summary` | the "Direction" column of section 27 |
 | Control | [02-control.md](design/02-control.md) | 7 | `internal/control/*`, listed in its `AGENTS.md` | objective management (direction) |
 | Execution | [03-execution.md](design/03-execution.md) | 5, 6, 12 | `runner`, `jobsapi`, `harness`, `gitops`, `toolchain`, `stack`, `skills`, `deployer` | |
@@ -144,7 +144,7 @@ Folder names under `internal/` follow the planes: `experience`, `control`, `exec
 
 The risk of overengineering is real. So the plan goes in phases, and phases 0–3 are the minimal core that already pays off: Slack → PR with checks → the owner's button. Each next phase starts only when its absence hurts.
 
-**What a user of the factory gets.** Nightshift is self-hosted: one `docker compose up` on the user's machine or VM, not a hosted service and not an app builder for new projects. It works on existing repositories. The user talks to it through Slack, a terminal or their own Claude client (section 15). They customize it with files in their own repository (instructions, skills, rules, checks, toolchain), changed through pull requests like any code (section 17), and with `tenant.yaml` in their instance. A separate web UI is "Later".
+**What a user of the factory gets.** Nightshift is self-hosted: one `docker compose up` on the user's machine or VM, not a hosted service and not an app builder for new projects. It works on existing repositories. The user talks to it through Slack, a terminal or their own Claude client (section 15). They customize it with files in their own repository (instructions, skills, rules, checks, toolchain), changed through pull requests like any code (section 17), and with `tenant.yaml` in their instance. A read-only web UI shows what it does (section 15).
 
 **Three required properties:**
 

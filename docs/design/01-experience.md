@@ -6,7 +6,7 @@
 
 ### Control panel: the Home tab of the Slack app
 
-No web UI at the start: the factory's Slack Home tab is the panel (phone and desktop, same Socket Mode, no port, login or new service; Block Kit, up to 100 blocks, refreshed on open and on important events).
+The factory's Slack Home tab is the panel where the owner acts (phone and desktop, same Socket Mode, no port, login or new service; Block Kit, up to 100 blocks, refreshed on open and on important events). The read-only web UI below only shows.
 
 | Panel block | What is visible and what can be done |
 |---|---|
@@ -18,7 +18,27 @@ No web UI at the start: the factory's Slack Home tab is the panel (phone and des
 | **Task context** | what the agent received (`AGENTS.md`, standards and skills with SHAs, documents, level and reasons), transcript and trace links |
 | **Blast radius rules** | the rules; "change" opens a form from which Lead makes a PR |
 
-**Where settings live.** Static ones (roles, standards, blast radius rules, tenant pack) in git. Operational switches in the book's `settings` table, changed only from the panel or the owner's `/ns` command, each change a book event with author and time. At work, if the app is not allowed in the corporate Slack: `/ns status` in PR comments and the work instance's Grafana. A web UI of our own (Go, server-side HTML with htmx, behind Tailscale or SSO) is "Later".
+**Where settings live.** Static ones (roles, standards, blast radius rules, tenant pack) in git. Operational switches in the book's `settings` table, changed only from the panel or the owner's `/ns` command, each change a book event with author and time. At work, if the app is not allowed in the corporate Slack: `/ns status` in PR comments and the work instance's Grafana.
+
+### Read-only web UI
+
+A standalone React app (TypeScript) in the `ui` compose profile shows what the factory does; it changes nothing (ADR 0034). It reads a JSON API in `nightshift` that answers only `GET`, described by one OpenAPI file in `schemas/`.
+
+| Screen | What it shows |
+|---|---|
+| Overview | every tenant with its open tasks, cards waiting for the owner, 24-hour counters, CI health and Lead's numbers |
+| Tasks | open and recent tasks of all tenants, with state, repository and pull request |
+| Task | one task's masked timeline: moves, jobs with time, tokens and cost, the spec, why a run stopped |
+| Activity | the event log in the timeline's plain words, paged and filtered by tenant, task and kind group |
+| Spend | jobs by role, model and tenant: time, tokens, cost, limit hits |
+| Memory | the memory page and search of each tenant, as the door reader sees them |
+| Agents | each role's harness, model and prompt file as the running image has it |
+| Tenants | each tenant's repositories, doors, profile and review policy, without secrets |
+
+- **What matters, not every field.** Each screen answers one question; lists show title, state, age and cost, and a text opens on a click. Ids, hashes, leases and payload JSON are not shown. Details: `docs/research/read-only-ui.md`.
+- **The same read models as the doors.** Masked timelines, the one reader as reader `door`, no transcript, token, secret or raw row; Activity words events as the timeline does, through the same masker.
+- **Local only.** The API binds on an internal compose network and needs a bearer token (`ui_token`, at least 32 characters) that the `ui` container's proxy adds; the app is published on `127.0.0.1` only.
+- **Not shown.** Plan, status and live checks live in the repository: the app links to them.
 
 ### Other ways to talk to the factory
 

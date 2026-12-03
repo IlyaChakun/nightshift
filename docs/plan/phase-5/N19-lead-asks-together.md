@@ -4,7 +4,7 @@ State: open
 
 Progress: built (both parts), live check pending ([`N19-lead-asks-together.md`](../../live-checks/N19-lead-asks-together.md)).
 
-Source: the market-brain run of 2026-12-02 (`docs/plan/focus.md`: a defect seen in a real tenant run). Lead asked one question per turn and announced the next ("I'll ask about the CI tile next"), which cost the owner an extra round trip twice; the tenant's `how-we-work.md` allows three questions at a time. Lead's first ADRs had no front matter and went back once through doc-lint, because the rules live in `templates/adr.md`, which is not in Lead's checkout.
+Source: the market-brain run of 2026-12-02, a defect seen in a real tenant run. Lead asked one question per turn and announced the next ("I'll ask about the CI tile next"), which cost the owner an extra round trip twice; the tenant's `how-we-work.md` allows three questions at a time. Lead's first ADRs had no front matter and went back once through doc-lint, because the rules live in `templates/adr.md`, which is not in Lead's checkout.
 
 What to do:
 

@@ -34,12 +34,19 @@ type jobs struct {
 	beat      func(context.Context) error // the heartbeat's answer; nil accepts every heartbeat
 	refuse    string                      // an event kind the jobs API refuses
 	claims    int                         // Claim calls
+	block     bool                        // Claim waits for its context to end, as a long poll does
 }
 
-func (j *jobs) Claim(context.Context, string, time.Duration) (jobsapi.ClaimResponse, error) {
+func (j *jobs) Claim(ctx context.Context, _ string, _ time.Duration) (jobsapi.ClaimResponse, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.claims++
+	if j.block {
+		j.mu.Unlock()
+		<-ctx.Done()
+		j.mu.Lock()
+		return jobsapi.ClaimResponse{}, ctx.Err()
+	}
 	if j.next == nil {
 		return jobsapi.ClaimResponse{}, nil
 	}
@@ -889,6 +896,20 @@ func TestADrainedWorkerFinishesItsJobAndClaimsNoMore(t *testing.T) {
 	}
 	if q.claims != 1 || q.next == nil {
 		t.Fatalf("a drained worker claimed again: %d claims", q.claims)
+	}
+}
+
+// A drain during the wait for a job ends the wait, so a job that arrives later is not taken
+// (review of B1).
+func TestADrainEndsTheWaitForAJob(t *testing.T) {
+	t.Parallel()
+	drain := make(chan struct{})
+	r, q := fixture(t, agent{out: `{"summary":"ok"}`})
+	q.next, q.block, r.Drain = nil, true, drain
+	time.AfterFunc(50*time.Millisecond, func() { close(drain) })
+	ran, err := r.RunOne(t.Context())
+	if err != nil || ran {
+		t.Fatalf("ran %v, err %v; want nothing run and no error", ran, err)
 	}
 }
 

@@ -89,7 +89,7 @@ type Runner struct {
 }
 
 // DrainedMsg is the log message of a drained worker: no job runs and none will be claimed.
-// deploy/upgrade.sh and scripts/stable.sh wait for it.
+// scripts/stable.sh waits for it.
 const DrainedMsg = "worker drained"
 
 // draining reports whether Drain is closed.
@@ -181,8 +181,11 @@ const DeliverTimeout = 30 * time.Second
 
 // RunOne claims a job and runs it. It reports false when no job arrived.
 func (r *Runner) RunOne(ctx context.Context) (bool, error) {
-	claim, err := r.Jobs.Claim(ctx, r.WorkerID, r.Wait)
+	claim, err := r.claim(ctx)
 	if err != nil {
+		if r.draining() && ctx.Err() == nil {
+			return false, nil // the drain ended the wait for a job
+		}
 		return false, fmt.Errorf("runner: claim: %w", err)
 	}
 	if claim.JobID == "" {
@@ -202,6 +205,23 @@ func (r *Runner) RunOne(ctx context.Context) (bool, error) {
 		return true, fmt.Errorf("runner: complete job %s: %w", claim.JobID, err)
 	}
 	return true, nil
+}
+
+// claim waits for a job; a drain ends the wait, so a drained worker takes no job that arrives
+// during it. The job itself runs on ctx, which the drain does not end.
+func (r *Runner) claim(ctx context.Context) (jobsapi.ClaimResponse, error) {
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-r.Drain:
+			cancel()
+		case <-stop:
+		}
+	}()
+	return r.Jobs.Claim(cctx, r.WorkerID, r.Wait)
 }
 
 // execute never fails: whatever goes wrong becomes an "error" completion and its reason event,

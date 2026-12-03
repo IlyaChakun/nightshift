@@ -34,14 +34,16 @@ func newStableRepo(t *testing.T, oldDrains bool) *stableRepo {
 		runner += "const DrainedMsg = \"worker drained\"\n"
 	}
 	write(t, r.state, "releases/old/internal/execution/runner/runner.go", runner)
-	// docker: the worker runs; its log says it is drained from the second read on ($DRAIN_AFTER).
+	// docker: the worker runs; its log holds a drained line of an earlier run, and a new one from the
+	// third read on ($DRAIN_AFTER).
 	write(t, r.bin, "docker", `#!/bin/sh
 echo "docker $*" >>"$CALLS"
 case "$*" in
 *"ps -q --status running worker"*) echo c1 ;;
 *" logs "*)
+  echo '{"level":"INFO","msg":"worker drained"}'
   n=$(grep -c ' logs ' "$CALLS")
-  [ "$n" -lt "${DRAIN_AFTER:-2}" ] || echo '{"level":"INFO","msg":"worker drained"}' ;;
+  [ "$n" -lt "${DRAIN_AFTER:-3}" ] || echo '{"level":"INFO","msg":"worker drained"}' ;;
 esac
 `)
 	for _, args := range [][]string{
@@ -99,7 +101,7 @@ func TestASwitchDrainsTheOldWorkerFirst(t *testing.T) {
 	if !strings.Contains(calls, filepath.Join(r.state, "releases/old/deploy/docker-compose.yml")+" --profile obs --profile deploy kill") {
 		t.Errorf("the drain did not go to the old release:\n%s", calls)
 	}
-	if strings.Count(calls, " logs ") != 2 || !strings.Contains(out, "is stopped") {
+	if strings.Count(calls, " logs ") != 3 || !strings.Contains(out, "is stopped") {
 		t.Errorf("the switch did not wait for the drained line:\n%s\n%s", out, calls)
 	}
 }
@@ -114,7 +116,8 @@ func TestADrainPastItsTimeoutStillSwitches(t *testing.T) {
 	}
 }
 
-// A release from before drain would end on the signal, so it gets none.
+// A release from before drain ignores the signal and never logs the line, so it gets none rather
+// than a wait of the whole timeout.
 func TestAReleaseWithoutDrainGetsNoSignal(t *testing.T) {
 	t.Parallel()
 	r := newStableRepo(t, false)

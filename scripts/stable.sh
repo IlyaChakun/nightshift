@@ -78,31 +78,37 @@ export_tag() {
 # switch cuts no job off (ADR 0036). A release without drain, a stopped worker or a job past
 # drain_timeout is switched as before: a job cut off goes back to the queue when its lease ends.
 drain() {
-  local tag=$1 since waited=0
+  local tag=$1 before deadline
   grep -qs 'worker drained' "$state/releases/$tag/internal/execution/runner/runner.go" || {
+    # Go ignores a signal it was not told to catch, so the release would wait the whole timeout.
     echo "stable: $tag cannot drain its worker; a running job is cut off and retried"
     return 0
   }
   [[ -n $(compose "$tag" ps -q --status running worker 2>/dev/null) ]] || return 0
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  # Lines are counted, not filtered by time: the engine's clock may differ from this machine's.
+  before=$(drained_lines "$tag")
   compose "$tag" kill -s SIGUSR1 worker >/dev/null || {
     echo "stable: the worker of $tag did not take the drain signal"
     return 0
   }
   echo "stable: draining the worker of $tag (up to ${drain_timeout}s for its running job)"
-  until compose "$tag" logs --no-log-prefix --since "$since" worker 2>/dev/null | grep '"msg":"worker drained"' >/dev/null; do
-    # Not grep -q: it would close the pipe early, and pipefail would read that as not found.
-    if ((waited >= drain_timeout)); then
+  deadline=$((SECONDS + drain_timeout))
+  until (($(drained_lines "$tag") > before)); do
+    if ((SECONDS >= deadline)); then
       echo "stable: the worker of $tag is still busy after ${drain_timeout}s; its job is cut off and retried"
       break
     fi
     sleep "$drain_poll"
-    waited=$((waited + drain_poll))
   done
   # A drained worker claims nothing until it restarts, and up does not recreate a container whose
   # image and config did not change, so it is stopped here and up starts it again.
   compose "$tag" stop worker >/dev/null
   echo "stable: the worker of $tag is stopped"
+}
+
+# drained_lines <tag>: how many times the worker of the release logged that it is drained.
+drained_lines() {
+  compose "$1" logs --no-log-prefix worker 2>/dev/null | grep -c '"msg":"worker drained"' || true
 }
 
 up() {

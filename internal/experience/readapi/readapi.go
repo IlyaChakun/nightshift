@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 )
@@ -216,7 +217,7 @@ const maxWords = 200
 
 func (s *server) search(w http.ResponseWriter, r *http.Request) {
 	words := strings.TrimSpace(r.URL.Query().Get("q"))
-	if words == "" || len(words) > maxWords {
+	if words == "" || utf8.RuneCountInString(words) > maxWords {
 		problem(w, http.StatusBadRequest, "bad-query", "Bad request", "q is one to 200 characters of words")
 		return
 	}

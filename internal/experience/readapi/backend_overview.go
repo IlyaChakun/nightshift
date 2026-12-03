@@ -2,6 +2,7 @@ package readapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -104,10 +105,14 @@ func (b *Book) Health(ctx context.Context, tenant string) (Health, error) {
 		return Health{}, fmt.Errorf("readapi: health: %w", err)
 	}
 	at("Chat: last message from the owner", msg)
-	if d, err := summary.LatestDigest(ctx, b.Pool, tenant); err == nil {
+	d, err := summary.LatestDigest(ctx, b.Pool, tenant)
+	switch {
+	case err == nil:
 		h.Signals = append(h.Signals, Signal{Name: "Digest: last sent", Recorded: true, At: &d.At})
-	} else {
+	case errors.Is(err, summary.ErrNoDigest):
 		h.Signals = append(h.Signals, Signal{Name: "Digest: last sent"})
+	default:
+		return Health{}, fmt.Errorf("readapi: health: %w", err)
 	}
 	// Not recorded in the book today; shown as such until a signal is stored.
 	for _, name := range []string{"Code host: last contact", "Rate limits"} {

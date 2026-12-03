@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { expectReadOnly, serveFixtures } from "./fixtures";
@@ -150,4 +151,124 @@ test("a task id that is not a number is not sent to the API", async ({ page }) =
   await page.goto("/t/example-solo/tasks/abc");
   await expect(page.getByText("This is not a task number.")).toBeVisible();
   expect(methods.length).toBeGreaterThan(0); // the shell still reads tenants and the flow
+});
+
+test("Memory shows facts, notes marked unverified, and a search", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/memory");
+  await expect(page.getByRole("heading", { name: "Memory" })).toBeVisible();
+  await expect(page.getByText("The owner reads Russian.")).toBeVisible();
+  await expect(page.getByText("unverified")).toBeVisible();
+  await page.getByLabel("Search earlier work").fill("health");
+  await page.getByLabel("Search earlier work").press("Enter");
+  await expect(page).toHaveURL(/q=health/);
+  await expect(page.getByRole("heading", { name: "Results for “health”" })).toBeVisible();
+  await expect(page.getByText("Shipped.")).toBeVisible();
+  await page.getByRole("link", { name: "Memory", exact: true }).click();
+  await expect(page.getByLabel("Search earlier work")).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Results for “health”" })).toHaveCount(0);
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Rules lists cards per language with findings, and rules without a card", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/rules");
+  await expect(page.getByRole("heading", { name: "Rules", exact: true })).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "Go follows style.md" })).toBeVisible();
+  await expect(page.getByText("in the last 30 days")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rules without a card" })).toBeVisible();
+  await expect(page.getByText("ci.failed")).toBeVisible();
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Agents shows model, limits and the prompt as text", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/agents");
+  await expect(page.getByRole("heading", { name: "lead", exact: true })).toBeVisible();
+  await expect(page.getByText("claude: claude-opus-5-5")).toBeVisible();
+  await expect(page.getByText("up to 20 min and 200,000 tokens a run")).toBeVisible();
+  await page.getByText("Prompt", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Lead", exact: true })).toBeVisible();
+  await expect(page.getByText("Turn an idea into a spec.")).toBeVisible();
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Tools tells reads from decisions and who switched them off", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/tools");
+  await expect(page.getByRole("heading", { name: "Tools", exact: true })).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "approve" })).toBeVisible();
+  await expect(page.getByText("takes a decision")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "example-solo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What each role reaches" })).toBeVisible();
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("Tenants shows how each tenant works and links to the repository's plan, status and live checks", async ({
+  page,
+}) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/tenants");
+  await expect(page.getByRole("heading", { name: "example-solo" })).toBeVisible();
+  await expect(page.getByText("merges itself")).toBeVisible();
+  await expect(page.getByText("MCP door open")).toBeVisible();
+  await expect(page.getByRole("link", { name: "status" })).toHaveAttribute(
+    "href",
+    "https://github.com/example/app/blob/HEAD/docs/status.md",
+  );
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
+test("every route of the contract is used by some screen", async ({ page }) => {
+  const used = new Set<string>();
+  await serveFixtures(page);
+  page.on("request", (r) => {
+    const p = new URL(r.url()).pathname;
+    if (p.startsWith("/api/")) used.add(p);
+  });
+  const screens = [
+    "overview",
+    "tasks",
+    "tasks/7",
+    "activity",
+    "decisions",
+    "spend",
+    "health",
+    "memory?q=health",
+    "rules",
+    "agents",
+    "tools",
+    "tenants",
+  ];
+  for (const s of screens) {
+    await page.goto(`/t/example-solo/${s}`);
+    await page.waitForLoadState("networkidle");
+  }
+  const contract = readFileSync(new URL("../../schemas/readapi.yaml", import.meta.url), "utf8")
+    .split("\n")
+    .map((l) => /^ {2}(\/api\/v1\/\S+):$/.exec(l)?.[1])
+    .filter((p): p is string => !!p);
+  expect(contract.length).toBeGreaterThan(10);
+  for (const route of contract) {
+    const re = new RegExp(`^${route.replace(/\{[^}]+\}/g, "[^/]+")}$`);
+    expect(
+      [...used].some((u) => re.test(u)),
+      `no screen uses ${route}`,
+    ).toBe(true);
+  }
 });

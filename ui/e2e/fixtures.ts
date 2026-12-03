@@ -11,7 +11,9 @@ export async function serveFixtures(page: Page): Promise<string[]> {
   await page.route("**/api/**", (route) => {
     const req = route.request();
     methods.push(req.method());
-    const path = new URL(req.url()).pathname.replace("/api/v1/", "").replaceAll("/", "_");
+    const url = new URL(req.url());
+    let path = url.pathname.replace("/api/v1/", "").replaceAll("/", "_");
+    if (path.endsWith("_search")) path += `_${url.searchParams.get("q")}`; // search fixtures are named by query
     return route.fulfill({
       contentType: "application/json",
       body: readFileSync(join(dir, `${path}.json`), "utf8"),

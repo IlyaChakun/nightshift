@@ -71,3 +71,12 @@ td,
 th {
   overflow-wrap: anywhere;
 }
+.prompt {
+  overflow-wrap: anywhere;
+}
+.prompt pre {
+  white-space: pre-wrap;
+  background: var(--gray-3);
+  padding: 8px;
+  border-radius: 6px;
+}

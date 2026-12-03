@@ -120,7 +120,7 @@ conductor_wakes() {
     [[ $line =~ job\ [0-9]+\ done ]] && { prev_t=$t; prev_l=$line; }
   done <<<"$out"
   ((bad == 0)) || { echo "$out"; return 1; }
-  [[ $out == *" done"* ]] || { echo "no finished job in the timeline"; echo "$out"; return 1; }
+  [[ $out =~ job\ [0-9]+\ done ]] || { echo "no finished job in the timeline"; echo "$out"; return 1; }
 }
 check "J6: each finished job is followed by the next event within 3 s" conductor_wakes
 

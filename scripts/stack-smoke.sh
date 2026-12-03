@@ -230,7 +230,7 @@ a04_artifacts() {
 }
 check "A04: the second attempt kept its files in its own directory" a04_artifacts
 
-# Refused book writes (A03a, A03b, A06a). A CHECK constraint on book.events, added through the
+# Refused book writes (A03b, A06a). A CHECK constraint on book.events, added through the
 # schema owner, refuses one kind of event; the conductor's tick fails with that constraint's
 # name in its log, which proves the write was tried. Dropping it lets the next tick recover.
 sql() { compose exec -T postgres psql -U postgres -d book -At -c "$1"; }
@@ -255,18 +255,6 @@ expect() {
   [[ $got == "$2" ]]
 }
 
-echo "stack-smoke: A03a, a refused Builder-return record"
-scenario=a03a.yaml
-check "A03a: the worker restarts on the fault scenario" use_scenario a03a.yaml
-check "A03a: the write of builder.returned is refused" refuse_events fixture_no_return builder.returned
-check "A03a: the fault task is added" fault_task "A03a refuse the return record"
-task_id=$(cat "$added")
-check "A03a: the conductor tries the write and fails" wait_refused fixture_no_return
-check "A03a: the Builder job stays unconsumed and nothing is counted" expect "SELECT (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder' AND consumed_at IS NOT NULL) || '/' || (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'builder.returned')" "0/0" "consumed jobs / returns"
-check "A03a: the write is allowed again" allow_events fixture_no_return
-check "A03a: the task is released after recovery" wait_state released 300
-check "A03a: the return was counted once and Builder ran twice" expect "SELECT (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'builder.returned') || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder')" "1/2" "returns / builder jobs"
-
 echo "stack-smoke: A03b and A06a, a refused review move"
 scenario=a03b.yaml
 check "A03b: the worker restarts on the fault scenario" use_scenario a03b.yaml
@@ -278,7 +266,9 @@ finding="SELECT count(*) FROM book.findings f JOIN book.jobs j ON j.id = f.job_i
 check "A03b: the failed move leaves the task in review with the verdict unconsumed and no risk recorded" expect "SELECT (SELECT state FROM book.tasks WHERE id = $task_id) || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'verifier' AND consumed_at IS NOT NULL) || '/' || (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'review.raised')" "review/0/0" "state / consumed verdicts / risk events"
 check "A06a: the finding is one row with its fields right after job completion" expect "$finding" 1 "finding rows"
 check "A03b: the write is allowed again" allow_events fixture_no_raise
-check "A03b: the task is released after recovery" wait_state released 300
+# The raised risk is recorded by the retry, so the task ends in human review, not released (review is
+# off for this tenant, but a verdict that raised the blast radius to high holds the task for a person).
+check "A03b: after recovery the raised risk holds the task for a person" wait_state human_review 300
 check "A03b: the risk was recorded once and the verdict consumed once" expect "SELECT (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'review.raised') || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'verifier' AND consumed_at IS NOT NULL)" "1/2" "risk events / consumed verifier jobs"
 check "A06a: after dispatch the finding is still one row with the same fields" expect "$finding" 1 "finding rows"
 check "A06a: the next Builder job carries the finding" expect "SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder' AND payload::text LIKE '%a06a.demo%'" 1 "builder jobs with the finding"

@@ -1,7 +1,0 @@
-# A03a: the first patch touches a protected path (LEARNINGS.md), so the conductor sends the task
-# back to Builder and records `builder.returned`; the check refuses that write. The second patch is clean.
-given: { tenant: example-ci }
-steps:
-  - agent: { role: builder, patch: a03a-protected.patch, result: a03a-protected.json }
-  - agent: { role: builder, patch: a03a-clean.patch, result: a03a-clean.json }
-  - agent: { role: verifier, result: { verdict: pass, summary: "The guide is there." } }

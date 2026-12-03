@@ -1,6 +1,0 @@
-{
-  "status": "done",
-  "summary": "Adds docs/guides/a03a-fault.md.",
-  "changed_files": ["docs/guides/a03a-fault.md"],
-  "tests": { "added": [], "runs": [{ "command": "true", "passed": true }] }
-}

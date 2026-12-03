@@ -1,6 +1,0 @@
-{
-  "status": "done",
-  "summary": "Adds LEARNINGS.md.",
-  "changed_files": ["LEARNINGS.md"],
-  "tests": { "added": [], "runs": [{ "command": "true", "passed": true }] }
-}

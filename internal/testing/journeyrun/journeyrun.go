@@ -182,7 +182,7 @@ type progress struct{ asked, edited, merged bool }
 // await polls the task until it rests, acting as the owner on the way. It returns the findings
 // that stop the journey early: a failed state, a defect that cannot heal, or the timeout.
 func (r *Runner) await(ctx context.Context, taskID int64, j Journey) (journey.History, []journey.Finding, error) {
-	deadline := r.Now().Add(r.Timeout)
+	start := r.Now()
 	var p progress
 	for {
 		h, err := r.Book.History(ctx, taskID)
@@ -199,7 +199,8 @@ func (r *Runner) await(ctx context.Context, taskID int64, j Journey) (journey.Hi
 		if found := final(journey.Check(h, r.Now(), r.Limits)); len(found) > 0 {
 			return h, found, nil
 		}
-		if !r.Now().Before(deadline) {
+		// Time spent waiting for another stack's subscription session extends the deadline (ADR 0036).
+		if now := r.Now(); !now.Before(start.Add(r.Timeout + h.LeaseWait(start, now))) {
 			return h, []journey.Finding{{Rule: "timeout", Detail: fmt.Sprintf("still in %s after %s", h.State, r.Timeout)}}, nil
 		}
 		// A refused door call (a card replaced in between, a task that moved) is tried again on

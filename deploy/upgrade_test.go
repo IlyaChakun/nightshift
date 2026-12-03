@@ -70,6 +70,7 @@ esac
 	r.write(r.bin, "docker", `#!/bin/sh
 echo "docker $*" >>"$CALLS"
 case "$*" in
+*Mounts*) echo "$WORKER_MOUNTS" ;;
 "inspect "*) echo "$NIGHTSHIFT_STABLE_HOME/releases/$(cat "$NIGHTSHIFT_STABLE_HOME/running")/deploy/docker-compose.yml" ;;
 *"task add"*) echo 'queued task #7 in example/app: x' ;;
 *"SELECT state"*) echo "$TASK_STATE" ;;
@@ -699,5 +700,42 @@ func TestATermDuringTheJourneysStopsThemAtOnce(t *testing.T) {
 	}
 	if !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
 		t.Fatalf("exit %v; the journeys were not stopped or the stable worker not woken:\n%s", err, calls)
+	}
+}
+
+// When the running release and the checked commit both hold the subscription lock, the stable
+// worker keeps working during the check (ADR 0036).
+func TestWithASharedSessionTheStableWorkerKeepsWorking(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		mounts string
+		file   bool
+		shares bool
+	}{
+		"both":                {"nightshift-sublease:/run/nightshift/sublease ", true, true},
+		"stable lacks it":     {"work:/work ", true, false},
+		"the commit lacks it": {"nightshift-sublease:/run/nightshift/sublease ", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newUpgradeRepo(t)
+			if c.file {
+				r.write(r.dir, "deploy/docker-compose.sublease.yml", "services: {}\n")
+				r.git("add", "deploy/docker-compose.sublease.yml")
+				r.git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "lease")
+				r.git("fetch", "-q", "origin")
+			}
+			out, calls, err := r.runWith("WORKER_MOUNTS="+c.mounts, "--check-only")
+			if err != nil {
+				t.Fatalf("%v: %s\n%s", err, out, calls)
+			}
+			paused := strings.Contains(calls, "stable compose stop worker")
+			if paused == c.shares || strings.Contains(out, "keeps working") != c.shares {
+				t.Fatalf("shares %v, paused %v:\n%s\n%s", c.shares, paused, out, calls)
+			}
+			if c.file && !strings.Contains(calls, "docker volume create nightshift-sublease") {
+				t.Errorf("the lock volume was not created:\n%s", calls)
+			}
+		})
 	}
 }

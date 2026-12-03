@@ -22,7 +22,7 @@ Chosen option: "a shared lease, a drained switch and a UI-only path", because it
 
 | Part | Decision |
 |---|---|
-| Lease | Both stacks' workers mount one Docker volume, `nightshift-sublease`. Before a job of a subscription provider starts its CLI, the runner takes an exclusive `flock` on the provider's file there and holds it until the CLI ends; the job's heartbeat keeps its lease meanwhile, and the stall timer starts after the lock. The wait is a job event, so the journey checks add it to their time bounds. `deploy/upgrade.sh` stops pausing the stable worker once the running release takes the lease. |
+| Lease | `deploy/docker-compose.sublease.yml`, which `scripts/stable.sh` and `deploy/upgrade.sh` add, mounts the external Docker volume `nightshift-sublease` into both stacks' workers; the scripts create it, so no stack's `down -v` removes it. Before a job of a subscription provider starts its CLI, the runner takes an exclusive `flock` on its harness and auth's file there and holds it until the CLI ends; the job's heartbeat keeps its lease meanwhile, and the stall timer starts after the lock. `lease.waiting` and `lease.waited` job events bracket a wait, so the journey checks and the sandbox task's timeout leave it out, an open wait included. `deploy/upgrade.sh` stops pausing the stable worker once the running stable worker mounts the volume and the checked commit has the file. |
 | Drain | `SIGUSR1` to the worker: the running job finishes and delivers, no job is claimed after it, and the worker logs `worker drained` (`runner.DrainedMsg`). `scripts/stable.sh up` drains the old release's worker after the build and before the switch, waits up to `NIGHTSHIFT_DRAIN_SECONDS` (default 3600), then stops it. A release older than the drain, or a job past the timeout, is cut off as before. Rollback is `up <previous>`, so it drains the same way. |
 | UI only | `scripts/stable.sh ui <tag>` builds and restarts only the `ui` service from a tag; `deploy/upgrade.sh --ui-only` tags a `main` commit whose difference to the running tag lies only under `ui/` and `deploy/ui/`, after CI and the UI image check. |
 | Book | Migrations only add (`internal/data/book/migrations_test.go` refuses drop, rename and type changes), so the old worker's control plane reads a newer book during a rollback. |
@@ -34,6 +34,7 @@ Chosen option: "a shared lease, a drained switch and a UI-only path", because it
 - Bad: jobs of the two stacks queue on one session, so the check runs longer while a tenant is busy, and a tenant job waits for a journey job.
 - Bad: `flock` does not queue fairly; with two workers one may take the lock twice in a row.
 - Neutral: a drain waits for the longest job of the moment, bounded by the timeout.
+- Neutral: only worker jobs take the lock; a person's own `nightshift eval run` or `check` on the subscription does not.
 
 ## Pros and Cons of the Options
 

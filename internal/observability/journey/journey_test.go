@@ -176,3 +176,64 @@ func TestTheConductorsPRNoteSatisfiesTheThreadCheck(t *testing.T) {
 		t.Fatalf("got %v", found)
 	}
 }
+
+// Time a job waited for another stack's subscription session does not count against the task
+// (ADR 0036): the same late pull request is fine after a 10-minute wait, an answer late only
+// because of a wait is in time, and a wait still open counts too (review of B3).
+func TestWaitsForTheOtherStacksSessionAreAllowedFor(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "released",
+		Events: []journey.Event{
+			{At: at(0), Kind: "task.moved", Move: "approve"},
+			{At: at(10), Kind: journey.LeaseWaiting},
+			{At: at(20), Kind: journey.LeaseWaited},
+			{At: at(50), Kind: "task.moved", Move: "pr_opened"},
+			{At: at(51), Kind: "owner_message", Text: "why?"},
+			{At: at(52), Kind: journey.LeaseWaiting},
+			{At: at(60), Kind: journey.LeaseWaited},
+			{At: at(64), Kind: "lead.reply"},
+		}}
+	if found := journey.Check(h, at(70), journey.DefaultLimits()); len(found) != 0 {
+		t.Fatalf("got %v", found)
+	}
+	h.Events[2].At = at(11) // a short wait does not cover a late pull request
+	if found := journey.Check(h, at(70), journey.DefaultLimits()); len(found) != 1 || found[0].Rule != journey.RuleToPR {
+		t.Fatalf("got %v", found)
+	}
+}
+
+// A wait that is still open counts up to now, so a job queued behind another stack's long job is
+// not a missing pull request yet.
+func TestAnOpenWaitCountsUpToNow(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "building",
+		Jobs: []journey.Job{{ID: 1, Role: "builder", State: "running", Created: at(20)}},
+		Events: []journey.Event{
+			{At: at(0), Kind: "task.moved", Move: "approve"},
+			{At: at(20), Kind: journey.LeaseWaiting},
+		}}
+	if found := journey.Check(h, at(60), journey.DefaultLimits()); len(found) != 0 {
+		t.Fatalf("got %v", found)
+	}
+	if got := h.LeaseWait(at(30), at(60)); got != 30*time.Minute {
+		t.Fatalf("wait clipped to the span: %v", got)
+	}
+}
+
+// A wait whose end was never written (the worker died while waiting) closes when a job of the task
+// starts its turn, so it does not extend the bounds forever (review of B3).
+func TestAWaitWithoutItsEndClosesAtTheNextTurn(t *testing.T) {
+	t.Parallel()
+	h := journey.History{State: "building",
+		Events: []journey.Event{
+			{At: at(0), Kind: "task.moved", Move: "approve"},
+			{At: at(5), Kind: journey.LeaseWaiting},
+			{At: at(10), Kind: "worker.turn.started"},
+		}}
+	if got := h.LeaseWait(at(0), at(120)); got != 5*time.Minute {
+		t.Fatalf("wait %v, want 5m", got)
+	}
+	if found := journey.Check(h, at(120), journey.DefaultLimits()); len(found) == 0 || found[0].Rule != journey.RuleToPR {
+		t.Fatalf("got %v", found)
+	}
+}

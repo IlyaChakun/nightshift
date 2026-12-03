@@ -1,0 +1,6 @@
+{
+  "status": "done",
+  "summary": "Adds the g5 fault guide.",
+  "changed_files": ["docs/guides/g5-fault.md"],
+  "tests": { "added": [], "runs": [{ "command": "true", "passed": true }] }
+}

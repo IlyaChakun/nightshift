@@ -1,0 +1,7 @@
+# The g5 fault task (scripts/stack-smoke.sh): Builder takes 40 s, so the check can stop the worker
+# or the service while it runs; a retry replays the same first step, which is safe because a
+# turn that did not finish consumed nothing.
+given: { tenant: example-ci }
+steps:
+  - agent: { role: builder, delay: 40s, patch: g5.patch, result: g5-done.json }
+  - agent: { role: verifier, result: { verdict: pass, summary: "The guide is there." } }

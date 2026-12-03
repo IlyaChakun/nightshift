@@ -73,6 +73,7 @@ func serve(args []string, stderr io.Writer) int {
 	lessonsDir := fs.String("lessons", "/lessons", "the factory's lesson cards, indexed at start for every tenant's search; a missing folder is skipped")
 	deployerURL := fs.String("deployer-url", "", "address of the deploy service; empty disables previews and holds configured releases")
 	doorHost := fs.String("remote-door-host", "", "bind the remote MCP door on this name's address (the tunnel's network) instead of loopback")
+	jobLease := fs.Duration("job-lease", 0, "how long a job's lease lasts before a worker that stops sending heartbeats loses it; 0 keeps five minutes (the CI stack uses a short one)")
 	migrateOnly := fs.Bool("migrate-only", false, "apply migrations as the schema owner and exit")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -85,7 +86,7 @@ func serve(args []string, stderr io.Writer) int {
 	if *migrateOnly {
 		err = migrate(ctx, sec)
 	} else {
-		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost})
+		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost, JobLease: *jobLease})
 	}
 	if err != nil {
 		log.Error("serve failed", "error", err)
@@ -154,7 +155,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 	}
 	dirs.Wake = &waker{}
 	if jobsListen != "" {
-		stopJobs, err := serveJobs(ctx, log, pool, inst, sec, jobsListen, &wg, dirs.Wake.Wake)
+		stopJobs, err := serveJobs(ctx, log, pool, inst, sec, jobsListen, dirs.JobLease, &wg, dirs.Wake.Wake)
 		if err != nil {
 			return err
 		}
@@ -172,12 +173,12 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 }
 
 // serveJobs starts the jobs API for the worker. The worker token is kept only as its hash.
-func serveJobs(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, addr string, wg *sync.WaitGroup, completed func(tenant string)) (func(), error) {
+func serveJobs(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, inst *config.Instance, sec config.Secrets, addr string, lease time.Duration, wg *sync.WaitGroup, completed func(tenant string)) (func(), error) {
 	hash, err := sec.Read(secretWorkerHash)
 	if err != nil {
 		return nil, err
 	}
-	api := &jobserver.Server{Pool: pool, WorkerTokenSHA256: strings.TrimSpace(hash), Log: log, ProviderCaps: map[string]int{}, TenantWeights: map[string]float64{}, Completed: completed}
+	api := &jobserver.Server{Pool: pool, WorkerTokenSHA256: strings.TrimSpace(hash), Log: log, Lease: lease, ProviderCaps: map[string]int{}, TenantWeights: map[string]float64{}, Completed: completed}
 	api.ClaimableProviders = make(map[string]jobserver.BillingIdentity, len(inst.Providers))
 	for name, p := range inst.Providers {
 		// The current harnesses report usage after spending. Even with token prices, they

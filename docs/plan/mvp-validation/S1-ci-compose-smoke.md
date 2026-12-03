@@ -11,3 +11,15 @@ Done when: the job fails on a branch that reverts #474, #477 or #483 and passes 
 Built so far (J15 step 3): job `stack` of `verify.yml` runs `make drill` on path changes; first run on #594: `make drill` 22 of 22 passed, job 3 min 9 s (check-run times 12:38:56 to 12:42:05 UTC, 2026-12-03). Not built: the task through a preview to `released`, the three probes as the agent uid beyond the drill's, the worker killed mid-job, the nightly run.
 
 Priority: first of the code items in this folder. It would have caught defects 2, 4, 5, 6, 7 and 10 of the timeline before the Mac (estimate).
+
+## Split into small PRs (2026-12-03)
+
+Read from the code on `main` be62f20: the code host's twin (`internal/adapters/github/fake`) is an in-process `httptest` server with no Git transport; the tenant config cannot set the forge's base URL (`github.Client.BaseURL` is never set from it); the `fake` chat adapter lives in memory, so another process cannot drive it. The service therefore cannot yet run against twins in compose. Order, each one PR under the cap, each with a T6 test:
+
+- **S1a. Twins as processes.** An ADR first (alternatives: a subcommand of the one binary behind a build tag, a second binary, in-process only). The code-host twin gets Git smart HTTP over bare repositories; a tenant key sets the forge and Git base URL. No check moves.
+- **S1b. The service in the CI job.** A compose profile `ci`: service, worker with the `fake` harness, the twin, a tenant with `chat: fake`, driven by the door CLI (`task add`, `approve`). One task reaches `released`. Targets, by their Run text (estimate): `J6`, `K3`, `K9`, `M3`, `N20`, `L7`.
+- **S1c. Faults.** Kill the worker mid-job, stop the service longer than a lease, refuse a book write. Targets: `A02a`, `A03a`, `A03b`, `A04`, `A06a`, `G5`.
+- **S1d. Previews.** `compose-local` from the CI stack with `egress-preview`. Targets: `P6a`, `P6d`, `V2`.
+- Not in CI by design: `V1-*` and `J13`, `J14` (they run `deploy/upgrade.sh` on the Mac's development stack); `C14` and `J12` need real toolchain installs through the egress allowlist.
+
+Each PR moves its targets to `Where: ci` only after the job ran them green; the count in [`live-checks.md`](../live-checks.md) follows.

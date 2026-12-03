@@ -133,6 +133,9 @@ func TestADependencyWithoutARecordGoesBackToLeadNotToBuilder(t *testing.T) {
 	if n := r.countEvents("builder.returned"); n != 0 {
 		t.Fatalf("Builder got another round: %d returns", n)
 	}
+	if n := r.countEvents("builder.kept"); n != 0 {
+		t.Fatalf("the next round would start from the patch with the dependency: %d", n)
+	}
 	r.advance()
 	p := string(r.leadJob().Payload)
 	if !strings.Contains(p, "github.com/example/flags (api/go.mod)") || !strings.Contains(p, "return it in `documents`") {
@@ -152,8 +155,8 @@ func TestADependencyWithoutARecordEscalatesWhenLeadCannotAnswer(t *testing.T) {
 		t.Fatalf("task in %s, cards %+v", r.task.State, cards)
 	}
 	// Review of #590: Continue must not start Builder from the kept patch with the same dependency.
-	if r.countEvents("builder.kept") > 0 && r.countEvents("builder.kept_cleared") == 0 {
-		t.Fatal("the escalated task keeps the patch that adds the dependency")
+	if n := r.countEvents("builder.kept"); n != 0 {
+		t.Fatalf("the escalated task keeps the patch that adds the dependency: %d", n)
 	}
 }
 

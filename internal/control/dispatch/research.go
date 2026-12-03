@@ -84,7 +84,9 @@ const ruleNoResearchRecord = "dependency.no-research-record"
 // had stopped with needs_research: the task goes back to Lead with the findings, or escalates when
 // it cannot. Builder never gets another round on it.
 func (c *Conductor) stopForResearch(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, found []bookdb.BookFindingState) error {
-	c.keepWork(ctx, task, job)
+	// No kept work: the next Builder round must not start from a manifest that already holds the
+	// package, whatever Lead's record decides (review of #590).
+	c.dropKept(ctx, task)
 	c.storeHandoff(ctx, task, job.ID, "builder", handoff)
 	var deps []string
 	for _, f := range found {
@@ -109,8 +111,6 @@ func (c *Conductor) stopForResearch(ctx context.Context, t config.Tenant, task b
 	if back, err := c.backToLead(ctx, t, task, job, needsResearchPrefix+" "+ask); back || err != nil {
 		return err
 	}
-	// Continue must not start Builder from the kept patch that holds the same dependency.
-	c.dropKept(ctx, task)
 	return c.escalate(ctx, t, task, job, flow.Escalate, "Builder added dependencies that no ADR lists by name ("+bounded(strings.Join(deps, "; "), 300)+
 		"); revisit the spec so Lead records the choice, or cancel")
 }

@@ -81,18 +81,24 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, owner, name, r
 		http.Error(w, "repository not found", http.StatusNotFound)
 		return
 	}
-	var service string
-	switch {
-	case r.Method == http.MethodGet && rest == "info/refs":
-		service = r.URL.Query().Get("service")
-	case r.Method == http.MethodPost && (rest == "git-upload-pack" || rest == "git-receive-pack"):
-		service = rest
+	asked := rest
+	if r.Method == http.MethodGet && rest == "info/refs" {
+		asked = r.URL.Query().Get("service")
+	} else if r.Method != http.MethodPost {
+		asked = ""
 	}
-	if service != "git-upload-pack" && service != "git-receive-pack" {
+	// The service becomes one of two constants, never the request's own text.
+	var service, sub string
+	switch asked {
+	case "git-upload-pack":
+		service, sub = "git-upload-pack", "upload-pack"
+	case "git-receive-pack":
+		service, sub = "git-receive-pack", "receive-pack"
+	default:
 		http.NotFound(w, r)
 		return
 	}
-	args := []string{strings.TrimPrefix(service, "git-"), "--stateless-rpc"}
+	args := []string{sub, "--stateless-rpc"}
 	w.Header().Set("Cache-Control", "no-cache")
 	body := r.Body
 	if rest == "info/refs" {
@@ -100,7 +106,7 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, owner, name, r
 		w.Header().Set("Content-Type", "application/x-"+service+"-advertisement")
 		if protocol(r) == "" { // protocol 2 has no service line
 			line := "# service=" + service + "\n"
-			_, _ = fmt.Fprintf(w, "%04x%s0000", len(line)+4, line) //nolint:gosec // G705: a git protocol line, not HTML
+			_, _ = fmt.Fprintf(w, "%04x%s0000", len(line)+4, line)
 		}
 		body = http.NoBody
 	} else {
@@ -177,17 +183,39 @@ func (s *Server) Seed(repo, branch string) error {
 	return nil
 }
 
+// branches lists the branches of a bare repository as name and commit, as git reports them.
+func branches(dir string) map[string]string {
+	out, err := git(dir, "", "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")
+	if err != nil {
+		return nil
+	}
+	list := map[string]string{}
+	for line := range strings.SplitSeq(out, "\n") {
+		if name, commit, ok := strings.Cut(line, " "); ok {
+			list[name] = commit
+		}
+	}
+	return list
+}
+
 // branchHead is where a branch of the bare repository points ("" without one).
 func (s *Server) branchHead(repo, branch string) string {
 	d, ok := s.dir(repo)
 	if !ok {
 		return ""
 	}
-	h, err := git(d, "", "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
-	if err != nil {
-		return ""
+	return branches(d)[branch]
+}
+
+// ownName is the branch's name as the repository lists it: the text git reported, not the
+// request's.
+func ownName(dir, branch string) (string, bool) {
+	for name := range branches(dir) {
+		if name == branch {
+			return name, true
+		}
 	}
-	return h
+	return "", false
 }
 
 // markMerged squashes the pull request into its base branch when the twin holds the repository,
@@ -196,7 +224,8 @@ func (s *Server) branchHead(repo, branch string) string {
 func (s *Server) markMerged(p *PR, login string) error {
 	if d, ok := s.dir(p.Repo); ok {
 		base, head := s.branchHead(p.Repo, p.Base), s.branchHead(p.Repo, p.Head)
-		if base == "" || head == "" {
+		baseName, ok := ownName(d, p.Base)
+		if base == "" || head == "" || !ok {
 			return errors.New("the base or head branch is not in the repository")
 		}
 		tree, err := git(d, "", "merge-tree", "--write-tree", base, head)
@@ -207,7 +236,7 @@ func (s *Server) markMerged(p *PR, login string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := git(d, "", "update-ref", "refs/heads/"+p.Base, commit, base); err != nil {
+		if _, err := git(d, "", "update-ref", "refs/heads/"+baseName, commit, base); err != nil {
 			return err
 		}
 		p.mergeSHA = commit
@@ -221,14 +250,18 @@ func (s *Server) markMerged(p *PR, login string) error {
 func (s *Server) commitOn(repo, branch, message string) string {
 	d, ok := s.dir(repo)
 	head := s.branchHead(repo, branch)
-	if !ok || head == "" {
+	name, named := "", false
+	if ok {
+		name, named = ownName(d, branch)
+	}
+	if !ok || !named || head == "" {
 		return ""
 	}
 	commit, err := git(d, "", "commit-tree", head+"^{tree}", "-p", head, "-m", message)
 	if err != nil {
 		return ""
 	}
-	if _, err := git(d, "", "update-ref", "refs/heads/"+branch, commit, head); err != nil {
+	if _, err := git(d, "", "update-ref", "refs/heads/"+name, commit, head); err != nil {
 		return ""
 	}
 	return commit

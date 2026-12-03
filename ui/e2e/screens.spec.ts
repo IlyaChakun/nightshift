@@ -10,16 +10,26 @@ async function noOverflow(page: import("@playwright/test").Page) {
   expect(wide, "the page scrolls sideways").toBe(false);
 }
 
-test("the root opens the first tenant's overview", async ({ page }) => {
-  await serveFixtures(page);
+test("the root shows the whole factory, not one tenant", async ({ page }) => {
+  const methods = await serveFixtures(page);
   await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "The whole factory" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /example-team/ })).toBeVisible();
+  await expect(page).toHaveTitle("All tenants · Nightshift");
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+  await page.getByRole("link", { name: "example-solo" }).click();
   await expect(page).toHaveURL(/\/t\/example-solo\/overview$/);
+  await expect(page).toHaveTitle("Overview · example-solo · Nightshift");
 });
 
 test("Overview answers what needs me, what runs, how the day went", async ({ page }) => {
   const methods = await serveFixtures(page);
   await page.goto("/t/example-solo/overview");
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview · example-solo" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
   await expect(page.getByText("#8 Add search")).toBeVisible();
   await expect(page.getByText("this page only reads")).toBeVisible();
@@ -31,6 +41,28 @@ test("Overview answers what needs me, what runs, how the day went", async ({ pag
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
   await noOverflow(page);
+});
+
+test("a quiet tenant says where the work is", async ({ page }) => {
+  await serveFixtures(page);
+  await page.route("**/api/v1/tenants/example-team/overview", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        version: "",
+        waiting: [],
+        running: [],
+        day: { tasks_created: 0, tasks_finished: 0, jobs: 0, tokens: 0, cost_usd: 0, limit_hits: 0 },
+        lead: { specs: 0, clean: 0, edits: 0, revisits: 0, sent_back: 0 },
+        ci: { repos: [], signals: [] },
+      }),
+    }),
+  );
+  await page.goto("/t/example-team/overview");
+  await expect(page.getByRole("heading", { name: "Overview · example-team" })).toBeVisible();
+  await expect(
+    page.getByText("No work in example-team in the last 24 hours. example-solo: 9 runs."),
+  ).toBeVisible();
 });
 
 test("Tasks groups tasks by who has the next step and links to one", async ({ page }) => {
@@ -139,8 +171,8 @@ test("Health says what is recorded and what is not", async ({ page }) => {
 
 test("the root says so when no tenant is configured, and not before the answer", async ({ page }) => {
   await serveFixtures(page);
-  await page.route("**/api/v1/tenants", (route) =>
-    route.fulfill({ contentType: "application/json", body: JSON.stringify({ tenants: [] }) }),
+  await page.route("**/api/v1/overview", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ version: "", tenants: [] }) }),
   );
   await page.goto("/");
   await expect(page.getByText("No tenant is configured.")).toBeVisible();
@@ -216,17 +248,15 @@ test("Tools tells reads from decisions and who switched them off", async ({ page
   await noOverflow(page);
 });
 
-test("Tenants shows how each tenant works and links to the repository's plan, status and live checks", async ({
-  page,
-}) => {
+test("Tenants shows how each tenant works and links to its repository once", async ({ page }) => {
   const methods = await serveFixtures(page);
   await page.goto("/t/example-solo/tenants");
   await expect(page.getByRole("heading", { name: "example-solo" })).toBeVisible();
   await expect(page.getByText("merges itself")).toBeVisible();
   await expect(page.getByText("MCP door open")).toBeVisible();
-  await expect(page.getByRole("link", { name: "status" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "open on GitHub" })).toHaveAttribute(
     "href",
-    "https://github.com/example/app/blob/HEAD/docs/status.md",
+    "https://github.com/example/app",
   );
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

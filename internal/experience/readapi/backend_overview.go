@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -71,6 +72,27 @@ func (b *Book) Overview(ctx context.Context, tenant string) (Overview, error) {
 	return o, nil
 }
 
+// Instance reads every tenant's waiting cards, running jobs and last 24 hours in one list.
+func (b *Book) Instance(ctx context.Context) (Instance, error) {
+	out := Instance{Version: b.Version, Tenants: []InstanceTenant{}}
+	for _, name := range slices.Sorted(maps.Keys(b.Config)) {
+		o, err := b.Overview(ctx, name)
+		if err != nil {
+			return Instance{}, err
+		}
+		row := InstanceTenant{Name: name, Waiting: len(o.Waiting), Running: len(o.Running), TasksCreated: o.Day.TasksCreated, Jobs: o.Day.Jobs, CostUSD: o.Day.CostUSD}
+		last, err := bookdb.New(b.Pool).LastJobActivity(ctx, name)
+		if err != nil {
+			return Instance{}, fmt.Errorf("readapi: instance: %w", err)
+		}
+		if last.Valid {
+			row.LastActivity = &last.Time
+		}
+		out.Tenants = append(out.Tenants, row)
+	}
+	return out, nil
+}
+
 // Health lists what the book records about the factory. Signals it cannot know without calling
 // out (the code host, the chat service) are listed as not recorded, never probed.
 func (b *Book) Health(ctx context.Context, tenant string) (Health, error) {
@@ -90,7 +112,18 @@ func (b *Book) Health(ctx context.Context, tenant string) (Health, error) {
 	if err != nil {
 		return Health{}, fmt.Errorf("readapi: health: %w", err)
 	}
-	at("Worker: last job started or finished", last)
+	at("This tenant: last job started or finished", last)
+	var anyTenant pgtype.Timestamptz
+	for name := range b.Config {
+		t, err := q.LastJobActivity(ctx, name)
+		if err != nil {
+			return Health{}, fmt.Errorf("readapi: health: %w", err)
+		}
+		if t.Valid && (!anyTenant.Valid || t.Time.After(anyTenant.Time)) {
+			anyTenant = t
+		}
+	}
+	at("Worker (shared by all tenants): last job started or finished", anyTenant)
 	queue, err := q.QueueStats(ctx, tenant)
 	if err != nil {
 		return Health{}, fmt.Errorf("readapi: health: %w", err)

@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tenant of the instance in one list - cards waiting, jobs running, the last 24 hours and the last activity */
+        get: operations["getInstanceOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents": {
         parameters: {
             query?: never;
@@ -341,6 +358,28 @@ export interface components {
                 full?: string;
             }[];
         };
+        Instance: {
+            /** @description running tag, empty when unknown */
+            version: string;
+            tenants: {
+                name: string;
+                /** @description cards that wait for the owner */
+                waiting: number;
+                /** @description jobs a worker holds now */
+                running: number;
+                /** @description in the last 24 hours */
+                tasks_created: number;
+                /** @description agent runs in the last 24 hours */
+                jobs: number;
+                /** @description in the last 24 hours */
+                cost_usd: number;
+                /**
+                 * Format: date-time
+                 * @description when a job of the tenant last started or finished; absent when none did
+                 */
+                last_activity?: string;
+            }[];
+        };
         Overview: {
             /** @description running tag, empty when unknown */
             version: string;
@@ -602,6 +641,27 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Tenants"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    getInstanceOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Instance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
             401: components["responses"]["Problem"];
         };
     };

@@ -6,8 +6,8 @@ Done when: on the owner's Mac, `docker compose --profile ui up -d` serves the ap
 
 ## Status
 
-- Last done: W8 built: the `ui` image (Node build stage, then pinned unprivileged nginx), the `ui` compose profile on `127.0.0.1:3100`, `--ui-host` so the read API binds on the internal `readapi` network, `ui_token`, `pg_readapi_password` and `readapi_url` in `init-secrets.sh` and `docs/secrets.md`, the role's login set by `migrate`, a runbook section, a compose test (loopback port, internal network, no worker access, GET and HEAD only) and `scripts/ui-image-check.sh`, which CI runs on a real engine (static files, 405, token added). Not run on the owner's stack: merged, live check pending (`docs/live-checks/W8-read-only-ui.md`).
-- Next: the live check on the Mac after a stable upgrade, then the owner looks at the app.
+- Last done: W9 first part (owner validation, 2026-12-03): the landing page `/` lists every tenant (`GET /api/v1/overview`), headings and tab titles name the tenant, a quiet tenant says where the work is, worker events show their role instead of "owner", Tenants links open the repository, Health separates the shared worker from the tenant. W1 to W8 built and live on the owner's Mac. Not run on the owner's stack: merged, live check pending (`docs/live-checks/W9-ui-validation-fixes.md`).
+- Next: W9 second part (cost labelled as an API-price estimate, Spend per tenant, task page links and totals, readable Activity, running version), then the proposed items in this folder.
 - Open: none for the owner.
 
 ## Rules for this stream
@@ -32,6 +32,8 @@ One item, one PR, under ~400 changed lines. Each PR adds or updates its live che
 - [x] W6. `feat(ui): Activity, Decisions, Spend and Health` — four screens. Check: one Playwright test per screen; paging on Activity.
 - [x] W7. `feat(ui): Memory, Rules, Agents, Tools and Tenants` — five screens; links to the repository's plan, status and live checks. Check: one Playwright test per screen; every contract route used by a screen.
 - [x] W8. `feat(deploy): the ui profile` — a `ui` image (Node build stage, then a pinned static server that proxies `/api/` and adds the token), the `ui` compose profile on `127.0.0.1`, `ui_token` and the read role's password in `deploy/init-secrets.sh` and `docs/secrets.md`, a runbook page, the compose test, and the live check of this stream's Done criterion. Check: T6 that the API is unreachable from the worker network and without the token.
+
+- [ ] W9. `fix(ui): the validation of 2026-12-03` — P0 and P1 of `/mnt/project-files/factory-ui-validation-2026-12-03.md` in small PRs. Check: Playwright per changed screen, a Go test per changed read.
 
 ## Later
 

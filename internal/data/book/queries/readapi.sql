@@ -112,3 +112,10 @@ SELECT coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost) FILTER (WHERE 
        coalesce(sum(cost) FILTER (WHERE NOT shipped AND state IN ('canceled', 'rejected', 'rolled_back')), 0)::float8 AS lost_cost,
        (count(*) FILTER (WHERE NOT shipped AND state IN ('canceled', 'rejected', 'rolled_back')))::bigint AS lost_tasks
 FROM c;
+
+-- FindingsByRule counts the findings recorded per rule since a time, for the given tenants.
+-- name: FindingsByRule :many
+SELECT rule_id, count(*)::bigint AS findings
+FROM book.findings
+WHERE tenant = ANY(@tenants::text[]) AND created_at >= @since
+GROUP BY rule_id ORDER BY findings DESC, rule_id;

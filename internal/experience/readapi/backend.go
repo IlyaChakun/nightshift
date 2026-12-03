@@ -25,6 +25,7 @@ import (
 type Book struct {
 	Pool        *pgxpool.Pool
 	Config      map[string]config.Tenant
+	Standards   fs.FS // standards/<set>/<stack>/<card>.yaml
 	Roles       fs.FS // roles/<name>.yaml and roles/<name>.md
 	Mask        *mask.Masker
 	DoorOpen    func(tenant string) bool // whether a tenant's remote MCP door is open

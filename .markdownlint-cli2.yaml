@@ -8,3 +8,4 @@ globs:
   - "**/*.md"
 ignores:
   - "skills/vendor/**"
+  - "**/node_modules/**"

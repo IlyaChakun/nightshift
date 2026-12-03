@@ -35,11 +35,21 @@ USAGE
 
 # compose <tag> <args>...: docker compose on one release, with this instance's config.
 compose() {
-  local dir=$state/releases/$1
+  local dir=$state/releases/$1 files
   shift
+  files=(-f "$dir/deploy/docker-compose.yml")
+  # A release with the shared subscription lock mounts it (ADR 0036).
+  if [[ -f $dir/deploy/docker-compose.sublease.yml ]]; then files+=(-f "$dir/deploy/docker-compose.sublease.yml"); fi
   NIGHTSHIFT_CONFIG=$state/config NIGHTSHIFT_OFFSITE=$state/offsite \
-    docker compose -p "$project" --env-file "$state/env" -f "$dir/deploy/docker-compose.yml" \
+    docker compose -p "$project" --env-file "$state/env" "${files[@]}" \
     --profile obs --profile deploy "$@"
+}
+
+# sublease_volume creates the lock volume every stack on this engine shares; it is external, so no
+# stack's `down -v` removes it. Creating an existing volume changes nothing.
+sublease_volume() {
+  [[ -f $state/releases/$1/deploy/docker-compose.sublease.yml ]] || return 0
+  docker volume create nightshift-sublease >/dev/null || die "cannot create the volume nightshift-sublease"
 }
 
 # fill_secrets <deploy dir> <release>: a release may add a generated secret. init-secrets.sh creates only
@@ -153,6 +163,7 @@ up() {
   if [[ -f $state/previous ]]; then
     echo "stable: to go back: scripts/stable.sh up $(cat "$state/previous")"
   fi
+  sublease_volume "$tag"
   compose "$tag" up -d --remove-orphans
   for ((i = 0; i < 30; i++)); do
     compose "$tag" exec -T nightshift nightshift status --health >/dev/null 2>&1 && break

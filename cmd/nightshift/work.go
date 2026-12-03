@@ -51,6 +51,7 @@ func work(args []string, stderr io.Writer) int {
 	stall := fs.Duration("stall-after", 30*time.Minute, "stop an agent run with no output for this long; 0 switches it off (a role or tenant may override)")
 	repeat := fs.Int("repeat-limit", 6, "stop an agent run that makes the same tool call this many times in a row; 0 switches it off")
 	heartbeat := fs.Duration("heartbeat", 0, "how often a running job extends its lease; 0 means 30 s (the CI stack uses a shorter one with a short lease)")
+	subLease := fs.String("sub-lease", "", "directory shared by every stack on the machine; a subscription job holds a lock there while its agent runs (ADR 0036); empty takes none")
 	scenario := fs.String("fake-scenario", "", "scenario file for the fake harness (tests and demos)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -84,7 +85,7 @@ func work(args []string, stderr io.Writer) int {
 		WorkDir:   *workDir, ArtifactDir: *artifacts, RolesDir: *rolesDir, SkillsDir: *skillsDir, StandardsDir: jobsapi.StandardsDir,
 		Harness: harnessFor(*scenario, uint32(*agentUID), uint32(*agentGID)), //nolint:gosec // a uid and gid fit in 32 bits,
 		Schema:  func(path string) ([]byte, error) { return schemas.FS().ReadFile(trimSchemaDir(path)) },
-		Wait:    20 * time.Second, Log: log,
+		Wait:    20 * time.Second, Log: log, SubLease: *subLease,
 		// The worker's defaults; a role's limits and a tenant's budget.run go over them (ADR 0019).
 		Supervise: supervise.Policy{StallAfter: *stall, RepeatLimit: *repeat},
 	}

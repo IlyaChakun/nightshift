@@ -1,0 +1,10 @@
+# The shared subscription lock (ADR 0036). scripts/stable.sh and deploy/upgrade.sh add this file,
+# so the stable instance and the check stack on one engine take turns on one subscription session.
+# The volume is external, created by those scripts, so `down -v` of any stack never removes it
+# while another stack holds it.
+services:
+  worker:
+    volumes: ["sublease:/run/nightshift/sublease"]
+
+volumes:
+  sublease: { name: nightshift-sublease, external: true }

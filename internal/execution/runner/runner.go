@@ -82,6 +82,10 @@ type Runner struct {
 	Wait      time.Duration
 	Heartbeat time.Duration // zero means 30 seconds
 	Log       *slog.Logger
+	// SubLease is a directory every stack on the machine shares; a job of a subscription provider
+	// holds an exclusive lock there while its agent runs, so stacks take turns on one session
+	// (ADR 0036). Empty takes no lock: the provider's concurrency in one book still holds.
+	SubLease string
 	// Drain, once closed, lets the running job finish and stops claiming new ones; the loop then
 	// logs DrainedMsg and waits for ctx. An upgrade drains the old worker before the new one
 	// starts, so no job is cut off (ADR 0036). Nil never drains.
@@ -275,9 +279,11 @@ func (r *Runner) run(ctx context.Context, claim jobsapi.ClaimResponse) (jobsapi.
 		// The worker image lacks the tool; `tenant doctor` shows it, and the gap is not a failure of the patch.
 		r.log().WarnContext(ctx, "stack tool skipped: the worker lacks its executable", "job", claim.JobID, "tool", name)
 	}
-	if err := r.startTurn(ctx, claim); err != nil {
+	release, err := r.beginTurn(ctx, claim)
+	if err != nil {
 		return jobsapi.CompleteRequest{}, err
 	}
+	defer release()
 	runCtx := ctx
 	if job.Budget.Minutes > 0 {
 		var cancel context.CancelFunc
@@ -310,6 +316,7 @@ func (r *Runner) run(ctx context.Context, claim jobsapi.ClaimResponse) (jobsapi.
 	}
 	defer r.clearEvidence(ctx, req.Browser) // before the job directory goes
 	res, err := harness.Validating{Next: supervise.Supervisor{Next: h, Policy: r.policy(job)}}.Run(turnCtx, req)
+	release() // the project's checks below need no subscription session
 	turn.SetAttributes(attribute.Int("nightshift.input_tokens", res.Usage.InputTokens),
 		attribute.Int("nightshift.output_tokens", res.Usage.OutputTokens),
 		attribute.Int("nightshift.cache_read_tokens", res.Usage.CacheReadTokens),

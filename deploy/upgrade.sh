@@ -47,9 +47,12 @@ stable() { "$repo/scripts/stable.sh" "$@"; }
 # preview; its preview network, checkouts and environment names are not the stable instance's,
 # which runs beside it on the same engine.
 dev() {
+  local files=(-f "$work/dev/deploy/docker-compose.yml")
+  # The shared subscription lock (ADR 0036), when the checked commit has it.
+  if [[ -f $work/dev/deploy/docker-compose.sublease.yml ]]; then files+=(-f "$work/dev/deploy/docker-compose.sublease.yml"); fi
   NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
     NIGHTSHIFT_PREVIEW_SUBNET=$dev_preview_subnet NIGHTSHIFT_DEPLOY_DIR=$dev_deploy_dir NIGHTSHIFT_ENV_PREFIX=nscheck \
-    docker compose -p "$dev_project" --env-file "$repo/deploy/.env" -f "$work/dev/deploy/docker-compose.yml" --profile deploy "$@"
+    docker compose -p "$dev_project" --env-file "$repo/deploy/.env" "${files[@]}" --profile deploy "$@"
 }
 
 # book <compose function> <sql>: one value from an instance's book.
@@ -80,7 +83,11 @@ cleanup() {
   # stack may still run a job.
   # After a failure the containers are only stopped, so their logs stay for a look.
   if ((dev_started)) && ! dev stop >/dev/null 2>&1; then
-    echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose start worker" >&2
+    if ((stable_paused)); then
+      echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose start worker" >&2
+    else
+      echo "upgrade: the development stack did not stop; stop it" >&2
+    fi
     stable_paused=0
   fi
   if ((stable_paused)); then
@@ -217,7 +224,8 @@ ci_green() {
   done
 }
 
-# A subscription allows one session at a time, so the stable worker rests during the check.
+# A subscription allows one session at a time, so without a shared lock the stable worker rests
+# during the check.
 # A job may be claimed between the count and the stop; then the worker goes back to work.
 pause_stable() {
   local busy running waited=0
@@ -235,6 +243,19 @@ pause_stable() {
     sleep "$poll"
     waited=$((waited + poll + 1))
   done
+}
+
+# shares_session: the running release and the checked commit both hold the subscription lock, so
+# their workers take turns on one session and the stable worker need not rest (ADR 0036).
+# The running stable worker is asked, not its release's files: it must mount the lock volume
+# (review of B3).
+sublease_file=deploy/docker-compose.sublease.yml
+shares_session() {
+  local id mounts
+  git -C "$repo" cat-file -e "$commit:$sublease_file" 2>/dev/null || return 1
+  id=$(stable compose ps -q worker 2>/dev/null) && [[ -n $id ]] || return 1
+  mounts=$(docker inspect --format '{{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' "$id" 2>/dev/null) || return 1
+  [[ " $mounts" == *" nightshift-sublease:/run/nightshift/sublease "* ]]
 }
 
 # The development stack checks the agent CLIs that the stable instance will be built with.
@@ -316,6 +337,20 @@ without_leftovers() {
   fi
 }
 
+# lease_wait <task>: seconds the task's jobs waited for the stable instance's subscription session,
+# an open wait up to now; the sandbox task's timeout does not count them (ADR 0036). A wait ends at
+# the next event that shows its job moved on, or at the next wait, so none is counted twice.
+lease_wait() {
+  local s
+  s=$(book dev "SELECT coalesce(sum(extract(epoch FROM coalesce(
+      (SELECT min(d.created_at) FROM book.events d WHERE d.task_id = w.task_id
+        AND d.kind IN ('worker.lease.waited', 'worker.turn.started', 'worker.job.error', 'worker.lease.waiting') AND d.id > w.id),
+      now()) - w.created_at))::int, 0)
+    FROM book.events w WHERE w.task_id = $1 AND w.kind = 'worker.lease.waiting'") || s=0
+  [[ $s =~ ^[0-9]+$ ]] || s=0
+  echo "$s"
+}
+
 sandbox_task() {
   local short=${commit:0:7} name added id state="" waited=0
   name=live-$short-$(date +%H%M%S)
@@ -324,7 +359,7 @@ sandbox_task() {
   echo "$added"
   id=$(printf '%s\n' "$added" | sed -n 's/^queued task #\([0-9][0-9]*\).*/\1/p')
   [[ -n $id ]] || die "task add did not name the task"
-  while ((waited < task_timeout)); do
+  while ((waited < task_timeout + $(lease_wait "$id"))); do
     state=$(book dev "SELECT state FROM book.tasks WHERE id = $id")
     case $state in
     released) return 0 ;;
@@ -368,8 +403,12 @@ check() {
   step "drill"
   export_commit "$work/drill" # its own random secrets, never this checkout's
   NIGHTSHIFT_DRILL_PREVIEW_SUBNET=$drill_preview_subnet "$work/drill/scripts/drill.sh"
-  step "pause the stable worker"
-  pause_stable
+  if shares_session; then
+    step "the stable worker keeps working: both stacks take turns on the subscription session"
+  else
+    step "pause the stable worker"
+    pause_stable
+  fi
   step "development stack at ${commit:0:7}"
   export_commit "$work/dev"
 
@@ -379,6 +418,9 @@ check() {
   dev_started=1
   # A network keeps the subnet it was made with; a stack left by an earlier run would keep a stale one.
   dev down --remove-orphans >/dev/null 2>&1 || true
+  if [[ -f $work/dev/$sublease_file ]]; then
+    docker volume create nightshift-sublease >/dev/null || die "cannot create the volume nightshift-sublease"
+  fi
   dev up -d --build --remove-orphans
   wait_healthy
   step "earlier tasks of the development book"

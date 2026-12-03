@@ -48,7 +48,7 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		if url, err = sec.Read(secretReadAPIDB); err == nil {
 			if pool, err = pgxpool.New(ctx, url); err == nil {
 				b := &readapi.Book{
-					Pool: pool, Config: inst.Tenants, Roles: os.DirFS(rolesDir), Mask: mask.NewMasker(append(slices.Clone(known), url)...),
+					Pool: pool, Version: version, Config: inst.Tenants, Roles: os.DirFS(rolesDir), Mask: mask.NewMasker(append(slices.Clone(known), url)...),
 					DoorOpen: func(tenant string) bool { return inst.Tenants[tenant].MCP.Remote.Listen != "" },
 				}
 				h, err = readapi.New(b, strings.TrimSpace(raw))

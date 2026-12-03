@@ -9,3 +9,5 @@ The JSON read API of the web UI (ADR 0034, 0035; plan `docs/plan/ui/`). Read onl
 - Text that leaves the host goes through `Mask`; the timeline's actor is a role, `system` or `owner`, never a person's id.
 - The flow graph comes from `flow.Edges`, never a list here.
 - No handler calls an outside service, and reads are not written as events.
+- Overview, health, memory and search read through `memory.Store` and `search.Index` as reader `door` (full text, no embedder, so no outside call); a signal the book does not hold is `recorded: false`, never probed.
+- `readapi_ro` is granted per table in migrations 00023 and later; a read of a new table needs its grant there.

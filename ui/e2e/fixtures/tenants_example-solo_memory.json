@@ -1,0 +1,19 @@
+{
+  "facts": [
+    {
+      "text": "The owner reads Russian.",
+      "source": "owner"
+    }
+  ],
+  "outcomes": [],
+  "notes": [
+    {
+      "title": "Tests run with make verify",
+      "text": "A note an agent wrote.",
+      "at": "2026-12-01T10:00:00Z",
+      "unverified": true
+    }
+  ],
+  "lessons": []
+}
+

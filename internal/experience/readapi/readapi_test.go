@@ -58,6 +58,42 @@ func (fake) Task(_ context.Context, tenant string, id int64) (readapi.TaskDetail
 	}, nil
 }
 
+func (fake) Overview(_ context.Context, tenant string) (readapi.Overview, error) {
+	if tenant != "example-solo" {
+		return readapi.Overview{}, readapi.ErrNotFound
+	}
+	return readapi.Overview{
+		Version: "v0.1.0",
+		Waiting: []readapi.Waiting{{Task: readapi.TaskItem{ID: 8, Title: "Add search", State: "spec", Repo: "example/app", Updated: at}, Since: at, Text: "Goal: search.", Where: "fake"}},
+		Running: []readapi.Running{{Role: "builder", Task: "Add a health page", Since: at}},
+		Day:     readapi.Day{TasksCreated: 3, TasksFinished: 2, Jobs: 9, Tokens: 120000, CostUSD: 4.5, LimitHits: 1},
+		Lead:    readapi.Lead{Specs: 3, Clean: 2, Edits: 1, SentBack: 1},
+		CI:      readapi.CI{Repos: []readapi.CIRepo{{Repo: "example/app", Runs: 40, Flaky: []string{}}}, Signals: []readapi.CISignal{}},
+	}, nil
+}
+
+func (fake) Health(_ context.Context, tenant string) (readapi.Health, error) {
+	if tenant != "example-solo" {
+		return readapi.Health{}, readapi.ErrNotFound
+	}
+	return readapi.Health{Signals: []readapi.Signal{{Name: "Book", Recorded: true, Text: "reachable"}, {Name: "Code host: last contact"}}}, nil
+}
+
+func (fake) Memory(_ context.Context, tenant string) (readapi.Memory, error) {
+	if tenant != "example-solo" {
+		return readapi.Memory{}, readapi.ErrNotFound
+	}
+	n := readapi.Note{Title: "Tests run with make verify", Text: "A note an agent wrote.", At: at, Unverified: true}
+	return readapi.Memory{Facts: []readapi.Fact{{Text: "The owner reads Russian.", Source: "owner"}}, Outcomes: []readapi.Note{}, Notes: []readapi.Note{n}, Lessons: []readapi.Note{}}, nil
+}
+
+func (fake) Search(_ context.Context, tenant, _ string) ([]readapi.Found, error) {
+	if tenant != "example-solo" {
+		return nil, readapi.ErrNotFound
+	}
+	return []readapi.Found{{Title: "Add a health page", Kind: "task_outcome", Quote: "Shipped.", At: at}}, nil
+}
+
 func handler(t *testing.T) http.Handler {
 	t.Helper()
 	h, err := readapi.New(fake{}, token)
@@ -80,7 +116,11 @@ func do(h http.Handler, method, path, tok string) *httptest.ResponseRecorder {
 // concrete turns a route pattern into a path the fake answers.
 func concrete(pattern string) string {
 	_, path, _ := strings.Cut(pattern, " ")
-	return strings.NewReplacer("{tenant}", "example-solo", "{task}", "7").Replace(path)
+	path = strings.NewReplacer("{tenant}", "example-solo", "{task}", "7").Replace(path)
+	if strings.HasSuffix(path, "/search") {
+		path += "?q=health"
+	}
+	return path
 }
 
 func TestShortTokenRefused(t *testing.T) {
@@ -121,6 +161,8 @@ func TestProblems(t *testing.T) {
 		"/api/v1/tenants/other/tasks":                404,
 		"/api/v1/tenants/example-solo/tasks/x":       400,
 		"/api/v1/tenants/example-solo/tasks/8":       404,
+		"/api/v1/tenants/example-solo/search":        400,
+		"/api/v1/tenants/other/overview":             404,
 	} {
 		w := do(h, "GET", path, token)
 		if w.Code != want || w.Header().Get("Content-Type") != "application/problem+json" {
@@ -189,6 +231,8 @@ func TestRoutesMatchContract(t *testing.T) {
 var schemaOf = map[string]string{
 	"/api/v1/tenants": "TenantList", "/api/v1/agents": "AgentList", "/api/v1/flow": "Flow",
 	"/api/v1/tenants/example-solo/tasks": "TaskList", "/api/v1/tenants/example-solo/tasks/7": "TaskDetail",
+	"/api/v1/tenants/example-solo/overview": "Overview", "/api/v1/tenants/example-solo/health": "Health",
+	"/api/v1/tenants/example-solo/memory": "Memory", "/api/v1/tenants/example-solo/search?q=health": "SearchResult",
 }
 
 // TestResponsesMatchContractAndFixtures validates every response against the contract and keeps
@@ -206,7 +250,7 @@ func TestResponsesMatchContractAndFixtures(t *testing.T) {
 			t.Fatal(err)
 		}
 		pretty.WriteByte('\n')
-		file := filepath.Join("../../../ui/e2e/fixtures", strings.TrimPrefix(strings.ReplaceAll(path, "/", "_"), "_api_v1_")+".json")
+		file := filepath.Join("../../../ui/e2e/fixtures", strings.TrimPrefix(strings.NewReplacer("/", "_", "?q=", "_").Replace(path), "_api_v1_")+".json")
 		if *update {
 			if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
 				t.Fatal(err)

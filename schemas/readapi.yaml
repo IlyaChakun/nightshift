@@ -51,6 +51,48 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/overview:
+    get:
+      operationId: getOverview
+      summary: What waits for the owner, what runs now, the last 24 hours, CI and Lead numbers
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Overview, content: { application/json: { schema: { $ref: "#/components/schemas/Overview" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/health:
+    get:
+      operationId: getHealth
+      summary: What the factory records about itself; the page calls no outside service
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Health, content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/memory:
+    get:
+      operationId: getMemory
+      summary: Facts, task outcomes, agent notes (unverified) and lessons
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Memory, content: { application/json: { schema: { $ref: "#/components/schemas/Memory" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/search:
+    get:
+      operationId: searchMemory
+      summary: Search the tenant's earlier work as the door reader does
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        "200": { description: Hits, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResult" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -211,3 +253,142 @@ components:
               who: { type: string }
               what: { type: string }
               full: { type: string }
+    Overview:
+      type: object
+      additionalProperties: false
+      required: [version, waiting, running, day, lead, ci]
+      properties:
+        version: { type: string, description: "running tag, empty when unknown" }
+        waiting:
+          type: array
+          description: cards that wait for the owner; they are answered in chat, the terminal or the door, never here
+          items:
+            type: object
+            additionalProperties: false
+            required: [task, since, text, where]
+            properties:
+              task: { $ref: "#/components/schemas/TaskItem" }
+              since: { type: string, format: date-time }
+              text: { type: string }
+              where: { type: string, description: "chat adapter where it is answered" }
+        running:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, task, since]
+            properties:
+              role: { type: string }
+              task: { type: string }
+              since: { type: string, format: date-time }
+        day:
+          type: object
+          additionalProperties: false
+          required: [tasks_created, tasks_finished, jobs, tokens, cost_usd, limit_hits]
+          properties:
+            tasks_created: { type: integer }
+            tasks_finished: { type: integer }
+            jobs: { type: integer }
+            tokens: { type: integer }
+            cost_usd: { type: number }
+            limit_hits: { type: integer }
+        lead:
+          type: object
+          additionalProperties: false
+          required: [specs, clean, edits, revisits, sent_back]
+          properties:
+            specs: { type: integer }
+            clean: { type: integer }
+            edits: { type: integer }
+            revisits: { type: integer }
+            sent_back: { type: integer }
+        ci:
+          type: object
+          additionalProperties: false
+          required: [repos, signals]
+          properties:
+            repos:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [repo, runs, learning, flaky]
+                properties:
+                  repo: { type: string }
+                  runs: { type: integer }
+                  learning: { type: boolean, description: "too few runs to say anything" }
+                  unknown: { type: string }
+                  flaky: { type: array, items: { type: string } }
+            signals:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [repo, workflow, kind, state]
+                properties:
+                  repo: { type: string }
+                  workflow: { type: string }
+                  job: { type: string }
+                  kind: { type: string }
+                  state: { type: string }
+                  recent_seconds: { type: number }
+    Health:
+      type: object
+      additionalProperties: false
+      required: [signals]
+      properties:
+        signals:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, recorded]
+            properties:
+              name: { type: string }
+              recorded: { type: boolean, description: "false: the book does not record it, shown as not recorded" }
+              at: { type: string, format: date-time }
+              text: { type: string }
+    Note:
+      type: object
+      additionalProperties: false
+      required: [title, text, at, unverified]
+      properties:
+        title: { type: string }
+        text: { type: string }
+        at: { type: string, format: date-time }
+        unverified: { type: boolean, description: "an agent wrote it and no person approved it" }
+    Memory:
+      type: object
+      additionalProperties: false
+      required: [facts, outcomes, notes, lessons]
+      properties:
+        facts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [text, source]
+            properties:
+              text: { type: string }
+              source: { type: string }
+              expires: { type: string, format: date-time, description: "absent when pinned" }
+        outcomes: { type: array, items: { $ref: "#/components/schemas/Note" } }
+        notes: { type: array, items: { $ref: "#/components/schemas/Note" } }
+        lessons: { type: array, items: { $ref: "#/components/schemas/Note" } }
+    SearchResult:
+      type: object
+      additionalProperties: false
+      required: [hits]
+      properties:
+        hits:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [title, kind, quote, at, unverified]
+            properties:
+              title: { type: string }
+              kind: { type: string }
+              quote: { type: string }
+              at: { type: string, format: date-time }
+              unverified: { type: boolean }

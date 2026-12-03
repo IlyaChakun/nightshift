@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 )
@@ -26,6 +27,10 @@ type Backend interface {
 	Agents(ctx context.Context) ([]Agent, error)
 	Tasks(ctx context.Context, tenant string, since time.Time) ([]TaskItem, error)
 	Task(ctx context.Context, tenant string, id int64) (TaskDetail, error)
+	Overview(ctx context.Context, tenant string) (Overview, error)
+	Health(ctx context.Context, tenant string) (Health, error)
+	Memory(ctx context.Context, tenant string) (Memory, error)
+	Search(ctx context.Context, tenant, words string) ([]Found, error)
 }
 
 // Tenant is one tenant as the Tenants screen shows it; never people's chat or code host ids.
@@ -105,6 +110,10 @@ func Routes() []string {
 		"GET /api/v1/flow",
 		"GET /api/v1/tenants/{tenant}/tasks",
 		"GET /api/v1/tenants/{tenant}/tasks/{task}",
+		"GET /api/v1/tenants/{tenant}/overview",
+		"GET /api/v1/tenants/{tenant}/health",
+		"GET /api/v1/tenants/{tenant}/memory",
+		"GET /api/v1/tenants/{tenant}/search",
 	}
 }
 
@@ -136,6 +145,10 @@ func New(b Backend, token string) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/flow", s.flow)
 	mux.HandleFunc("GET /api/v1/tenants/{tenant}/tasks", s.tasks)
 	mux.HandleFunc("GET /api/v1/tenants/{tenant}/tasks/{task}", s.task)
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/overview", s.overview)
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/health", s.health)
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/memory", s.memory)
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/search", s.search)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := sha256.Sum256([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
@@ -182,6 +195,34 @@ func (s *server) task(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := s.b.Task(r.Context(), r.PathValue("tenant"), id)
 	reply(w, err, v)
+}
+
+func (s *server) overview(w http.ResponseWriter, r *http.Request) {
+	v, err := s.b.Overview(r.Context(), r.PathValue("tenant"))
+	reply(w, err, v)
+}
+
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
+	v, err := s.b.Health(r.Context(), r.PathValue("tenant"))
+	reply(w, err, v)
+}
+
+func (s *server) memory(w http.ResponseWriter, r *http.Request) {
+	v, err := s.b.Memory(r.Context(), r.PathValue("tenant"))
+	reply(w, err, v)
+}
+
+// maxWords bounds a search so a query is words, not a document.
+const maxWords = 200
+
+func (s *server) search(w http.ResponseWriter, r *http.Request) {
+	words := strings.TrimSpace(r.URL.Query().Get("q"))
+	if words == "" || utf8.RuneCountInString(words) > maxWords {
+		problem(w, http.StatusBadRequest, "bad-query", "Bad request", "q is one to 200 characters of words")
+		return
+	}
+	v, err := s.b.Search(r.Context(), r.PathValue("tenant"), words)
+	reply(w, err, map[string]any{"hits": nonNil(v)})
 }
 
 // flowView is derived from the state machine on every call, never listed by hand.

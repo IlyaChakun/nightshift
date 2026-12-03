@@ -103,6 +103,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return memoryCmd(args[1:], stdout, stderr)
 	case "search":
 		return searchCmd(args[1:], stdout, stderr)
+	case "twin":
+		// Only a build with the tag `twins` has one (ADR 0033); it is not in commands, so the
+		// production usage lists none.
+		if twin := twinCommand(); twin != nil {
+			return twin(args[1:], stdout, stderr)
+		}
 	}
 	for _, c := range commands {
 		if c.name == args[0] {

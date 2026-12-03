@@ -1,0 +1,205 @@
+package fake
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// route sends /<owner>/<repo>.git/... to Git smart HTTP and the rest to the REST routes.
+func (s *Server) route(rest http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 3)
+		if len(parts) == 3 && strings.HasSuffix(parts[1], ".git") {
+			s.serveGit(w, r, parts[0], strings.TrimSuffix(parts[1], ".git"), parts[2])
+			return
+		}
+		rest.ServeHTTP(w, r)
+	})
+}
+
+// dir is the bare repository of owner/name; ok is false without GitRoot, for an unsafe name or
+// when there is no such repository.
+func (s *Server) dir(repo string) (string, bool) {
+	owner, name, found := strings.Cut(repo, "/")
+	if s.GitRoot == "" || !found || !nameRe.MatchString(owner) || !nameRe.MatchString(name) {
+		return "", false
+	}
+	d := filepath.Join(s.GitRoot, owner, name+".git")
+	st, err := os.Stat(d) //nolint:gosec // G703: both names passed nameRe
+	return d, err == nil && st.IsDir()
+}
+
+// serveGit speaks the smart HTTP protocol with git's own stateless RPC commands, the ones
+// `git http-backend` runs, so the twin needs only git itself.
+func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, owner, name, rest string) {
+	// What trustedgit sends: user x-access-token, the token as the password.
+	user, pass, ok := r.BasicAuth()
+	if !ok || user != "x-access-token" || subtle.ConstantTimeCompare([]byte(pass), []byte(s.Token)) != 1 {
+		w.Header().Set("WWW-Authenticate", `Basic realm="twin"`)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	dir, ok := s.dir(owner + "/" + name)
+	if !ok {
+		http.Error(w, "repository not found", http.StatusNotFound)
+		return
+	}
+	var service string
+	switch {
+	case r.Method == http.MethodGet && rest == "info/refs":
+		service = r.URL.Query().Get("service")
+	case r.Method == http.MethodPost && (rest == "git-upload-pack" || rest == "git-receive-pack"):
+		service = rest
+	}
+	if service != "git-upload-pack" && service != "git-receive-pack" {
+		http.NotFound(w, r)
+		return
+	}
+	args := []string{strings.TrimPrefix(service, "git-"), "--stateless-rpc"}
+	w.Header().Set("Cache-Control", "no-cache")
+	body := r.Body
+	if rest == "info/refs" {
+		args = append(args, "--advertise-refs")
+		w.Header().Set("Content-Type", "application/x-"+service+"-advertisement")
+		if !strings.Contains(r.Header.Get("Git-Protocol"), "version=2") { // protocol 2 has no service line
+			line := "# service=" + service + "\n"
+			_, _ = fmt.Fprintf(w, "%04x%s0000", len(line)+4, line) //nolint:gosec // G705: a git protocol line, not HTML
+		}
+		body = http.NoBody
+	} else {
+		w.Header().Set("Content-Type", "application/x-"+service+"-result")
+		if r.Header.Get("Content-Encoding") == "gzip" {
+			gz, err := gzip.NewReader(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			body = gz
+		}
+	}
+	cmd := exec.CommandContext(r.Context(), "git", append(args, dir)...) //nolint:gosec // G204: git with a fixed service name and a folder under GitRoot whose name nameRe checked
+	cmd.Stdin, cmd.Stdout = body, w
+	cmd.Env = append(gitEnv(), "GIT_PROTOCOL="+r.Header.Get("Git-Protocol"))
+	_ = cmd.Run() // a failure after the first byte cannot change the status; the client sees a broken stream
+}
+
+// gitEnv is the environment of the git children: the PATH to find git, and a throwaway HOME so
+// no user config applies.
+func gitEnv() []string {
+	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.TempDir(), "GIT_CONFIG_NOSYSTEM=1"} //nolint:forbidigo // git must be found on the twin's PATH; nothing else is passed
+}
+
+// git runs git in a repository and returns its trimmed output.
+func git(dir, stdin string, args ...string) (string, error) {
+	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: fixed git subcommands in a twin
+	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Env = append(gitEnv(), "GIT_AUTHOR_NAME=twin", "GIT_AUTHOR_EMAIL=twin@example.test", "GIT_COMMITTER_NAME=twin", "GIT_COMMITTER_EMAIL=twin@example.test")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(errb.String()))
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// Seed creates the bare repository owner/name under GitRoot with one commit on branch and makes
+// the repository document name that branch as its default.
+func (s *Server) Seed(repo, branch string) error {
+	owner, name, found := strings.Cut(repo, "/")
+	if s.GitRoot == "" || !found || !nameRe.MatchString(owner) || !nameRe.MatchString(name) || !nameRe.MatchString(branch) {
+		return fmt.Errorf("fake: cannot seed %q on %q with GitRoot %q", repo, branch, s.GitRoot)
+	}
+	d := filepath.Join(s.GitRoot, owner, name+".git")
+	if err := os.MkdirAll(d, 0o750); err != nil {
+		return err
+	}
+	if _, err := git(d, "", "init", "--bare", "--quiet", "--initial-branch="+branch); err != nil {
+		return err
+	}
+	blob, err := git(d, "# "+repo+"\n", "hash-object", "-w", "--stdin")
+	if err != nil {
+		return err
+	}
+	tree, err := git(d, "100644 blob "+blob+"\tREADME.md\n", "mktree")
+	if err != nil {
+		return err
+	}
+	commit, err := git(d, "", "commit-tree", tree, "-m", "Initial commit")
+	if err != nil {
+		return err
+	}
+	if _, err := git(d, "", "update-ref", "refs/heads/"+branch, commit); err != nil {
+		return err
+	}
+	s.SetDefaultBranch(repo, branch)
+	return nil
+}
+
+// branchHead is where a branch of the bare repository points ("" without one).
+func (s *Server) branchHead(repo, branch string) string {
+	d, ok := s.dir(repo)
+	if !ok {
+		return ""
+	}
+	h, err := git(d, "", "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	if err != nil {
+		return ""
+	}
+	return h
+}
+
+// markMerged squashes the pull request into its base branch when the twin holds the repository,
+// as GitHub does, and then marks it merged. It changes nothing on an error. The caller holds the
+// lock.
+func (s *Server) markMerged(p *PR, login string) error {
+	if d, ok := s.dir(p.Repo); ok {
+		base, head := s.branchHead(p.Repo, p.Base), s.branchHead(p.Repo, p.Head)
+		if base == "" || head == "" {
+			return errors.New("the base or head branch is not in the repository")
+		}
+		tree, err := git(d, "", "merge-tree", "--write-tree", base, head)
+		if err != nil {
+			return err
+		}
+		commit, err := git(d, "", "commit-tree", strings.SplitN(tree, "\n", 2)[0], "-p", base, "-m", fmt.Sprintf("%s (#%d)", p.Title, p.Number))
+		if err != nil {
+			return err
+		}
+		if _, err := git(d, "", "update-ref", "refs/heads/"+p.Base, commit, base); err != nil {
+			return err
+		}
+		p.mergeSHA = commit
+	}
+	p.Merged, p.State, p.MergedBy = true, "closed", login
+	return nil
+}
+
+// commitOn adds a commit that changes nothing to a branch of the bare repository, as a new push
+// would, and returns it ("" when the twin does not hold the branch).
+func (s *Server) commitOn(repo, branch, message string) string {
+	d, ok := s.dir(repo)
+	head := s.branchHead(repo, branch)
+	if !ok || head == "" {
+		return ""
+	}
+	commit, err := git(d, "", "commit-tree", head+"^{tree}", "-p", head, "-m", message)
+	if err != nil {
+		return ""
+	}
+	if _, err := git(d, "", "update-ref", "refs/heads/"+branch, commit, head); err != nil {
+		return ""
+	}
+	return commit
+}

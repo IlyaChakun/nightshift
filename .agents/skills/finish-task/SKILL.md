@@ -21,11 +21,11 @@ Logic: T1-T2. Flow change: a T4 scenario. Deploy, runner or egress: T6 escape te
 
 ## The PR
 
-Conventional Commit title. Description: what and why (3-5 lines), design section, test levels, risks and rollback, open questions, the `Self-audit` block, and a basis line (Checked / Inferred / Confidence, see AGENTS.md "Evidence"). Your final report to the owner ends with the same line; say what you ran and read, not what you remember. Draft until `make verify` is green. Gated paths (`.github/`, `deploy/`, `schemas/`, `mise.toml`, `mise.lock`, `Makefile`, `AGENTS.md`, `CLAUDE.md`, dependencies) get the label `needs-owner-review` for the morning digest and are merged on green after the independent review. Only secrets, new egress hosts, money, irreversible steps and weakened protections wait for the owner.
+Conventional Commit title. Description: what and why (3-5 lines), design section, technical decisions no design section or ADR holds ("X, because Y"), test levels, risks and rollback, open questions, the `Self-audit` block, and a basis line (Checked / Inferred / Confidence, see AGENTS.md "Evidence"). Your final report to the owner ends with the same line; say what you ran and read. Draft until `make verify` is green. Gated paths (`.github/`, `deploy/`, `schemas/`, `mise.toml`, `mise.lock`, `Makefile`, `AGENTS.md`, `CLAUDE.md`, dependencies) get the label `needs-owner-review` for the morning digest and are merged on green after the independent review. Only secrets, new egress hosts, money, irreversible steps and weakened protections wait for the owner.
 
 ## Independent review
 
-A PR that changes code is reviewed by an agent that did not write it before the merge (owner's rule of 2026-11-25, AGENTS.md). Run a fresh subagent with `/code-review` at high effort on the PR diff; do not review your own change in the session that wrote it. Fix every confirmed bug and add a regression test for it, then run the checks again; the findings that you reject get a one-line reason in the PR. Put `Reviewed by: (reviewer), N findings, M fixed` in the PR description. Docs-only PRs skip this step.
+A PR that changes code is reviewed by an agent that did not write it before the merge. Run a fresh subagent with `/code-review` at high effort on the PR diff; do not review your own change in the session that wrote it. Fix every confirmed bug and add a regression test for it, then run the checks again; the findings that you reject get a one-line reason in the PR. Put `Reviewed by: (reviewer), N findings, M fixed` in the PR description. Docs-only PRs skip this step.
 
 ## Merge
 
@@ -49,7 +49,7 @@ Triggers: `docs/plan.md`, "How threads are run". Run `scripts/thread-size.sh` af
 
 Every tool call re-reads the thread context, most of the spend (`docs/research/token-economy.md`). So:
 
-- Wait for CI with one blocking call (`scripts/pr-gate.sh wait`, a PR subscription), never repeated short checks. Every wake re-reads the context: open the PR ready once `make verify` is green, and unsubscribe after the merge.
+- Wait for CI with one blocking call (`scripts/pr-gate.sh wait`, a PR subscription), never repeated short checks. Open the PR ready once `make verify` is green, and unsubscribe after the merge.
 - Read only the design section you need (`grep -n '^## ' docs/design.md docs/design/*.md`).
 - Keep command output short (`2>&1 | tail -n 40`, failures only); give a big read to a cheap subagent.
 

@@ -30,6 +30,8 @@ type Check struct {
 	// Log makes the run a GitHub Actions job with this log, served the way the code host
 	// serves it: a redirect from the API to the log's storage.
 	Log string
+	// LogGone makes the run a GitHub Actions job whose log the code host no longer has.
+	LogGone bool
 	// Waiting is a workflow run held before it starts (a concurrency group, an approval): it
 	// has no check run yet.
 	Waiting bool
@@ -382,7 +384,7 @@ func (s *Server) checkRuns(w http.ResponseWriter, r *http.Request) {
 			"id": c.id, "name": c.Name, "status": c.Status, "conclusion": c.Conclusion, "check_suite": map[string]int{"id": i + 1},
 			"output": map[string]string{"title": c.Name + " failed", "summary": c.Summary},
 		}
-		if c.Log != "" {
+		if c.Log != "" || c.LogGone {
 			doc["app"] = map[string]any{"id": 15368, "slug": "github-actions"}
 		}
 		runs = append(runs, doc)
@@ -628,7 +630,7 @@ func (s *Server) jobLogs(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.logCalls++
-	if s.findLog(r.PathValue("id")) == nil {
+	if s.findLog(r.PathValue("id")) == nil { // a log that is gone answers as the code host does
 		http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
 		return
 	}
@@ -641,8 +643,9 @@ func (s *Server) jobLogs(w http.ResponseWriter, r *http.Request) {
 // storageHost names the twin's log storage, so a client treats it as another host.
 const storageHost = "localhost"
 
-// logStorage serves a stored job log, which needs no token; it refuses a request that
-// carries one, since the code host's token must not leave the API.
+// logStorage serves a stored job log, which needs no token; it refuses any request that
+// carries one, since the code host's token must not leave the API. A redirect that stays on
+// the API's host keeps the token, so it fails here too.
 func (s *Server) logStorage(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := strings.CutPrefix(r.URL.Path, logPath)
@@ -656,7 +659,7 @@ func (s *Server) logStorage(next http.Handler) http.Handler {
 		switch {
 		case c == nil:
 			http.NotFound(w, r)
-		case r.Header.Get("Authorization") != "" && strings.HasPrefix(r.Host, storageHost+":"):
+		case r.Header.Get("Authorization") != "":
 			http.Error(w, "a token reached the log storage", http.StatusBadRequest)
 		default:
 			w.Header().Set("Content-Type", "text/plain")

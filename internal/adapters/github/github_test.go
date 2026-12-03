@@ -508,3 +508,29 @@ func TestCIDetailWithoutTheJobLog(t *testing.T) {
 		t.Fatalf("%+v, %v", r, err)
 	}
 }
+
+// Review of #619: a log the code host cannot give is not asked for again on every poll, and many
+// line messages do not push the log out of the bound.
+func TestCIJobLogFailureIsCachedAndTheLogSurvivesManyAnnotations(t *testing.T) {
+	t.Parallel()
+	c, srv := setup(t)
+	head := strings.Repeat("9", 40)
+	srv.SetChecks(repo, head, fake.Check{Name: "test", Status: "completed", Conclusion: "failure", LogGone: true})
+	for range 3 {
+		if r, err := c.CI(t.Context(), repo, head); err != nil || r.State != codehost.CIFailure {
+			t.Fatalf("%+v, %v", r, err)
+		}
+	}
+	if n := srv.LogCalls(); n != 1 {
+		t.Fatalf("a gone log was asked for %d times", n)
+	}
+	var notes []string
+	for i := range 20 {
+		notes = append(notes, fmt.Sprintf("lint %d: %s", i, strings.Repeat("w", 600)))
+	}
+	head = strings.Repeat("8", 40)
+	srv.SetChecks(repo, head, fake.Check{Name: "lint", Status: "completed", Conclusion: "failure", Annotations: notes, Log: "--- FAIL: TestKept\n##[error]exit 1\n"})
+	if r, err := c.CI(t.Context(), repo, head); err != nil || !strings.Contains(r.Detail, "--- FAIL: TestKept") {
+		t.Fatalf("the log was pushed out: %+v, %v", r, err)
+	}
+}

@@ -46,7 +46,7 @@ type Client struct {
 	HTTP     *http.Client // defaults to a client with a 30 second timeout
 
 	logMu    sync.Mutex
-	logCache map[int64]string // job log excerpts by job id
+	logCache map[int64]logEntry // job log excerpts by job id
 }
 
 var _ codehost.PullRequests = (*Client)(nil)
@@ -728,7 +728,7 @@ func (c *Client) runDetail(ctx context.Context, base string, r run) (string, boo
 		return "", false // a workflow run's id names no check run
 	}
 	notStarted := false
-	var b strings.Builder
+	var b, lines strings.Builder
 	fmt.Fprintf(&b, "\n%s:", r.Name)
 	if s := strings.TrimSpace(r.Output.Summary); s != "" {
 		b.WriteString("\n" + clip(s, maxDetailText))
@@ -740,14 +740,16 @@ func (c *Client) runDetail(ctx context.Context, base string, r run) (string, boo
 	}
 	if err := c.do(ctx, http.MethodGet, base+"/check-runs/"+strconv.FormatInt(r.ID, 10)+"/annotations?per_page="+strconv.Itoa(maxDetailAnnotations), nil, &notes); err == nil {
 		for _, n := range notes {
-			fmt.Fprintf(&b, "\n- %s:%d %s", n.Path, n.Line, clip(strings.TrimSpace(n.Message), maxDetailText))
+			fmt.Fprintf(&lines, "\n- %s:%d %s", n.Path, n.Line, clip(strings.TrimSpace(n.Message), maxDetailText))
 			// The code host's own note has no line; a test's printed text has one.
 			notStarted = notStarted || (n.Line == 0 && slices.ContainsFunc(notStartedNotes, func(m string) bool { return strings.Contains(n.Message, m) }))
 		}
 	}
+	// The log comes before the line messages, so many messages cannot push it out of the bound.
 	if !notStarted && r.App != nil && r.App.Slug == "github-actions" {
 		b.WriteString(c.jobLog(ctx, base, r.ID))
 	}
+	b.WriteString(lines.String())
 	return clip(b.String(), maxDetailTotal), notStarted
 }
 

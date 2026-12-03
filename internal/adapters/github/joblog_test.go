@@ -25,7 +25,8 @@ func TestLogExcerpt(t *testing.T) {
 		{
 			name: "no error line keeps the end of the job",
 			log:  "starting\nstep one\nstep two\n",
-			want: []string{"last lines before the first error:", "step two"},
+			want: []string{"last lines of the log:", "step two"},
+			not:  []string{"before the first error"},
 		},
 		{
 			name: "only the lines before the first error",
@@ -34,6 +35,20 @@ func TestLogExcerpt(t *testing.T) {
 			not:  []string{"after the error"},
 		},
 		{name: "empty", log: ""},
+		{
+			// Review of #619: masking in the adapter covers every caller of CI, and a token is
+			// masked before its line is cut.
+			name: "a token in the log is masked",
+			log:  strings.Repeat("y", 290) + " token ghp_" + strings.Repeat("a", 36) + "\nFAIL: x\n",
+			want: []string{"FAIL: x"},
+			not:  []string{"ghp_aaaa"},
+		},
+		{
+			// Review of #619: a line longer than the reader's buffer once ended the scan.
+			name: "a huge line does not hide the failure after it",
+			log:  "start\n" + strings.Repeat("z", 3<<20) + "\n--- FAIL: TestAfter\n##[error]exit 1\n",
+			want: []string{"--- FAIL: TestAfter", "##[error]exit 1"},
+		},
 		{
 			name: "a long noisy log is bounded",
 			log:  strings.Join(noisy, "\n") + "\nFAIL: the one that matters\n##[error]exit 1\n",

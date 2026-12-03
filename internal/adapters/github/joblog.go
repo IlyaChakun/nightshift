@@ -2,7 +2,9 @@ package github
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,18 +12,24 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/ilyachakun/nightshift/internal/control/mask"
 )
 
 // What a failing Actions job's log adds to its check run, bounded like the rest of the detail.
 // The annotations of an Actions job often say only "Process completed with exit code 2", so
 // the names of the failing tests and their error lines come from the log.
 const (
-	maxLogBytes     = 16 << 20 // read at most this much of one job's log
+	maxLogBytes     = 64 << 20 // read at most this much of one job's log; its end has the failure
 	maxLogMarked    = 40       // the last lines that look like a failure
 	maxLogBefore    = 25       // the lines right before the first error of the job
 	maxLogText      = 3000     // runes of the excerpt
 	maxLogLine      = 300      // runes of one line
+	maxLogRawLine   = 64 << 10 // bytes of one raw line kept; the rest of a longer line is skipped
 	maxLogCacheJobs = 64       // excerpts kept; a finished job's log does not change
+	logTimeout      = 20 * time.Second
+	logRetryAfter   = 10 * time.Minute // a failed read is tried again after this
 )
 
 var (
@@ -33,33 +41,47 @@ var (
 	failureLine = regexp.MustCompile(`--- FAIL|^\s*FAIL\b|FAILED|\bFAIL:|^\s*panic:|Error:|error:|error TS\d+|##\[error\]|✕|✗|×|AssertionError|Traceback|^\s*●|make: \*\*\*|_test\.go:\d+:|\.(py|ts|tsx|js|go):\d+`)
 )
 
+// logEntry is a cached excerpt; a failed read keeps an empty one until retry.
+type logEntry struct {
+	excerpt string
+	retry   time.Time // zero for a read that succeeded
+}
+
 // jobLog returns an excerpt of the log of a failed GitHub Actions job: the last lines that look
-// like a failure and the lines right before the job's first error. The check run of an Actions
-// job has the job's id. The code host answers with a redirect to its log storage; Go drops the
-// token on a redirect to another host. An error or an empty log gives "".
+// like a failure and the lines right before the job's first error, with token shapes masked.
+// The check run of an Actions job has the job's id. The code host answers with a redirect to its
+// log storage; net/http does not forward the token to another host. An error gives "".
 func (c *Client) jobLog(ctx context.Context, base string, job int64) string {
 	c.logMu.Lock()
-	cached, ok := c.logCache[job]
+	e, ok := c.logCache[job]
 	c.logMu.Unlock()
-	if ok {
-		return cached
+	if ok && (e.retry.IsZero() || time.Now().Before(e.retry)) {
+		return e.excerpt
 	}
-	var excerpt string
+	ctx, cancel := context.WithTimeout(ctx, logTimeout)
+	defer cancel()
 	err := c.stream(ctx, base+"/actions/jobs/"+strconv.FormatInt(job, 10)+"/logs", func(r io.Reader) error {
 		var err error
-		excerpt, err = logExcerpt(io.LimitReader(r, maxLogBytes))
+		e.excerpt, err = logExcerpt(io.LimitReader(r, maxLogBytes))
 		return err
 	})
+	e.retry = time.Time{}
 	if err != nil {
-		return ""
+		e = logEntry{retry: time.Now().Add(logRetryAfter)}
 	}
 	c.logMu.Lock()
 	defer c.logMu.Unlock()
-	if c.logCache == nil || len(c.logCache) >= maxLogCacheJobs {
-		c.logCache = map[int64]string{}
+	if c.logCache == nil {
+		c.logCache = map[int64]logEntry{}
 	}
-	c.logCache[job] = excerpt
-	return excerpt
+	for k := range c.logCache {
+		if len(c.logCache) < maxLogCacheJobs {
+			break
+		}
+		delete(c.logCache, k) // any one; the order does not matter for a bound
+	}
+	c.logCache[job] = e
+	return e.excerpt
 }
 
 // stream sends a GET about the repository its path names and hands the body of a 2xx answer
@@ -96,24 +118,44 @@ func (c *Client) stream(ctx context.Context, path string, read func(io.Reader) e
 	return read(resp.Body)
 }
 
-// logExcerpt picks the lines of a job log a fix needs; see jobLog.
+// logExcerpt picks the lines of a job log a fix needs; see jobLog. A line longer than
+// maxLogRawLine is cut, not fatal, so the lines after it still count.
 func logExcerpt(r io.Reader) (string, error) {
 	var p logPicker
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		p.add(sc.Text())
+	br := bufio.NewReaderSize(r, maxLogRawLine)
+	for {
+		line, err := readLine(br)
+		if line != nil {
+			p.add(string(line))
+		}
+		if errors.Is(err, io.EOF) {
+			return p.render(), nil
+		}
+		if err != nil {
+			return "", err
+		}
 	}
-	if err := sc.Err(); err != nil && len(p.marked) == 0 && len(p.recent) == 0 {
-		return "", err
+}
+
+// readLine returns one line without its end, cut to the reader's buffer; it skips the rest
+// of a longer line. At the end it returns the last line, if any, with io.EOF.
+func readLine(br *bufio.Reader) ([]byte, error) {
+	line, err := br.ReadSlice('\n')
+	out := bytes.Clone(line)
+	for errors.Is(err, bufio.ErrBufferFull) {
+		_, err = br.ReadSlice('\n')
 	}
-	return p.render(), nil
+	if errors.Is(err, io.EOF) && len(out) == 0 {
+		return nil, io.EOF
+	}
+	return bytes.TrimRight(out, "\n"), err
 }
 
 // logPicker keeps the lines that look like a failure and the lines before the first error.
 type logPicker struct {
 	marked, recent, before []string
 	seenError              bool
+	masker                 *mask.Masker
 }
 
 func (p *logPicker) add(raw string) {
@@ -121,7 +163,11 @@ func (p *logPicker) add(raw string) {
 	if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "##[group]") || strings.HasPrefix(line, "##[endgroup]") {
 		return
 	}
-	line = clip(line, maxLogLine)
+	if p.masker == nil {
+		p.masker = mask.NewMasker()
+	}
+	// Masked before it is cut, so a cut cannot leave a token too short to be recognized.
+	line = clip(p.masker.String(line), maxLogLine)
 	if strings.HasPrefix(line, "##[error]") && !p.seenError {
 		p.seenError = true
 		p.before = p.recent
@@ -135,9 +181,9 @@ func (p *logPicker) add(raw string) {
 }
 
 func (p *logPicker) render() string {
-	before := p.before
+	before, heading := p.before, "\nlast lines before the first error:"
 	if !p.seenError {
-		before = p.recent // a job cut short has no error line; its end is the best guess
+		before, heading = p.recent, "\nlast lines of the log:" // a job cut short has no error line
 	}
 	if len(p.marked) == 0 && len(before) == 0 {
 		return ""
@@ -147,16 +193,12 @@ func (p *logPicker) render() string {
 	for _, l := range p.marked {
 		b.WriteString("\n" + l)
 	}
-	header := false
 	for _, l := range before {
 		if slices.Contains(p.marked, l) {
 			continue
 		}
-		if !header {
-			b.WriteString("\nlast lines before the first error:")
-			header = true
-		}
-		b.WriteString("\n" + l)
+		b.WriteString(heading + "\n" + l)
+		heading = ""
 	}
 	return clip(b.String(), maxLogText)
 }

@@ -6,7 +6,7 @@
 
 ### Control panel: the Home tab of the Slack app
 
-No web UI at the start: the factory's Slack Home tab is the panel (phone and desktop, same Socket Mode, no port, login or new service; Block Kit, up to 100 blocks, refreshed on open and on important events).
+The factory's Slack Home tab is the panel where the owner acts (phone and desktop, same Socket Mode, no port, login or new service; Block Kit, up to 100 blocks, refreshed on open and on important events). The read-only web UI only shows.
 
 | Panel block | What is visible and what can be done |
 |---|---|
@@ -18,7 +18,11 @@ No web UI at the start: the factory's Slack Home tab is the panel (phone and des
 | **Task context** | what the agent received (`AGENTS.md`, standards and skills with SHAs, documents, level and reasons), transcript and trace links |
 | **Blast radius rules** | the rules; "change" opens a form from which Lead makes a PR |
 
-**Where settings live.** Static ones (roles, standards, blast radius rules, tenant pack) in git. Operational switches in the book's `settings` table, changed only from the panel or the owner's `/ns` command, each change a book event with author and time. At work, if the app is not allowed in the corporate Slack: `/ns status` in PR comments and the work instance's Grafana. A web UI of our own (Go, server-side HTML with htmx, behind Tailscale or SSO) is "Later".
+**Where settings live.** Static ones (roles, standards, blast radius rules, tenant pack) in git. Operational switches in the book's `settings` table, changed only from the panel or the owner's `/ns` command, each change a book event with author and time. At work, if the app is not allowed in the corporate Slack: `/ns status` in PR comments and the work instance's Grafana.
+
+### Read-only web UI
+
+A standalone React app in the `ui` compose profile shows what the factory does and changes nothing. It reads a `GET`-only JSON API in `nightshift`; the rules (read only, the doors' masked read models, local only, each screen answers one question) are ADR 0034, the technical decisions ADR 0035. The routes and fields exist only in the contract `schemas/readapi.yaml`, and the screens only in `ui/`; tests keep both true, so this section does not list them.
 
 ### Other ways to talk to the factory
 

@@ -1,0 +1,51 @@
+{
+  "version": "v0.1.0",
+  "waiting": [
+    {
+      "task": {
+        "id": 8,
+        "title": "Add search",
+        "state": "spec",
+        "repo": "example/app",
+        "updated": "2026-12-01T10:00:00Z"
+      },
+      "since": "2026-12-01T10:00:00Z",
+      "text": "Goal: search.",
+      "where": "fake"
+    }
+  ],
+  "running": [
+    {
+      "role": "builder",
+      "task": "Add a health page",
+      "since": "2026-12-01T10:00:00Z"
+    }
+  ],
+  "day": {
+    "tasks_created": 3,
+    "tasks_finished": 2,
+    "jobs": 9,
+    "tokens": 120000,
+    "cost_usd": 4.5,
+    "limit_hits": 1
+  },
+  "lead": {
+    "specs": 3,
+    "clean": 2,
+    "edits": 1,
+    "revisits": 0,
+    "sent_back": 1
+  },
+  "ci": {
+    "repos": [
+      {
+        "repo": "example/app",
+        "runs": 40,
+        "learning": false,
+        "flaky": []
+      }
+    ],
+    "signals": []
+  }
+}
+

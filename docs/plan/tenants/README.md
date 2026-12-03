@@ -9,7 +9,7 @@ Done when: one instance builds several projects at once; an agent configures a t
 - Last done: C1, C2, M1, M2, M4, M5; M3 is built (each attempt has its own checkout, `TMPDIR` and agent HOME per tenant; the agent's files in `/tmp` go after each job). Merged, live check pending.
 - Also built: C6 (onboarding PR from the interview's drafts), C7 (health tasks leave a new tenant's PRs alone, welcome note) and C10 (the "how we work" interview, `docs/how-we-work.md` in every role's instructions); live check pending.
 - Also built: C11 (rules every project gets from its first task, `standards/industry/all/`); live check pending.
-- Next: the live checks of C6, C7, C10, C11 and M3. M3b to M3e are frozen until the first tenant of another person (`docs/plan/focus.md`); the owner's own second project does not wait for them.
+- Next: the live checks of C6, C7, C10, C11 and M3. M3b to M3e wait for the first tenant of another person; the owner's own second project does not wait for them.
 - Not verified live: two tenants at once (with the M3 checks), the tenants bind mount, the one-click GitHub App creation.
 
 ## Items

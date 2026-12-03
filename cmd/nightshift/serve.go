@@ -73,6 +73,7 @@ func serve(args []string, stderr io.Writer) int {
 	lessonsDir := fs.String("lessons", "/lessons", "the factory's lesson cards, indexed at start for every tenant's search; a missing folder is skipped")
 	deployerURL := fs.String("deployer-url", "", "address of the deploy service; empty disables previews and holds configured releases")
 	doorHost := fs.String("remote-door-host", "", "bind the remote MCP door on this name's address (the tunnel's network) instead of loopback")
+	uiListen := fs.String("ui-listen", "", "loopback address of the read-only JSON API of the web UI; empty, or no ui_token secret, keeps it off")
 	jobLease := fs.Duration("job-lease", 0, "how long a job's lease lasts before a worker that stops sending heartbeats loses it; 0 keeps five minutes (the CI stack uses a short one)")
 	migrateOnly := fs.Bool("migrate-only", false, "apply migrations as the schema owner and exit")
 	if err := fs.Parse(args); err != nil {
@@ -86,7 +87,7 @@ func serve(args []string, stderr io.Writer) int {
 	if *migrateOnly {
 		err = migrate(ctx, sec)
 	} else {
-		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost, JobLease: *jobLease})
+		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost, UIListen: *uiListen, JobLease: *jobLease})
 	}
 	if err != nil {
 		log.Error("serve failed", "error", err)
@@ -166,6 +167,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 	if err := startRemoteDoors(ctx, &wg, log, pool, inst, sec, ob, dirs.DoorHost); err != nil {
 		return err
 	}
+	startReadAPI(ctx, &wg, log, inst, sec, dirs.Roles, dirs.UIListen, known...)
 	if err := startConductor(ctx, &wg, log, pool, inst, sec, dirs); err != nil {
 		return err
 	}

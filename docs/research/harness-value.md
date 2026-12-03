@@ -73,7 +73,7 @@ Memory pays after dozens of tasks; market-brain has eleven. Proposals 2 to 5 can
 
 ## Sources
 
-No outside page was read for this note. Prior systems: `docs/prior-art.md` (Symphony, Sortie and Cyrus for tracker adapters; LangMem, mem0, Zep and Letta for memory types). Earlier audits this builds on: the plan freeze in `docs/plan/focus.md` and the A/B of the factory against a plain session.
+No outside page was read for this note. Prior systems: `docs/prior-art.md` (Symphony, Sortie and Cyrus for tracker adapters; LangMem, mem0, Zep and Letta for memory types). Earlier audits this builds on: the plan freeze of 2026-12-02 (PR #548) and the A/B of the factory against a plain session.
 
 ## Basis
 

@@ -371,8 +371,10 @@ func TestCIHistoryRecordsASignalOnceAndNeverOpensATask(t *testing.T) {
 	if n := count("SELECT count(*) FROM book.tasks"); n != 0 {
 		t.Fatalf("%d tasks opened by a shadow signal, want 0", n)
 	}
-	// After the 14 days the same standing signal is recorded again.
-	later := &periodic.CIHistory{Pool: pool, Source: src, Now: func() time.Time { return ciNow.Add(15 * 24 * time.Hour) }}
+	// After the 14 days the same standing signal is recorded again. The book stamps its events with
+	// the real clock, so "later" counts from the real clock too: counting from ciNow broke this test
+	// once the real time passed ciNow + 1 day + 14 days - 15 days (2026-12-03 12:00 UTC).
+	later := &periodic.CIHistory{Pool: pool, Source: src, Now: func() time.Time { return time.Now().Add(15 * 24 * time.Hour) }}
 	if err := later.Collect(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}

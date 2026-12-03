@@ -29,16 +29,41 @@ func (s *Server) route(rest http.Handler) http.Handler {
 	})
 }
 
-// dir is the bare repository of owner/name; ok is false without GitRoot, for an unsafe name or
-// when there is no such repository.
+// dir is the bare repository of owner/name, taken from the folder listing under GitRoot so the
+// path is one that exists, never one built from a request. ok is false without GitRoot, for an
+// unsafe name or when there is no such repository.
 func (s *Server) dir(repo string) (string, bool) {
 	owner, name, found := strings.Cut(repo, "/")
 	if s.GitRoot == "" || !found || !nameRe.MatchString(owner) || !nameRe.MatchString(name) {
 		return "", false
 	}
-	d := filepath.Join(s.GitRoot, owner, name+".git")
-	st, err := os.Stat(d) //nolint:gosec // G703: both names passed nameRe
-	return d, err == nil && st.IsDir()
+	owners, err := os.ReadDir(s.GitRoot)
+	if err != nil {
+		return "", false
+	}
+	for _, o := range owners {
+		if o.Name() != owner || !o.IsDir() {
+			continue
+		}
+		repos, err := os.ReadDir(filepath.Join(s.GitRoot, o.Name()))
+		if err != nil {
+			return "", false
+		}
+		for _, r := range repos {
+			if r.Name() == name+".git" && r.IsDir() {
+				return filepath.Join(s.GitRoot, o.Name(), r.Name()), true
+			}
+		}
+	}
+	return "", false
+}
+
+// protocol is the Git-Protocol header reduced to the one value git needs.
+func protocol(r *http.Request) string {
+	if strings.Contains(r.Header.Get("Git-Protocol"), "version=2") {
+		return "version=2"
+	}
+	return ""
 }
 
 // serveGit speaks the smart HTTP protocol with git's own stateless RPC commands, the ones
@@ -73,7 +98,7 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, owner, name, r
 	if rest == "info/refs" {
 		args = append(args, "--advertise-refs")
 		w.Header().Set("Content-Type", "application/x-"+service+"-advertisement")
-		if !strings.Contains(r.Header.Get("Git-Protocol"), "version=2") { // protocol 2 has no service line
+		if protocol(r) == "" { // protocol 2 has no service line
 			line := "# service=" + service + "\n"
 			_, _ = fmt.Fprintf(w, "%04x%s0000", len(line)+4, line) //nolint:gosec // G705: a git protocol line, not HTML
 		}
@@ -91,7 +116,7 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, owner, name, r
 	}
 	cmd := exec.CommandContext(r.Context(), "git", append(args, dir)...) //nolint:gosec // G204: git with a fixed service name and a folder under GitRoot whose name nameRe checked
 	cmd.Stdin, cmd.Stdout = body, w
-	cmd.Env = append(gitEnv(), "GIT_PROTOCOL="+r.Header.Get("Git-Protocol"))
+	cmd.Env = append(gitEnv(), "GIT_PROTOCOL="+protocol(r))
 	_ = cmd.Run() // a failure after the first byte cannot change the status; the client sees a broken stream
 }
 

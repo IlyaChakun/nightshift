@@ -76,14 +76,14 @@ services:
 
   migrate:                                  # one shot as the schema owner; serve never holds this secret
     <<: *hardened
-    secrets: [pg_owner]
+    secrets: [pg_owner, pg_readapi_password]   # the second gives readapi_ro, the web UI's SELECT-only role, its login
     networks: [core]
 
   nightshift:                               # Go: Slack, polling, dispatcher, outbox, gates, merge, release
     <<: *hardened
     user: "10001"
-    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token]   # the only service with chat, GitHub and door secrets
-    networks: [core, jobs, internet, deploy, door]
+    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, readapi_url]   # the only service with chat, GitHub and door secrets
+    networks: [core, jobs, internet, deploy, door, readapi]   # readapi: the read API for the web UI binds nightshift-readapi there
 
   backup:                                   # pg_dump hourly, restore test weekly
     secrets: [pg_backup_password]           # the read-only book_backup role, not the superuser
@@ -128,6 +128,14 @@ services:
     profiles: [tunnel]
     networks: [door, internet]              # reaches the remote door on door (alias nightshift-door); internet: ngrok
     secrets: [ngrok_authtoken]
+  ui:                                       # ui profile: the read-only web UI (section 15); nginx serves the built app and forwards GET and HEAD to the read API with the token added
+    <<: *hardened
+    profiles: [ui]
+    user: "10001"
+    ports: ["127.0.0.1:3100:8080"]          # from the local machine only
+    secrets: [ui_token]
+    networks: [readapi, ui]                 # ui, because a port cannot be published from an internal network
+
   grafana-login:                            # obs profile: one shot, gives grafana_ro its login
     <<: *hardened
     profiles: [obs]
@@ -147,7 +155,8 @@ networks:
   deploy: { internal: true }                # nightshift ↔ deployer
   preview: { internal: true }               # egress-preview ↔ the entry service of each live preview, on a fixed subnet
   door: { internal: true }                  # nightshift's remote door and the tunnel only
-  ui: {}                                    # only to publish Grafana on 127.0.0.1
+  readapi: { internal: true }               # nightshift's read API and the ui profile's proxy only
+  ui: {}                                    # only to publish Grafana and the web UI on 127.0.0.1
   internet: {}
 
 secrets:                                    # files in deploy/secrets/, mode 0400, owned by the reading service's uid; not in git
@@ -157,6 +166,9 @@ secrets:                                    # files in deploy/secrets/, mode 040
   pg_backup_password: { file: ./secrets/pg_backup_password }
   pg_owner: { file: ./secrets/pg_owner }                         # postgres://book_owner:<password>@postgres:5432/book
   pg_nightshift: { file: ./secrets/pg_nightshift }               # postgres://nightshift:<password>@postgres:5432/book
+  pg_readapi_password: { file: ./secrets/pg_readapi_password }   # readapi_ro, which only selects; migrate sets its login
+  readapi_url: { file: ./secrets/readapi_url }                   # postgres://readapi_ro:<password>@postgres:5432/book
+  ui_token: { file: ./secrets/ui_token }                         # bearer token of the read API; the ui proxy adds it
   pg_grafana_password: { file: ./secrets/pg_grafana_password }   # grafana_ro, which reads only the dash_* views
   grafana_admin_password: { file: ./secrets/grafana_admin_password }   # Grafana user admin
   chat_bot_token: { file: ./secrets/chat_bot_token }             # pasted by the owner; one chat app per instance

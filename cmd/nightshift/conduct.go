@@ -38,6 +38,7 @@ type conductorDirs struct {
 	Lessons                            string         // the factory's lesson cards, indexed at start
 	DeployerURL                        string         // the deploy service; a release target requires it
 	UIListen                           string         // the read API of the web UI; empty is off
+	UIHost                             string         // a container-network name whose address it binds instead of loopback
 	DoorHost                           string         // the remote door binds this name's address, not loopback
 	Outbox                             *outbox.Outbox // the Lead stage speaks through it
 	Trackers                           map[string]trackerapi.Tracker

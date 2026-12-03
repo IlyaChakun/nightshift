@@ -67,3 +67,29 @@ func TestDashboardTimeline(t *testing.T) {
 		}
 	}
 }
+
+// TestReadAPILogin gives the read API's role its login, as migrate does, and checks that the role
+// reads the book and cannot write it.
+func TestReadAPILogin(t *testing.T) {
+	d := pgtest.Start(t)
+	db, ctx := d.Owner, t.Context()
+	if err := book.ReadAPILogin(ctx, db, ""); err != nil {
+		t.Fatalf("an empty password is a no-op: %v", err)
+	}
+	if err := book.ReadAPILogin(ctx, db, "test-only"); err != nil {
+		t.Fatal(err)
+	}
+	pool := d.Pool(t, book.ReadAPIRole)
+	if _, err := pool.Exec(ctx, `SELECT 1 FROM book.tasks`); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	for _, q := range []string{
+		`INSERT INTO book.tasks (tenant, repo, title) VALUES ('example-solo', 'example/app', 't')`,
+		`UPDATE book.tasks SET title = 'x'`,
+		`DELETE FROM book.events`,
+	} {
+		if _, err := pool.Exec(ctx, q); sqlState(err) != "42501" {
+			t.Errorf("%s: got %v, want permission denied", q, err)
+		}
+	}
+}

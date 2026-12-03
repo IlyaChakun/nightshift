@@ -6,8 +6,8 @@ Done when: on the owner's Mac, `docker compose --profile ui up -d` serves the ap
 
 ## Status
 
-- Last done: W7: Memory (facts, outcomes, agent notes marked unverified, lessons, a search kept in the URL), Rules, Agents (prompt rendered from markdown, raw HTML off), Tools and Tenants (with links to each repository's plan, status and live checks on GitHub). A test fails when a route of the contract has no screen. All twelve screens exist; checked on fixtures only: merged, live check pending (W8).
-- Next: W8 (the `ui` image and compose profile).
+- Last done: W8 built: the `ui` image (Node build stage, then pinned unprivileged nginx), the `ui` compose profile on `127.0.0.1:3100`, `--ui-host` so the read API binds on the internal `readapi` network, `ui_token`, `pg_readapi_password` and `readapi_url` in `init-secrets.sh` and `docs/secrets.md`, the role's login set by `migrate`, a runbook section, a compose test (loopback port, internal network, no worker access, GET and HEAD only) and `scripts/ui-image-check.sh`, which CI runs on a real engine (static files, 405, token added). Not run on the owner's stack: merged, live check pending (`docs/live-checks/W8-read-only-ui.md`).
+- Next: the live check on the Mac after a stable upgrade, then the owner looks at the app.
 - Open: none for the owner.
 
 ## Rules for this stream
@@ -31,7 +31,7 @@ One item, one PR, under ~400 changed lines. Each PR adds or updates its live che
 - [x] W5. `feat(ui): app skeleton, Overview, Tasks and Task` — `ui/` with the libraries of ADR 0035, Node pinned in `mise.toml`, a lockfile, lint and type check, `make ui-verify`, and the `ui` job in `verify.yml` that runs only when `ui/` or `schemas/readapi.yaml` changes and reports into `ci-ok`; the flow graph as an SVG drawn from the flow route. Check: one Playwright test per screen on the fixtures, with an axe check, a phone-width run and the only-`GET` check.
 - [x] W6. `feat(ui): Activity, Decisions, Spend and Health` — four screens. Check: one Playwright test per screen; paging on Activity.
 - [x] W7. `feat(ui): Memory, Rules, Agents, Tools and Tenants` — five screens; links to the repository's plan, status and live checks. Check: one Playwright test per screen; every contract route used by a screen.
-- [ ] W8. `feat(deploy): the ui profile` — a `ui` image (Node build stage, then a pinned static server that proxies `/api/` and adds the token), the `ui` compose profile on `127.0.0.1`, `ui_token` and the read role's password in `deploy/init-secrets.sh` and `docs/secrets.md`, a runbook page, the compose test, and the live check of this stream's Done criterion. Check: T6 that the API is unreachable from the worker network and without the token.
+- [x] W8. `feat(deploy): the ui profile` — a `ui` image (Node build stage, then a pinned static server that proxies `/api/` and adds the token), the `ui` compose profile on `127.0.0.1`, `ui_token` and the read role's password in `deploy/init-secrets.sh` and `docs/secrets.md`, a runbook page, the compose test, and the live check of this stream's Done criterion. Check: T6 that the API is unreachable from the worker network and without the token.
 
 ## Later
 

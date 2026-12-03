@@ -78,7 +78,7 @@ docker info >/dev/null 2>&1 || {
 }
 # The secrets are files in deploy/secrets; create the ones that are missing (existing ones are kept).
 # init-secrets.sh keeps existing files, so it is safe to call whenever the last one it writes is missing.
-if [[ ! -f $repo/deploy/secrets/restic_repository ]]; then
+if [[ ! -f $repo/deploy/secrets/restic_repository || ! -f $repo/deploy/secrets/ui_token ]]; then
   if [[ $(uname -s) != Darwin && $(id -u) != 0 ]]; then
     echo "drill: deploy/secrets is incomplete; run once: sudo deploy/init-secrets.sh" >&2
     exit 2

@@ -33,6 +33,9 @@ On Linux the uid is the owner of the file: 999 is `postgres` (the pgvector image
 | `pg_backup_password` | Read-only role `book_backup` | `init-secrets.sh` | postgres, backup | 999 |
 | `pg_owner` | URL with the owner's password | `init-secrets.sh` | migrate | 10001 |
 | `pg_nightshift` | URL with the service password | `init-secrets.sh` | nightshift | 10001 |
+| `pg_readapi_password` | Web UI role `readapi_ro` (SELECT only on the tables the UI shows); `migrate` sets it as the role's login | `init-secrets.sh` | migrate | 10001 |
+| `readapi_url` | URL with that password, for the read API inside `nightshift` | `init-secrets.sh` | nightshift | 10001 |
+| `ui_token` | Bearer token of the read API (48 characters). The `ui` profile's proxy adds it to every `/api/` request, so the browser never holds it; anyone with it can read what the UI shows | `init-secrets.sh` | nightshift, ui | 10001 |
 | `pg_grafana_password` | Dashboard role `grafana_ro` (reads only the `book.dash_*` views); the obs profile's one-shot `grafana-login` sets it as the role's login | `init-secrets.sh` | grafana-login, lgtm | 10001 |
 | `grafana_admin_password` | Grafana user `admin` (obs profile); `deploy/grafana/start.sh` sets it on every start | `init-secrets.sh` | lgtm | 0 |
 | `chat_bot_token` | Chat bot token (`xoxb-`): read and write channels | You, from the chat app settings ([`deploy/slack-manifest.yaml`](../deploy/slack-manifest.yaml)) | nightshift | 10001 |

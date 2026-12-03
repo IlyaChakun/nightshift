@@ -92,6 +92,60 @@ func (q *Queries) ListDocumentsByKind(ctx context.Context, arg ListDocumentsByKi
 	return items, nil
 }
 
+const listEventsPage = `-- name: ListEventsPage :many
+SELECT id, tenant, task_id, kind, actor, payload, trace_id, created_at, job_id FROM book.events
+WHERE tenant = $1 AND ($2::bigint = 0 OR id < $2) AND ($3::bigint = 0 OR task_id = $3)
+  AND (coalesce(cardinality($4::text[]), 0) = 0 OR kind LIKE ANY($4::text[]))
+ORDER BY id DESC
+LIMIT $5
+`
+
+type ListEventsPageParams struct {
+	Tenant   string
+	Before   int64
+	Task     int64
+	Patterns []string
+	MaxRows  int32
+}
+
+// ListEventsPage is one page of a tenant's events, newest first, keyset on id: before is the
+// last id of the previous page (0 for the first), task 0 means any task, no patterns any kind.
+func (q *Queries) ListEventsPage(ctx context.Context, arg ListEventsPageParams) ([]BookEvent, error) {
+	rows, err := q.db.Query(ctx, listEventsPage,
+		arg.Tenant,
+		arg.Before,
+		arg.Task,
+		arg.Patterns,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookEvent{}
+	for rows.Next() {
+		var i BookEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.TaskID,
+			&i.Kind,
+			&i.Actor,
+			&i.Payload,
+			&i.TraceID,
+			&i.CreatedAt,
+			&i.JobID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const queueStats = `-- name: QueueStats :one
 SELECT count(*)::bigint AS queued, min(j.created_at)::timestamptz AS oldest
 FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
@@ -143,6 +197,327 @@ func (q *Queries) RunningJobs(ctx context.Context, tenant string) ([]RunningJobs
 			&i.Title,
 			&i.Since,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spendByDay = `-- name: SpendByDay :many
+SELECT (j.finished_at AT TIME ZONE 'UTC')::date AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+GROUP BY 1 ORDER BY 1
+`
+
+type SpendByDayParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendByDayRow struct {
+	Name   pgtype.Date
+	Cost   float64
+	Tokens int64
+	Jobs   int64
+}
+
+// SpendByDay is the cost of jobs that ended in the window, per UTC day, for the given tenants.
+func (q *Queries) SpendByDay(ctx context.Context, arg SpendByDayParams) ([]SpendByDayRow, error) {
+	rows, err := q.db.Query(ctx, spendByDay, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpendByDayRow{}
+	for rows.Next() {
+		var i SpendByDayRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Cost,
+			&i.Tokens,
+			&i.Jobs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spendByModel = `-- name: SpendByModel :many
+SELECT coalesce(nullif(j.usage->>'model', ''), 'unknown')::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+GROUP BY 1 ORDER BY cost DESC
+`
+
+type SpendByModelParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendByModelRow struct {
+	Name   string
+	Cost   float64
+	Tokens int64
+	Jobs   int64
+}
+
+// SpendByModel is the same per model the harness reported.
+func (q *Queries) SpendByModel(ctx context.Context, arg SpendByModelParams) ([]SpendByModelRow, error) {
+	rows, err := q.db.Query(ctx, spendByModel, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpendByModelRow{}
+	for rows.Next() {
+		var i SpendByModelRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Cost,
+			&i.Tokens,
+			&i.Jobs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spendByRole = `-- name: SpendByRole :many
+SELECT j.role::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+GROUP BY 1 ORDER BY cost DESC
+`
+
+type SpendByRoleParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendByRoleRow struct {
+	Name   string
+	Cost   float64
+	Tokens int64
+	Jobs   int64
+}
+
+// SpendByRole is the same per role.
+func (q *Queries) SpendByRole(ctx context.Context, arg SpendByRoleParams) ([]SpendByRoleRow, error) {
+	rows, err := q.db.Query(ctx, spendByRole, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpendByRoleRow{}
+	for rows.Next() {
+		var i SpendByRoleRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Cost,
+			&i.Tokens,
+			&i.Jobs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spendByTask = `-- name: SpendByTask :many
+SELECT t.id, t.tenant, t.title,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+GROUP BY t.id, t.tenant, t.title ORDER BY cost DESC LIMIT 20
+`
+
+type SpendByTaskParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendByTaskRow struct {
+	ID     int64
+	Tenant string
+	Title  string
+	Cost   float64
+	Tokens int64
+	Jobs   int64
+}
+
+// SpendByTask is the twenty dearest tasks.
+func (q *Queries) SpendByTask(ctx context.Context, arg SpendByTaskParams) ([]SpendByTaskRow, error) {
+	rows, err := q.db.Query(ctx, spendByTask, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpendByTaskRow{}
+	for rows.Next() {
+		var i SpendByTaskRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.Title,
+			&i.Cost,
+			&i.Tokens,
+			&i.Jobs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spendByTenant = `-- name: SpendByTenant :many
+SELECT t.tenant::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+GROUP BY 1 ORDER BY cost DESC
+`
+
+type SpendByTenantParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendByTenantRow struct {
+	Name   string
+	Cost   float64
+	Tokens int64
+	Jobs   int64
+}
+
+// SpendByTenant is the same per tenant.
+func (q *Queries) SpendByTenant(ctx context.Context, arg SpendByTenantParams) ([]SpendByTenantRow, error) {
+	rows, err := q.db.Query(ctx, spendByTenant, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpendByTenantRow{}
+	for rows.Next() {
+		var i SpendByTenantRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Cost,
+			&i.Tokens,
+			&i.Jobs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const spendOnTasks = `-- name: SpendOnTasks :one
+WITH c AS (
+    SELECT t.id, t.state, coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+           EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'task.moved'
+                   AND e.payload->>'to' IN ('released', 'merged_by_team')) AS shipped
+    FROM book.tasks t JOIN book.jobs j ON j.task_id = t.id
+    WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+    GROUP BY t.id, t.state
+)
+SELECT coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost) FILTER (WHERE shipped), 0)::float8 AS median_shipped,
+       (count(*) FILTER (WHERE shipped))::bigint AS shipped_tasks,
+       coalesce(sum(cost) FILTER (WHERE NOT shipped AND state IN ('canceled', 'rejected', 'rolled_back')), 0)::float8 AS lost_cost,
+       (count(*) FILTER (WHERE NOT shipped AND state IN ('canceled', 'rejected', 'rolled_back')))::bigint AS lost_tasks
+FROM c
+`
+
+type SpendOnTasksParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendOnTasksRow struct {
+	MedianShipped float64
+	ShippedTasks  int64
+	LostCost      float64
+	LostTasks     int64
+}
+
+// SpendOnTasks is the median cost of a task that shipped (released or merged by the team) and
+// what tasks that were canceled, rejected or rolled back cost, for jobs that ended in the window.
+func (q *Queries) SpendOnTasks(ctx context.Context, arg SpendOnTasksParams) (SpendOnTasksRow, error) {
+	row := q.db.QueryRow(ctx, spendOnTasks, arg.Tenants, arg.Since)
+	var i SpendOnTasksRow
+	err := row.Scan(
+		&i.MedianShipped,
+		&i.ShippedTasks,
+		&i.LostCost,
+		&i.LostTasks,
+	)
+	return i, err
+}
+
+const taskTitles = `-- name: TaskTitles :many
+SELECT id, title FROM book.tasks WHERE tenant = $1 AND id = ANY($2::bigint[])
+`
+
+type TaskTitlesParams struct {
+	Tenant string
+	Ids    []int64
+}
+
+type TaskTitlesRow struct {
+	ID    int64
+	Title string
+}
+
+// TaskTitles names the tasks of a tenant by id.
+func (q *Queries) TaskTitles(ctx context.Context, arg TaskTitlesParams) ([]TaskTitlesRow, error) {
+	rows, err := q.db.Query(ctx, taskTitles, arg.Tenant, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskTitlesRow{}
+	for rows.Next() {
+		var i TaskTitlesRow
+		if err := rows.Scan(&i.ID, &i.Title); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

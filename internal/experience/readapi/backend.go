@@ -23,12 +23,13 @@ import (
 // Book reads the factory's state: tenants from the instance, roles from the image's files,
 // tasks from the book. Pool must connect as the SELECT-only role; Book never writes.
 type Book struct {
-	Pool     *pgxpool.Pool
-	Config   map[string]config.Tenant
-	Roles    fs.FS // roles/<name>.yaml and roles/<name>.md
-	Mask     *mask.Masker
-	DoorOpen func(tenant string) bool // whether a tenant's remote MCP door is open
-	Version  string                   // the running tag, shown on the overview
+	Pool        *pgxpool.Pool
+	Config      map[string]config.Tenant
+	Roles       fs.FS // roles/<name>.yaml and roles/<name>.md
+	Mask        *mask.Masker
+	DoorOpen    func(tenant string) bool // whether a tenant's remote MCP door is open
+	CodeHostURL string                   // base of the code host's web address, for links to pull requests
+	Version     string                   // the running tag, shown on the overview
 }
 
 // Tenants lists the instance's tenants by name.

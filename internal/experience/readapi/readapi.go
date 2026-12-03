@@ -31,6 +31,9 @@ type Backend interface {
 	Health(ctx context.Context, tenant string) (Health, error)
 	Memory(ctx context.Context, tenant string) (Memory, error)
 	Search(ctx context.Context, tenant, words string) ([]Found, error)
+	Activity(ctx context.Context, tenant string, q ActivityQuery) (ActivityPage, error)
+	Decisions(ctx context.Context, tenant string, since time.Time) (DecisionsView, error)
+	Spend(ctx context.Context, since time.Time, days int) (Spend, error)
 }
 
 // Tenant is one tenant as the Tenants screen shows it; never people's chat or code host ids.
@@ -114,6 +117,9 @@ func Routes() []string {
 		"GET /api/v1/tenants/{tenant}/health",
 		"GET /api/v1/tenants/{tenant}/memory",
 		"GET /api/v1/tenants/{tenant}/search",
+		"GET /api/v1/tenants/{tenant}/activity",
+		"GET /api/v1/tenants/{tenant}/decisions",
+		"GET /api/v1/spend",
 	}
 }
 
@@ -149,6 +155,9 @@ func New(b Backend, token string) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/tenants/{tenant}/health", s.health)
 	mux.HandleFunc("GET /api/v1/tenants/{tenant}/memory", s.memory)
 	mux.HandleFunc("GET /api/v1/tenants/{tenant}/search", s.search)
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/activity", s.activity)
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/decisions", s.decisions)
+	mux.HandleFunc("GET /api/v1/spend", s.spend)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := sha256.Sum256([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
@@ -173,15 +182,24 @@ func (s *server) agents(w http.ResponseWriter, r *http.Request) {
 	reply(w, err, map[string]any{"agents": nonNil(v)})
 }
 
-func (s *server) tasks(w http.ResponseWriter, r *http.Request) {
+// daysOf reads ?days= (1 to 30, default 7) or answers 400.
+func daysOf(w http.ResponseWriter, r *http.Request) (int, bool) {
 	days := defaultDays
 	if q := r.URL.Query().Get("days"); q != "" {
 		n, err := strconv.Atoi(q)
 		if err != nil || n < 1 || n > maxDays {
 			problem(w, http.StatusBadRequest, "bad-days", "Bad request", "days must be a number from 1 to 30")
-			return
+			return 0, false
 		}
 		days = n
+	}
+	return days, true
+}
+
+func (s *server) tasks(w http.ResponseWriter, r *http.Request) {
+	days, ok := daysOf(w, r)
+	if !ok {
+		return
 	}
 	v, err := s.b.Tasks(r.Context(), r.PathValue("tenant"), time.Now().AddDate(0, 0, -days))
 	reply(w, err, map[string]any{"tasks": nonNil(v)})
@@ -210,6 +228,48 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 func (s *server) memory(w http.ResponseWriter, r *http.Request) {
 	v, err := s.b.Memory(r.Context(), r.PathValue("tenant"))
 	reply(w, err, v)
+}
+
+func (s *server) decisions(w http.ResponseWriter, r *http.Request) {
+	days, ok := daysOf(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.b.Decisions(r.Context(), r.PathValue("tenant"), time.Now().AddDate(0, 0, -days))
+	reply(w, err, v)
+}
+
+func (s *server) spend(w http.ResponseWriter, r *http.Request) {
+	days, ok := daysOf(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.b.Spend(r.Context(), time.Now().AddDate(0, 0, -days), days)
+	reply(w, err, v)
+}
+
+func (s *server) activity(w http.ResponseWriter, r *http.Request) {
+	q := ActivityQuery{Group: r.URL.Query().Get("group")}
+	if _, ok := groups()[q.Group]; q.Group != "" && !ok {
+		problem(w, http.StatusBadRequest, "bad-group", "Bad request", "group is tasks, lead, jobs or memory")
+		return
+	}
+	for name, dst := range map[string]*int64{"before": &q.Before, "task": &q.Task} {
+		if v := r.URL.Query().Get(name); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 {
+				problem(w, http.StatusBadRequest, "bad-"+name, "Bad request", name+" is a number")
+				return
+			}
+			*dst = n
+		}
+	}
+	p, err := s.b.Activity(r.Context(), r.PathValue("tenant"), q)
+	if err == nil {
+		p.Events = nonNil(p.Events)
+		p.Next = p.next(r.URL.Path, q)
+	}
+	reply(w, err, p)
 }
 
 // maxWords bounds a search so a query is words, not a document.

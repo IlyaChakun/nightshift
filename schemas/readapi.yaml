@@ -93,6 +93,42 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/activity:
+    get:
+      operationId: getActivity
+      summary: One page of the tenant's events, newest first (keyset paging, 50 a page)
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+        - { name: before, in: query, required: false, schema: { type: integer, minimum: 0 }, description: "continue after the last event of the previous page; use the next link" }
+        - { name: task, in: query, required: false, schema: { type: integer, minimum: 0 } }
+        - { name: group, in: query, required: false, schema: { type: string, enum: [tasks, lead, jobs, memory] } }
+      responses:
+        "200": { description: Activity, content: { application/json: { schema: { $ref: "#/components/schemas/Activity" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/decisions:
+    get:
+      operationId: getDecisions
+      summary: What was decided, by whom, and the last digest
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+        - { name: days, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+      responses:
+        "200": { description: Decisions, content: { application/json: { schema: { $ref: "#/components/schemas/Decisions" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/spend:
+    get:
+      operationId: getSpend
+      summary: What jobs that ended in the window cost, for every tenant of the instance
+      parameters:
+        - { name: days, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+      responses:
+        "200": { description: Spend, content: { application/json: { schema: { $ref: "#/components/schemas/Spend" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -392,3 +428,83 @@ components:
               quote: { type: string }
               at: { type: string, format: date-time }
               unverified: { type: boolean }
+    TaskRef:
+      type: object
+      additionalProperties: false
+      required: [id, title]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+    Activity:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, who, what]
+            properties:
+              at: { type: string, format: date-time }
+              who: { type: string, description: "a role, system or owner" }
+              what: { type: string, description: "the timeline's words, masked" }
+              task: { $ref: "#/components/schemas/TaskRef" }
+        next: { type: string, description: "link to the next page; absent on the last" }
+    Decisions:
+      type: object
+      additionalProperties: false
+      required: [decisions]
+      properties:
+        decisions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, task, who, what, from, to]
+            properties:
+              at: { type: string, format: date-time }
+              task: { $ref: "#/components/schemas/TaskRef" }
+              who: { type: string }
+              what: { type: string }
+              from: { type: string }
+              to: { type: string }
+              link: { type: string, description: "the pull request on the code host, when the task has one" }
+        digest:
+          type: object
+          additionalProperties: false
+          required: [text, at]
+          properties:
+            text: { type: string }
+            at: { type: string, format: date-time }
+    SpendLine:
+      type: object
+      additionalProperties: false
+      required: [name, cost_usd, tokens, jobs]
+      properties:
+        name: { type: string }
+        cost_usd: { type: number }
+        tokens: { type: integer }
+        jobs: { type: integer }
+    Spend:
+      type: object
+      additionalProperties: false
+      required: [days, total, by_day, by_role, by_model, by_tenant, by_task, shipped]
+      properties:
+        days: { type: integer }
+        total: { $ref: "#/components/schemas/SpendLine" }
+        by_day: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
+        by_role: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
+        by_model: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
+        by_tenant: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
+        by_task: { type: array, items: { $ref: "#/components/schemas/SpendLine" }, description: "the twenty dearest" }
+        shipped:
+          type: object
+          additionalProperties: false
+          required: [tasks, median_usd, lost_tasks, lost_usd]
+          properties:
+            tasks: { type: integer, description: "tasks that shipped with jobs in the window" }
+            median_usd: { type: number }
+            lost_tasks: { type: integer, description: "canceled, rejected or rolled back" }
+            lost_usd: { type: number }

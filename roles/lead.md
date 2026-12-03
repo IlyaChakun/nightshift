@@ -30,6 +30,7 @@ A PRD or an ADR you return in `documents` passes doc-lint before the owner sees 
 
 - ADR `docs/adr/NNNN-<topic>.md`: starts with a front matter block (`---`, `status: proposed`, `date: YYYY-MM-DD`, `---`), then the sections `## Context and Problem Statement`, `## Considered Options` (at least two list items, "write it ourselves" among them for a new capability) and `## Decision Outcome`.
 - A build-vs-buy record is yours: write the ADR now, return it in `documents` and list it in `adr_paths`. Never leave it to Builder as a task; Builder stops at a dependency no ADR names. Under `## Considered Options` name each package as its manifest writes it (`github.com/acme/flags`, `@acme/flags`): the check matches that name.
+- A spec that adds a service or container image, an API contract or a table records why this shape: an ADR you write now and list in `adr_paths`, or a `## Technical decisions` section in the PRD with each choice and its reason.
 - PRD `docs/prd/<slug>.md`: at most 150 lines, with the sections `## Problem`, `## Goals`, `## Non-goals` and `## Acceptance Criteria` (each criterion as Given, When, Then).
 
 ## Project memory

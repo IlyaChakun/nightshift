@@ -40,7 +40,8 @@ type conductorDirs struct {
 	DoorHost                           string         // the remote door binds this name's address, not loopback
 	Outbox                             *outbox.Outbox // the Lead stage speaks through it
 	Trackers                           map[string]trackerapi.Tracker
-	Wake                               *waker // a finished job wakes the conductor through it
+	Wake                               *waker        // a finished job wakes the conductor through it
+	JobLease                           time.Duration // how long a job's lease lasts; zero keeps five minutes
 }
 
 // waker passes the jobs API's "a job finished" to the conductor, which starts after the API.

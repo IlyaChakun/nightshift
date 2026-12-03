@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -47,7 +48,10 @@ type AgentStep struct {
 	Role   string    `yaml:"role"`
 	Result yaml.Node `yaml:"result"` // a path to a JSON file or an inline mapping
 	Patch  string    `yaml:"patch"`  // optional path to a patch file
-	Usage  struct {
+	// Delay is how long the turn runs before it answers, so a test can stop the worker or the
+	// service mid-job. A cancelled context ends it at once and the step is not consumed.
+	Delay time.Duration `yaml:"delay"`
+	Usage struct {
 		InputTokens  int `yaml:"input_tokens"`
 		OutputTokens int `yaml:"output_tokens"`
 	} `yaml:"usage"`
@@ -108,6 +112,15 @@ func (h *Harness) Run(ctx context.Context, req harness.RunRequest) (harness.RunR
 	out, err := h.result(step)
 	if err != nil {
 		return harness.RunResult{}, err
+	}
+	if step.Delay > 0 {
+		t := time.NewTimer(step.Delay)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			return harness.RunResult{}, ctx.Err()
+		case <-t.C:
+		}
 	}
 	if step.Patch != "" && req.Workspace != "" {
 		if err := h.copyPatch(step.Patch, req.Workspace); err != nil {

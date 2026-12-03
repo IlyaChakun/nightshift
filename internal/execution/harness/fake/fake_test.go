@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/ilyachakun/nightshift/internal/execution/harness"
 	"github.com/ilyachakun/nightshift/internal/testing/testutil/golden"
@@ -146,5 +147,36 @@ func TestPatchIsWrittenAsTheAgentUser(t *testing.T) {
 	}
 	if p := file.Sys().(*syscall.Stat_t); p.Uid != 20001 || p.Gid != 20001 {
 		t.Fatalf("the patch belongs to %d:%d, want 20001:20001", p.Uid, p.Gid)
+	}
+}
+
+// TestDelayHonoursCancelAndKeepsTheStep: a delayed turn that is cancelled ends at once and the
+// step stays for the retry; an uncancelled one answers after the delay.
+func TestDelayHonoursCancelAndKeepsTheStep(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.yaml")
+	if err := os.WriteFile(path, []byte("steps:\n  - agent: { role: builder, delay: 150ms, result: { status: done } }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := harness.RunRequest{Role: harness.RoleConfig{Name: "builder"}}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := f.Run(ctx, req); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("cancelled run: got %v, want deadline exceeded", err)
+	}
+	if f.Remaining() != 1 {
+		t.Fatalf("a cancelled turn consumed its step: %d left", f.Remaining())
+	}
+	start := time.Now()
+	if _, err := f.Run(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < 150*time.Millisecond || f.Remaining() != 0 {
+		t.Fatalf("the turn answered after %v, %d steps left", time.Since(start), f.Remaining())
 	}
 }

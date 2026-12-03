@@ -19,6 +19,8 @@ services:
     restart: "no"
 
   nightshift:
+    command: ["serve", "--jobs-listen", ":8081", "--repos", "/repos", "--deployer-url", "http://deployer:8083",
+      "--remote-door-host", "nightshift-door", "--job-lease", "15s"]   # a short lease: the A04 check needs the service down for longer than one
     volumes: ["./ci/config:/etc/nightshift:ro"]   # replaces ${NIGHTSHIFT_CONFIG}: the twin as code host, one synthetic tenant
     depends_on:
       twin: { condition: service_healthy }
@@ -26,7 +28,7 @@ services:
   worker:
     command: ["work", "--jobs-url", "http://nightshift:8081", "--secrets", "/run/worker-secrets",
       "--agent-uid", "20001", "--agent-gid", "20001", "--toolchain-url", "http://toolchain:8082",
-      "--fake-scenario", "/ci/scenario/scenario.yaml"]
+      "--heartbeat", "5s", "--fake-scenario", "/ci/scenario/${NIGHTSHIFT_CI_SCENARIO:-scenario.yaml}"]
     volumes: ["./ci/scenario:/ci/scenario:ro"]
 
 volumes: { twin: {} }

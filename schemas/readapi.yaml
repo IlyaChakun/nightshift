@@ -13,6 +13,13 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Tenants" }
         "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/overview:
+    get:
+      operationId: getInstanceOverview
+      summary: Every tenant of the instance in one list - cards waiting, jobs running, the last 24 hours and the last activity
+      responses:
+        "200": { description: Instance, content: { application/json: { schema: { $ref: "#/components/schemas/Instance" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
   /api/v1/agents:
     get:
       operationId: listAgents
@@ -303,6 +310,26 @@ components:
               who: { type: string }
               what: { type: string }
               full: { type: string }
+    Instance:
+      type: object
+      additionalProperties: false
+      required: [version, tenants]
+      properties:
+        version: { type: string, description: "running tag, empty when unknown" }
+        tenants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, waiting, running, tasks_created, jobs, cost_usd]
+            properties:
+              name: { type: string }
+              waiting: { type: integer, description: "cards that wait for the owner" }
+              running: { type: integer, description: "jobs a worker holds now" }
+              tasks_created: { type: integer, description: "in the last 24 hours" }
+              jobs: { type: integer, description: "agent runs in the last 24 hours" }
+              cost_usd: { type: number, description: "in the last 24 hours" }
+              last_activity: { type: string, format: date-time, description: "when a job of the tenant last started or finished; absent when none did" }
     Overview:
       type: object
       additionalProperties: false

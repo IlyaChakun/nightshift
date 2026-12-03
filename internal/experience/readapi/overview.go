@@ -116,3 +116,21 @@ type Found struct {
 	At         time.Time `json:"at"`
 	Unverified bool      `json:"unverified"`
 }
+
+// Instance answers "what is the whole factory doing": one row per tenant, whichever tenant the
+// reader looks at.
+type Instance struct {
+	Version string           `json:"version"`
+	Tenants []InstanceTenant `json:"tenants"`
+}
+
+// InstanceTenant is a tenant's row of the instance overview.
+type InstanceTenant struct {
+	Name         string     `json:"name"`
+	Waiting      int        `json:"waiting"`
+	Running      int        `json:"running"`
+	TasksCreated int64      `json:"tasks_created"`
+	Jobs         int64      `json:"jobs"`
+	CostUSD      float64    `json:"cost_usd"`
+	LastActivity *time.Time `json:"last_activity,omitempty"`
+}

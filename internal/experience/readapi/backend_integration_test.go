@@ -161,6 +161,10 @@ func TestBookOverviewHealthMemoryAndSearch(t *testing.T) {
 	if len(o.Running) != 1 || o.Running[0].Role != "builder" || o.Version != "v0.1.0" {
 		t.Errorf("running %+v, version %q", o.Running, o.Version)
 	}
+	in, err := b.Instance(ctx)
+	if err != nil || len(in.Tenants) != 2 || in.Tenants[0].Name != "example-solo" || in.Tenants[0].Waiting != 1 || in.Tenants[0].Running != 1 || in.Tenants[1].Running != 0 || in.Tenants[1].LastActivity != nil {
+		t.Errorf("instance %+v, err %v", in, err)
+	}
 	h, err := b.Health(ctx, "example-solo")
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +173,7 @@ func TestBookOverviewHealthMemoryAndSearch(t *testing.T) {
 	for _, s := range h.Signals {
 		recorded[s.Name] = s.Recorded
 	}
-	if !recorded["Book"] || !recorded["Worker: last job started or finished"] || recorded["Code host: last contact"] || recorded["Digest: last sent"] {
+	if !recorded["Book"] || !recorded["This tenant: last job started or finished"] || !recorded["Worker (shared by all tenants): last job started or finished"] || recorded["Code host: last contact"] || recorded["Digest: last sent"] {
 		t.Errorf("signals %+v", h.Signals)
 	}
 	m, err := b.Memory(ctx, "example-solo")

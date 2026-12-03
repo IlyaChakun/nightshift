@@ -30,7 +30,7 @@ var at = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 type fake struct{}
 
 func (fake) Tenants(context.Context) ([]readapi.Tenant, error) {
-	return []readapi.Tenant{{Name: "example-solo", Profile: "solo", Repos: []string{"example/app"}, Chat: "fake",
+	return []readapi.Tenant{{Name: "example-solo", Profile: "solo", Repos: []string{"github.com/example/app"}, Chat: "fake",
 		Door: readapi.Door{Remote: true, ToolsOff: []string{}}, Review: readapi.Review{Mode: "off"}}}, nil
 }
 
@@ -56,6 +56,14 @@ func (fake) Task(_ context.Context, tenant string, id int64) (readapi.TaskDetail
 		Path:     []readapi.PathStep{{State: "grilling", At: at}, {State: "spec", At: at.Add(time.Hour)}, {State: "building", At: at.Add(2 * time.Hour)}},
 		Timeline: []readapi.TimelineEntry{{At: at, Who: "owner", What: "idea: add a health page"}, {At: at.Add(time.Hour), Who: "lead", What: "spec ready", Full: "Goal: a health page."}},
 	}, nil
+}
+
+func (fake) Instance(context.Context) (readapi.Instance, error) {
+	last := at
+	return readapi.Instance{Version: "v0.1.0", Tenants: []readapi.InstanceTenant{
+		{Name: "example-solo", Waiting: 1, Running: 1, TasksCreated: 3, Jobs: 9, CostUSD: 4.5, LastActivity: &last},
+		{Name: "example-team"},
+	}}, nil
 }
 
 func (fake) Overview(_ context.Context, tenant string) (readapi.Overview, error) {
@@ -275,7 +283,7 @@ func TestRoutesMatchContract(t *testing.T) {
 
 // schemaOf names the response schema of each route.
 var schemaOf = map[string]string{
-	"/api/v1/tenants": "TenantList", "/api/v1/agents": "AgentList", "/api/v1/flow": "Flow",
+	"/api/v1/tenants": "TenantList", "/api/v1/overview": "Instance", "/api/v1/agents": "AgentList", "/api/v1/flow": "Flow",
 	"/api/v1/tenants/example-solo/tasks": "TaskList", "/api/v1/tenants/example-solo/tasks/7": "TaskDetail",
 	"/api/v1/tenants/example-solo/overview": "Overview", "/api/v1/tenants/example-solo/health": "Health",
 	"/api/v1/tenants/example-solo/memory": "Memory", "/api/v1/tenants/example-solo/search?q=health": "SearchResult",

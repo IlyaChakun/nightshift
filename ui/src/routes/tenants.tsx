@@ -1,12 +1,11 @@
 import { Badge, Card, Flex, Heading, Text } from "@radix-ui/themes";
 import { $api } from "../api";
 
-// Repositories that keep the factory's plan files; others simply have no such pages.
-const docs = [
-  { path: "docs/plan.md", label: "plan" },
-  { path: "docs/status.md", label: "status" },
-  { path: "docs/live-checks", label: "live checks" },
-];
+/** A repository is "host/owner/name" or "owner/name" (GitHub). */
+export function repoUrl(repo: string): string {
+  const host = repo.split("/")[0] ?? "";
+  return host.includes(".") ? `https://${repo}` : `https://github.com/${repo}`;
+}
 
 export function Tenants() {
   const { data, error, isPending } = $api.useQuery("get", "/api/v1/tenants");
@@ -56,24 +55,12 @@ export function Tenants() {
             {t.repos.map((r) => (
               <li key={r}>
                 <strong>{r}</strong>{" "}
-                {docs.map((d, i) => (
-                  <span key={d.path}>
-                    {i > 0 && " · "}
-                    <a
-                      href={`https://github.com/${r}/blob/HEAD/${d.path}`}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                    >
-                      {d.label}
-                    </a>
-                  </span>
-                ))}
+                <a href={repoUrl(r)} target="_blank" rel="noreferrer noopener">
+                  open repository
+                </a>
               </li>
             ))}
           </ul>
-          <Text size="1" className="muted">
-            The plan, status and live-check links open the repository on GitHub, where it keeps them.
-          </Text>
         </Card>
       ))}
     </Flex>

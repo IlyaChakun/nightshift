@@ -9,15 +9,20 @@ export function Overview() {
   const { data, error, isPending } = $api.useQuery("get", "/api/v1/tenants/{tenant}/overview", {
     params: { path: { tenant } },
   });
+  const instance = $api.useQuery("get", "/api/v1/overview");
   if (isPending) return <Text>Loading…</Text>;
   if (error || !data) return <Text color="red">The overview could not be read.</Text>;
   const { day, lead, ci } = data;
   return (
     <Flex direction="column" gap="5">
       <Heading as="h1" size="6">
-        Overview
+        Overview · {tenant}
       </Heading>
       <Text className="muted">What needs you, what runs now, and how the last 24 hours went.</Text>
+
+      {day.jobs === 0 && day.tasks_created === 0 && (
+        <ElsewhereNote tenant={tenant} rows={instance.data?.tenants} />
+      )}
 
       <section aria-labelledby="waiting">
         <Heading as="h2" id="waiting" size="4" mb="2">
@@ -152,6 +157,25 @@ function Stat({ label, value }: { label: string; value: number | string }) {
       <Text as="div" size="2" className="muted">
         {label}
       </Text>
+    </Card>
+  );
+}
+
+/** A quiet tenant says where the work is, so zeros are not read as a quiet factory. */
+function ElsewhereNote({ tenant, rows }: { tenant: string; rows?: { name: string; jobs: number }[] }) {
+  const busy = (rows ?? []).filter((r) => r.name !== tenant && r.jobs > 0);
+  const text =
+    busy.length > 0
+      ? `No work in ${tenant} in the last 24 hours. ${busy.map((r) => `${r.name}: ${r.jobs} runs`).join(", ")}.`
+      : `No work in ${tenant} in the last 24 hours.`;
+  return (
+    <Card>
+      <Text>{text}</Text>{" "}
+      <Link to="/">
+        <RLink asChild>
+          <span>See the whole factory</span>
+        </RLink>
+      </Link>
     </Card>
   );
 }

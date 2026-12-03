@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -142,12 +143,19 @@ func (b *Book) Task(ctx context.Context, tenant string, id int64) (TaskDetail, e
 	return d, nil
 }
 
-// who keeps a role or "system" and names every other actor "owner": the book holds a person's
-// chat or code host id there, which no screen shows.
+// who keeps a role or "system", names a worker event after its role, and names every other actor
+// "owner": the book holds a person's chat or code host id there, which no screen shows.
 func who(actor string) string {
 	switch actor {
 	case "system", "lead", "builder", "verifier", "reader", "conductor":
 		return actor
+	}
+	if role, ok := strings.CutPrefix(actor, "worker:"); ok {
+		switch role {
+		case "lead", "builder", "verifier", "reader":
+			return role
+		}
+		return "worker"
 	}
 	return "owner"
 }

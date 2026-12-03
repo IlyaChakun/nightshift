@@ -4,16 +4,17 @@ import {
   createRoute,
   createRouter,
   Link,
-  Navigate,
   Outlet,
   useNavigate,
   useParams,
+  useRouterState,
 } from "@tanstack/react-router";
 import { $api } from "./api";
 import { Activity } from "./routes/activity";
 import { Agents } from "./routes/agents";
 import { Decisions } from "./routes/decisions";
 import { Health } from "./routes/health";
+import { Instance } from "./routes/instance";
 import { Memory } from "./routes/memory";
 import { Overview } from "./routes/overview";
 import { Rules } from "./routes/rules";
@@ -22,16 +23,26 @@ import { Task } from "./routes/task";
 import { Tasks } from "./routes/tasks";
 import { Tenants } from "./routes/tenants";
 import { Tools } from "./routes/tools";
+import { useTitle } from "./title";
 
 function Shell() {
   const { data } = $api.useQuery("get", "/api/v1/tenants");
   const params = useParams({ strict: false });
   const navigate = useNavigate();
   const tenant = params.tenant;
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const screen = path.split("/")[3] ?? "";
+  useTitle(
+    tenant
+      ? `${screen ? screen[0]?.toUpperCase() + screen.slice(1) : "Overview"} · ${tenant}`
+      : "All tenants",
+  );
   return (
     <div className="shell">
       <header>
-        <strong>Nightshift</strong>
+        <Link to="/">
+          <strong>Nightshift</strong>
+        </Link>
         {tenant && (
           <>
             <Select.Root
@@ -94,15 +105,7 @@ function Shell() {
 
 const rootRoute = createRootRoute({ component: Shell });
 
-function First() {
-  const { data, error, isPending } = $api.useQuery("get", "/api/v1/tenants");
-  if (isPending) return <p className="muted">Loading…</p>;
-  if (error) return <p className="muted">The tenants could not be read.</p>;
-  const first = data?.tenants[0];
-  if (!first) return <p className="muted">No tenant is configured.</p>;
-  return <Navigate to="/t/$tenant/overview" params={{ tenant: first.name }} replace />;
-}
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: First });
+const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Instance });
 
 const tenantRoute = createRoute({ getParentRoute: () => rootRoute, path: "/t/$tenant" });
 const overviewRoute = createRoute({

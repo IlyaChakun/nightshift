@@ -27,6 +27,7 @@ type Backend interface {
 	Agents(ctx context.Context) ([]Agent, error)
 	Tasks(ctx context.Context, tenant string, since time.Time) ([]TaskItem, error)
 	Task(ctx context.Context, tenant string, id int64) (TaskDetail, error)
+	Instance(ctx context.Context) (Instance, error)
 	Overview(ctx context.Context, tenant string) (Overview, error)
 	Health(ctx context.Context, tenant string) (Health, error)
 	Memory(ctx context.Context, tenant string) (Memory, error)
@@ -111,6 +112,7 @@ type TimelineEntry struct {
 func Routes() []string {
 	return []string{
 		"GET /api/v1/tenants",
+		"GET /api/v1/overview",
 		"GET /api/v1/agents",
 		"GET /api/v1/flow",
 		"GET /api/v1/tenants/{tenant}/tasks",
@@ -151,6 +153,7 @@ func New(b Backend, token string) (http.Handler, error) {
 	s := &server{b: b}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/tenants", s.tenants)
+	mux.HandleFunc("GET /api/v1/overview", func(w http.ResponseWriter, r *http.Request) { v, err := s.b.Instance(r.Context()); reply(w, err, v) })
 	mux.HandleFunc("GET /api/v1/agents", s.agents)
 	mux.HandleFunc("GET /api/v1/flow", s.flow)
 	mux.HandleFunc("GET /api/v1/tenants/{tenant}/tasks", s.tasks)

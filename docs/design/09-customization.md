@@ -21,7 +21,7 @@ One core for everyone; what makes projects differ lives in three layers below it
 
 | Where | What |
 |---|---|
-| `instance.yaml` | Trust domain (`personal` or `work`), providers (`providers.yaml`), egress allowlist, registry mirrors |
+| `instance.yaml` | Trust domain (`personal` or `work`), providers (`providers.yaml`), egress allowlist, registry mirrors, the code host (`code_host`: `api_url` and `git_url`, default github.com; https unless a single-label host) |
 | `tenants/<name>/tenant.yaml` | `governance`, `data_classification`, repositories, people (`owner`, `approvers`), chat, tracker and docs adapters, providers by role, capacity, worker resources, budgets, review policy, schedule |
 | `deploy/secrets/tenants/<name>/` (not in git) | Tracker tokens, its own `github_token` (else the instance's App or token), kubeconfig if preview needs it. Chat tokens belong to the instance: one chat app per instance, a tenant is its channels |
 | `tenants/<name>/standards/` | The learned-rule overlay of a `team` tenant (section 9) |

@@ -15,7 +15,9 @@ Start, stop and operate one instance: the conductor, chat without Slack, the rem
 2. Follow [setup sections 1–3](../setup.md) to prepare the mounted files and your chosen chat
    adapter. Slack uses two tokens. The terminal inbox works with empty chat files.
 3. Put `instance.yaml`, `providers.yaml` and `tenants/` into `deploy/config/` (or set
-   `NIGHTSHIFT_CONFIG`).
+   `NIGHTSHIFT_CONFIG`). The instance talks to github.com unless `instance.yaml` has a
+   `code_host` block (`api_url`, `git_url`); `https` is required, except for a single-label host
+   such as a compose service name. Only the CI stack sets it (ADR 0033).
 4. `cd deploy && docker compose up -d --build`. The one-shot `migrate` runs first;
    `docker compose ps` shows `nightshift` as healthy.
 

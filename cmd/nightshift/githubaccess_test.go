@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ilyachakun/nightshift/internal/adapters/github/fake"
+	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 )
 
@@ -37,7 +39,7 @@ func TestGitHubAccess(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := githubAccess(config.Secrets{Dir: dir})
+			got, err := githubAccess(config.Secrets{Dir: dir}, config.CodeHost{})
 			if (err != nil) != tc.wantErr || (got != nil) != tc.on {
 				t.Errorf("access %v, error %v", got, err)
 			}
@@ -65,7 +67,7 @@ func TestATenantTokenReachesOnlyItsRepositories(t *testing.T) {
 		"example-team": {Name: "example-team", Repos: []string{"github.com/example-org/example-team"}},
 	}
 	write("tenants/example-solo/github_token", "solo-test-only")
-	only, err := githubAccessFor(config.Secrets{Dir: dir}, tenants)
+	only, err := githubAccessFor(config.Secrets{Dir: dir}, tenants, config.CodeHost{})
 	if err != nil || only == nil {
 		t.Fatalf("access %v, error %v", only, err)
 	}
@@ -77,7 +79,7 @@ func TestATenantTokenReachesOnlyItsRepositories(t *testing.T) {
 	}
 
 	write("github_token", "instance-test-only")
-	both, err := githubAccessFor(config.Secrets{Dir: dir}, tenants)
+	both, err := githubAccessFor(config.Secrets{Dir: dir}, tenants, config.CodeHost{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +98,7 @@ func TestATenantWithoutACredentialIsOffAlone(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeSecret(t, dir, "tenants/example-solo/github_token", "solo-test-only", 0o400)
-	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants)
+	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants, config.CodeHost{})
 	if err != nil || acc == nil {
 		t.Fatalf("access %v, error %v", acc, err)
 	}
@@ -107,7 +109,7 @@ func TestATenantWithoutACredentialIsOffAlone(t *testing.T) {
 		t.Fatalf("the conductor would run %v", slices.Collect(maps.Keys(on)))
 	}
 
-	none, err := githubAccessFor(config.Secrets{Dir: t.TempDir()}, exampleTenants)
+	none, err := githubAccessFor(config.Secrets{Dir: t.TempDir()}, exampleTenants, config.CodeHost{})
 	if err != nil || none != nil {
 		t.Fatalf("no credential at all: access %v, error %v", none, err)
 	}
@@ -121,7 +123,7 @@ func TestABadTenantTokenStopsOnlyThatTenant(t *testing.T) {
 	dir := t.TempDir()
 	writeSecret(t, dir, "github_token", "instance-test-only", 0o400)
 	writeSecret(t, dir, "tenants/example-team/github_token", "team-test-only", 0o644)
-	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants)
+	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants, config.CodeHost{})
 	if err != nil || acc == nil {
 		t.Fatalf("access %v, error %v", acc, err)
 	}
@@ -149,7 +151,7 @@ func TestATenantTokenBesideAnApp(t *testing.T) {
 	writeSecret(t, dir, "github_app_id", "12345", 0o400)
 	writeSecret(t, dir, "github_app_key", string(pemKey), 0o400)
 	writeSecret(t, dir, "tenants/example-solo/github_token", "solo-test-only", 0o400)
-	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants)
+	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants, config.CodeHost{})
 	if err != nil || acc == nil {
 		t.Fatalf("access %v, error %v", acc, err)
 	}
@@ -183,7 +185,7 @@ func TestTheDoctorFailsWhenNoTenantCanSignIn(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeSecret(t, dir, "tenants/example-team/github_token", "team-test-only", 0o644)
-	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants)
+	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants, config.CodeHost{})
 	if err != nil || acc == nil || len(acc.off) != 2 {
 		t.Fatalf("access %v, error %v", acc, err)
 	}
@@ -191,11 +193,63 @@ func TestTheDoctorFailsWhenNoTenantCanSignIn(t *testing.T) {
 		t.Fatalf("the check passed with %q", got)
 	}
 	writeSecret(t, dir, "tenants/example-solo/github_token", "solo-test-only", 0o400)
-	acc, err = githubAccessFor(config.Secrets{Dir: dir}, exampleTenants)
+	acc, err = githubAccessFor(config.Secrets{Dir: dir}, exampleTenants, config.CodeHost{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := codeHostCredential(acc, nil, exampleTenants); err != nil {
 		t.Fatalf("one tenant can sign in, yet the check failed: %v", err)
+	}
+}
+
+// A tenant's pull requests go to the code host the instance names, not to github.com: the REST
+// client and the remote both follow code_host.
+func TestAccessFollowsTheInstancesCodeHost(t *testing.T) {
+	twin := fake.New(t, "tok")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, secretGitHubToken), []byte("tok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	host := config.CodeHost{APIURL: twin.URL, GitURL: twin.URL}
+	acc, err := githubAccessFor(config.Secrets{Dir: dir}, exampleTenants, host)
+	if err != nil || acc == nil {
+		t.Fatalf("access: %v, %v", acc, err)
+	}
+	ref, err := acc.forge.OpenPR(t.Context(), codehost.OpenPR{Repo: "example/app", Head: "ns/t1", Base: "main", Title: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr, ok := twin.PR("example/app", ref.Number); !ok || pr.Head != "ns/t1" {
+		t.Fatalf("the twin saw %+v, %v", pr, ok)
+	}
+	if got := host.Remote("example/app"); got != twin.URL+"/example/app.git" {
+		t.Fatalf("remote %q", got)
+	}
+}
+
+// `tenant init` follows the instance's forge by default, so its token never goes to github.com
+// when the instance names another one; with no instance.yaml it is github.com.
+func TestCodeHostInFollowsTheInstance(t *testing.T) {
+	t.Parallel()
+	if got, err := codeHostIn(t.TempDir()); err != nil || got != (config.CodeHost{}) {
+		t.Fatalf("no instance.yaml: %+v, %v", got, err)
+	}
+	dir := instanceDir(t)
+	raw, err := os.ReadFile(filepath.Join(dir, "instance.yaml")) //nolint:gosec // a path under t.TempDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instance.yaml"), append(raw, "code_host:\n  api_url: https://forge.example.com/api/v3\n  git_url: https://forge.example.com\n"...), 0o600); err != nil { //nolint:gosec // a path under t.TempDir()
+		t.Fatal(err)
+	}
+	got, err := codeHostIn(dir)
+	if err != nil || got.Remote("o/r") != "https://forge.example.com/o/r.git" {
+		t.Fatalf("instance with a forge: %+v, %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instance.yaml"), []byte("name: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := codeHostIn(dir); err == nil {
+		t.Fatal("a broken instance.yaml fell back to github.com")
 	}
 }

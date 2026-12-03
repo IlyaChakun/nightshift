@@ -31,7 +31,7 @@ type access struct {
 // githubAccess prefers the GitHub App, whose pull requests a person can review, and falls back
 // to a token. It returns nil without either: that is the documented way to keep the conductor
 // off. Half an App, or a key that cannot be read, is an error.
-func githubAccess(sec config.Secrets) (*access, error) {
+func githubAccess(sec config.Secrets, host config.CodeHost) (*access, error) {
 	id, idErr := optionalSecret(sec, secretGitHubAppID)
 	key, keyErr := optionalSecret(sec, secretGitHubAppKey)
 	if err := errors.Join(idErr, keyErr); err != nil {
@@ -42,9 +42,10 @@ func githubAccess(sec config.Secrets) (*access, error) {
 		if err != nil {
 			return nil, err
 		}
+		app.BaseURL = host.API()
 		return &access{
 			kind:  "GitHub App",
-			forge: &github.Client{TokenFor: app.Token},
+			forge: &github.Client{BaseURL: host.API(), TokenFor: app.Token},
 			git: func(ctx context.Context, repo string) (trustedgit.Auth, error) {
 				token, err := app.Token(ctx, repo)
 				return trustedgit.Auth{Token: token}, err
@@ -57,7 +58,7 @@ func githubAccess(sec config.Secrets) (*access, error) {
 	}
 	return &access{
 		kind:  "token (you cannot approve its pull requests; the App is better)",
-		forge: &github.Client{Token: token},
+		forge: &github.Client{BaseURL: host.API(), Token: token},
 		git:   func(context.Context, string) (trustedgit.Auth, error) { return trustedgit.Auth{Token: token}, nil },
 	}, nil
 }
@@ -78,8 +79,8 @@ func optionalSecret(sec config.Secrets, name string) (string, error) {
 // file that cannot be read, is listed in off with the reason; the other tenants are not held
 // back by it. It returns nil when there is no credential anywhere; with only unreadable tenant
 // files it returns an access whose tenants are all off.
-func githubAccessFor(sec config.Secrets, tenants map[string]config.Tenant) (*access, error) {
-	base, err := githubAccess(sec)
+func githubAccessFor(sec config.Secrets, tenants map[string]config.Tenant, host config.CodeHost) (*access, error) {
+	base, err := githubAccess(sec, host)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +113,7 @@ func githubAccessFor(sec config.Secrets, tenants map[string]config.Tenant) (*acc
 	}
 	out := &access{
 		kind:  "tenant tokens for " + strings.Join(names, ", "),
-		forge: &github.Client{TokenFor: pick},
+		forge: &github.Client{BaseURL: host.API(), TokenFor: pick},
 		git: func(ctx context.Context, repo string) (trustedgit.Auth, error) {
 			token, err := pick(ctx, repo)
 			return trustedgit.Auth{Token: token}, err

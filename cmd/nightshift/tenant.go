@@ -44,6 +44,7 @@ func tenantCmd(args []string, stdout, stderr io.Writer) int {
 	base := fs.String("base", "main", "base branch of the pull request")
 	stacksDir := fs.String("stacks", "stacks", "stack packs that tell which stacks the repository uses; a missing directory means a built-in list")
 	secrets := fs.String("secrets", config.DefaultSecretsDir, "directory with compose secrets (the GitHub App or github_token)")
+	instance := fs.String("config", "/etc/nightshift", "init: directory with instance.yaml, for its code_host; without that file the host is github.com")
 	rest := args[1:]
 	if len(rest) == 0 {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init: the tenant name is missing")
@@ -87,12 +88,12 @@ func tenantCmd(args []string, stdout, stderr io.Writer) int {
 		*tenantFile = filepath.Join("tenants", name, "tenant.yaml")
 	}
 	return tenantInitialize(initOpts{name: name, repoDir: *repoDir, onboarding: *onboarding, out: *out, tenantFile: *tenantFile,
-		openPR: *openPR, base: *base, secrets: *secrets, packs: packs}, stdout, stderr)
+		openPR: *openPR, base: *base, secrets: *secrets, instance: *instance, packs: packs}, stdout, stderr)
 }
 
 type initOpts struct {
-	name, repoDir, onboarding, out, tenantFile, openPR, base, secrets string
-	packs                                                             stack.Packs
+	name, repoDir, onboarding, out, tenantFile, openPR, base, secrets, instance string
+	packs                                                                       stack.Packs
 }
 
 // tenantInitialize is step 6: validate the drafts, write the files, open the pull request.
@@ -126,9 +127,13 @@ func tenantInitialize(o initOpts, stdout, stderr io.Writer) int {
 func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
 	sec := config.Secrets{Dir: o.secrets}
 	ctx := context.Background()
+	host, err := codeHostIn(o.instance)
+	if err != nil {
+		return codehost.PRRef{}, err
+	}
 	open := func(token string, forge codehost.PullRequests) (codehost.PRRef, error) {
 		return openOnboardingPR(ctx, onboardPR{
-			Repo: o.openPR, Base: o.base, Remote: "https://github.com/" + o.openPR + ".git", Token: token,
+			Repo: o.openPR, Base: o.base, Remote: host.Remote(o.openPR), Token: token,
 			Files: res.Files, Body: onboard.PRBody(res), Forge: forge,
 		})
 	}
@@ -137,9 +142,9 @@ func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
 		return codehost.PRRef{}, err
 	}
 	if own != "" {
-		return open(own, &github.Client{Token: own})
+		return open(own, &github.Client{BaseURL: host.API(), Token: own})
 	}
-	acc, err := githubAccess(sec)
+	acc, err := githubAccess(sec, host)
 	if err != nil {
 		return codehost.PRRef{}, err
 	}
@@ -151,6 +156,20 @@ func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
 		return codehost.PRRef{}, err
 	}
 	return open(auth.Token, acc.forge)
+}
+
+// codeHostIn reads the code host of the instance in dir. A missing instance.yaml (a person's
+// laptop) means github.com; one that exists must load, so an instance with its own forge never
+// sends its token to github.com.
+func codeHostIn(dir string) (config.CodeHost, error) {
+	if _, err := os.Stat(filepath.Join(dir, "instance.yaml")); err != nil {
+		return config.CodeHost{}, nil //nolint:nilerr // no instance.yaml: the default host
+	}
+	inst, err := config.LoadInstance(config.NewValidator(), dir)
+	if err != nil {
+		return config.CodeHost{}, err
+	}
+	return inst.CodeHost, nil
 }
 
 // tenantDiscover is step 4: drafts from the repository, without a model.

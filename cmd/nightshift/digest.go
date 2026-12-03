@@ -55,7 +55,7 @@ func digestRun(ctx context.Context, stdout io.Writer, dir string, sec config.Sec
 	if !ok {
 		return fmt.Errorf("instance %s has no tenant %q", inst.Name, name)
 	}
-	acc, err := githubAccessFor(sec, map[string]config.Tenant{name: t})
+	acc, err := githubAccessFor(sec, map[string]config.Tenant{name: t}, inst.CodeHost)
 	if err != nil {
 		return err
 	}

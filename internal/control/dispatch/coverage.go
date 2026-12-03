@@ -219,6 +219,57 @@ func ownerTexts(events []bookdb.BookEvent) []string {
 	return out
 }
 
+var (
+	// leadingPickRe is an answer that starts with an option's number: the number alone, or followed
+	// by ",", ":" or ")" and no digit, by ". ", or by a dash and no digit ("1, PDF not needed",
+	// "2, 3 retries max", "1. yes", "2 — «CSV»", "1—да"). "1.2", "1.x", "1,000", "15", "2% max",
+	// "1-2 days", "1 - 2 days" and "3 rows" are values, not picks.
+	leadingPickRe = regexp.MustCompile(`^[^\pL\pN]*([1-9])(?:$|[,:)](?:[^\pN]|$)|\.(?:\s|$)|\s*[—–-]\s*(?:[^\pN\s]|$))`)
+	// lastPickRe is a short answer that ends in the number: "go with 2", "давай 1".
+	lastPickRe = regexp.MustCompile(`^(?:\pL+\s+){1,2}([1-9])[^\pL\pN]*$`)
+)
+
+// ownerAnswers are ownerTexts with the option number taken out of the first answer to a Lead card
+// with options: "1, PDF not needed" picks option 1, and the spec need not carry the 1. Only a number
+// up to the card's option count is a pick, and only in the owner's first message after the card;
+// later messages keep their numbers (N19 live check, 2026-12-03: the answer "1" went back as a miss).
+func ownerAnswers(events []bookdb.BookEvent) []string {
+	var out []string
+	options := 0
+	for _, e := range events {
+		var m struct {
+			Text    string `json:"text"`
+			Options int    `json:"options"`
+		}
+		if json.Unmarshal(e.Payload, &m) != nil {
+			continue
+		}
+		switch e.Kind {
+		case "task_created":
+			options = 0
+		case eventLeadReply:
+			options = m.Options
+			continue
+		case "owner_message":
+		default:
+			continue
+		}
+		out = append(out, withoutPick(m.Text, options))
+		options = 0 // only the first answer picks; later numbers are values
+	}
+	return out
+}
+
+// withoutPick removes the option number an answer picks, when it is one of options.
+func withoutPick(text string, options int) string {
+	for _, re := range []*regexp.Regexp{leadingPickRe, lastPickRe} {
+		if m := re.FindStringSubmatchIndex(text); m != nil && int(text[m[2]]-'0') <= options {
+			return text[:m[2]] + text[m[3]:]
+		}
+	}
+	return text
+}
+
 // coverageStep checks a finished spec against the owner's words. The first miss sends the reply back
 // to Lead with the list; a second one passes and the owner's card carries the list, so a false alarm
 // never blocks a spec twice. It returns the note for the card and whether the reply went back.
@@ -230,7 +281,7 @@ func (c *Conductor) coverageStep(ctx context.Context, task bookdb.BookTask, job 
 	cards := planCardsOf(events)
 	// On a planned task the owner's words are checked without the card tags they name, and every
 	// card criterion must be quoted too (ADR 0031): card mode adds a check, it drops none.
-	misses := append(cardMisses(cards, spec), coverageMisses(withoutCardRefs(ownerTexts(events), cards), spec)...)
+	misses := append(cardMisses(cards, spec), coverageMisses(withoutCardRefs(ownerAnswers(events), cards), spec)...)
 	// A line per run: a check that finds nothing prints nothing else, and a missing line would mean it never ran.
 	c.log().InfoContext(ctx, "spec coverage checked", "task", task.ID, "misses", len(misses))
 	if len(misses) == 0 {

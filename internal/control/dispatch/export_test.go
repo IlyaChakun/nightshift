@@ -50,3 +50,6 @@ func RolledBackText(ru bool, id int64, bad, prev, why, url string) string {
 func (c *Conductor) AskReleaseDecision(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask) error {
 	return c.askDecision(ctx, q, t, task, escalation{Event: flow.InfraFailed, From: flow.Merging, Why: "smoke failed"})
 }
+
+// OwnerAnswers lets the black-box tests read the owner's words as the coverage check does.
+func OwnerAnswers(events []bookdb.BookEvent) []string { return ownerAnswers(events) }

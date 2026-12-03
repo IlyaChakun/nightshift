@@ -116,6 +116,9 @@ func (c *Conductor) basisPathsStep(ctx context.Context, task bookdb.BookTask, jo
 	}
 	named := namedPaths(job.Result)
 	if len(named) == 0 {
+		// The line is written for a reply that names no path too, so a missing line means the check
+		// did not run (N22 live check, 2026-12-03: a reply without paths left no line at all).
+		c.log().InfoContext(ctx, "basis paths checked", "task", task.ID, "named", 0, "missing", 0, "paths", "")
 		return "", false, nil
 	}
 	mirror, err := c.mirror(ctx, task.Repo)
@@ -157,7 +160,7 @@ func (c *Conductor) basisPathsStep(ctx context.Context, task bookdb.BookTask, jo
 		return "", false, nil
 	}
 	if pathRejectionsAfterOwner(events, job.ID) < 1 {
-		return "", true, c.sendBackSoft(ctx, task, job, fmt.Errorf("these paths are not in the repository at its base commit: %s. Name in `basis.checked` only files you opened, say in `inferred` or in the text what you could not open, and list in `adr_paths` only records that exist or that you return in `documents`", list), true)
+		return "", true, c.sendBackSoft(ctx, task, job, fmt.Errorf("these paths are not in the repository at its base commit: %s. Name in `basis.checked` only files you opened, say in `inferred` or in the text what you could not open, and list in `adr_paths` only records that exist or that you return in `documents`: an ADR the spec needs is yours to write now, never a task for Builder", list), true)
 	}
 	return "\n\nNot found in the repository: " + list + ".", false, nil
 }

@@ -110,3 +110,84 @@ func TestATaskWithoutOwnerWordsEscalates(t *testing.T) {
 		t.Fatalf("the task is in %s", r.task.State)
 	}
 }
+
+// noRecord is the finding of a patch that adds a dependency no ADR lists (check/deps.go).
+func noRecord(dep string) bookdb.AddFindingParams {
+	msg := "the patch adds the dependency " + dep + " and no ADR in docs/adr lists it under \"Considered Options\"; stop with needs_research"
+	return bookdb.AddFindingParams{
+		RuleID: "dependency.no-research-record", Category: "process", Severity: "block", LayerCaught: "L2",
+		Message: msg, Path: pgtype.Text{String: "api/go.mod", Valid: true}, Fingerprint: "dep:" + dep,
+	}
+}
+
+// A patch that adds a dependency without a research record goes back to Lead with the package's
+// name at once, beside any other red check: Builder gets no round to argue with the finding
+// (market-brain task 1045, 2026-12-03, three Builder rounds until the budget ran out).
+func TestADependencyWithoutARecordGoesBackToLeadNotToBuilder(t *testing.T) {
+	r := researchRig(t)
+	r.finish(r.patchFor("go.mod", "module x\n"), noRecord("github.com/example/flags"), red("verify failed"))
+	r.advance()
+	if flow.State(r.task.State) != flow.Grilling {
+		t.Fatalf("the task is in %s", r.task.State)
+	}
+	if n := r.countEvents("builder.returned"); n != 0 {
+		t.Fatalf("Builder got another round: %d returns", n)
+	}
+	if n := r.countEvents("builder.kept"); n != 0 {
+		t.Fatalf("the next round would start from the patch with the dependency: %d", n)
+	}
+	r.advance()
+	p := string(r.leadJob().Payload)
+	if !strings.Contains(p, "github.com/example/flags (api/go.mod)") || !strings.Contains(p, "return it in `documents`") {
+		t.Fatalf("Lead's prompt lacks the package or the ask: %s", p)
+	}
+}
+
+// A task that cannot go back to Lead (here: no Lead stage) escalates with the package named, and
+// Builder gets no other round.
+func TestADependencyWithoutARecordEscalatesWhenLeadCannotAnswer(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.advance()
+	r.finish(r.patchFor("go.mod", "module x\n"), noRecord("github.com/example/flags"))
+	r.advance()
+	cards := r.decisionCards()
+	if r.task.State != string(flow.Escalated) || len(cards) != 1 || !strings.Contains(cards[0].Text, "github.com/example/flags") {
+		t.Fatalf("task in %s, cards %+v", r.task.State, cards)
+	}
+	// Review of #590: Continue must not start Builder from the kept patch with the same dependency.
+	if n := r.countEvents("builder.kept"); n != 0 {
+		t.Fatalf("the escalated task keeps the patch that adds the dependency: %d", n)
+	}
+}
+
+// Review of #590: a long list of packages must not cut the instruction to Lead.
+func TestManyDependenciesKeepTheAskToLead(t *testing.T) {
+	r := researchRig(t)
+	var found []bookdb.AddFindingParams
+	for i := range 12 {
+		found = append(found, noRecord("@example-scope/a-rather-long-package-name-"+strings.Repeat("x", i+1)))
+	}
+	r.finish(r.patchFor("package.json", "{}\n"), found...)
+	r.advance()
+	r.advance()
+	if p := string(r.leadJob().Payload); !strings.Contains(p, "return it in `documents`") {
+		t.Fatalf("the ask was cut: %s", p)
+	}
+}
+
+// Review of #590: work kept from an earlier red round is dropped too, so the round after Lead's
+// record does not start from it.
+func TestADependencyWithoutARecordDropsEarlierKeptWork(t *testing.T) {
+	r := researchRig(t)
+	r.finish(r.patchFor("feature.txt", "x\n"), red("verify failed"))
+	r.advance() // back to Builder, with the work kept
+	if r.countEvents("builder.kept") == 0 {
+		t.Fatal("the red round kept no work; the test proves nothing")
+	}
+	r.advance() // the next Builder job runs
+	r.finish(r.patchFor("go.mod", "module x\n"), noRecord("github.com/example/flags"))
+	r.advance()
+	if flow.State(r.task.State) != flow.Grilling || r.countEvents("builder.kept_cleared") == 0 {
+		t.Fatalf("task in %s, kept work cleared %d times", r.task.State, r.countEvents("builder.kept_cleared"))
+	}
+}

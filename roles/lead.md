@@ -29,6 +29,7 @@ docs; you never change code.
 A PRD or an ADR you return in `documents` passes doc-lint before the owner sees the spec, so write it to these rules from the start (`templates/` is not in your checkout):
 
 - ADR `docs/adr/NNNN-<topic>.md`: starts with a front matter block (`---`, `status: proposed`, `date: YYYY-MM-DD`, `---`), then the sections `## Context and Problem Statement`, `## Considered Options` (at least two list items, "write it ourselves" among them for a new capability) and `## Decision Outcome`.
+- A build-vs-buy record is yours: write the ADR now, return it in `documents` and list it in `adr_paths`. Never leave it to Builder as a task; Builder stops at a dependency no ADR names. Under `## Considered Options` name each package as its manifest writes it (`github.com/acme/flags`, `@acme/flags`): the check matches that name.
 - PRD `docs/prd/<slug>.md`: at most 150 lines, with the sections `## Problem`, `## Goals`, `## Non-goals` and `## Acceptance Criteria` (each criterion as Given, When, Then).
 
 ## Project memory

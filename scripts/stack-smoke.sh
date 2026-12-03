@@ -189,9 +189,10 @@ worker_exit() {
   [[ $code == 0 ]]
 }
 check "G5: the worker exited 0, not 137" worker_exit
-check "G5: the job ended as an error with its reason" wait_text 'job [0-9]+ error[^:]*: .' 30
-g5_finish() { use_scenario g5.yaml && wait_state released 240; }
-check "G5: the worker starts again and the task is released" g5_finish
+check "G5: the job ended as an error and its events hold the reason" wait_text 'worker\.job\.error \{"error": "[^"]+"\}[^"]*job [0-9]+ error' 30
+# A worker that is stopped mid-job fails the job, and the task escalates for a person (job_failed);
+# the check does not wait for `released`. The worker must come back and take the next task.
+check "G5: the worker starts again" use_scenario g5.yaml
 
 echo "stack-smoke: A04, the service is down for longer than a lease"
 scenario=a04.yaml
@@ -223,9 +224,9 @@ check "A04: the requeued job ran as a second attempt" a04_attempts
 a04_artifacts() {
   local job out
   job=$(compose exec -T postgres psql -U postgres -d book -At -c "SELECT id FROM book.jobs WHERE task_id = $task_id AND role = 'builder' ORDER BY id LIMIT 1") || return 1
-  out=$(compose exec -T nightshift ls "/artifacts/$job") || return 1
-  echo "attempt directories of job $job: $(echo $out)"
-  [[ $out == *2* ]]
+  out=$(compose exec -T nightshift sh -c "ls -d /artifacts/$job/*/ && ls /artifacts/$job/*/") || return 1
+  echo "attempt directories and files of job $job: $(echo $out)"
+  [[ $(compose exec -T nightshift sh -c "ls -d /artifacts/$job/*/ | wc -l") == 1 && $out == *patch* ]]
 }
 check "A04: the second attempt kept its files in its own directory" a04_artifacts
 

@@ -42,20 +42,19 @@ flowchart LR
 
 ## API
 
-`/api/v1`, JSON, `GET` only, described by `schemas/readapi.yaml` (OpenAPI 3.1). Every handler wraps an existing read function; two new read queries serve Activity and Spend.
+`/api/v1`, JSON, `GET` only. The contract is `schemas/readapi.yaml` (OpenAPI 3.1), and it is the only description of routes and fields: this note does not list them, so it cannot drift. Each route wraps a function that already reads (`summary`, `doors`, `config`, the role files); Activity and Spend add two read queries. An unknown tenant gets 404, like a missing task. Lists are bounded (50 tasks, 50 events a page, 10 search hits).
 
-| Route | Wraps |
+### How the contract stays true
+
+| Check | Fails when |
 |---|---|
-| `tenants` | `config.Instance`: name, repositories, adapters, doors, review, budget |
-| `agents` | `roles/*.yaml` and `roles/*.md` in the image, plus each tenant's `roles` override |
-| `tenants/{t}/overview` | `doors.Inbox` (text and kind, no buttons), `summary.Count` with Lead and CI |
-| `tenants/{t}/tasks?days=` | `doors.Status` and `summary.Recent` |
-| `tenants/{t}/tasks/{id}` | `summary.TaskOf` and `summary.MaskedTimeline` |
-| `tenants/{t}/memory`, `tenants/{t}/search?q=` | `doors.Memory`, `doors.Search` with source `web` |
-| `tenants/{t}/activity?before=&kind=&task=` | new query: events by keyset on id, then the timeline's wording and masker |
-| `spend?days=` | new query: jobs grouped by tenant, role and provider, with usage sums |
+| Routes match the contract | the router has a route the file lacks, or the file names one the router lacks |
+| Responses match the contract | a handler returns a field, type or required value the file does not describe |
+| Fixtures are current | the JSON the Go tests produce differs from `ui/e2e/fixtures/` |
+| Types are current | `ui/src/api.gen.ts` differs from what `openapi-typescript` generates from the file |
+| Screens use the contract | the app's type check or a Playwright test on the fixtures fails |
 
-The tenant in a path must be configured; an unknown one gets 404, the same as a missing task. Lists are bounded (50 tasks, 50 events a page, 10 search hits).
+All five run in `make verify` and CI, so a change on one side without the other is red in its own PR.
 
 ## Security
 

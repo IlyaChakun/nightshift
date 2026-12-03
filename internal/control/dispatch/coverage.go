@@ -220,58 +220,50 @@ func ownerTexts(events []bookdb.BookEvent) []string {
 }
 
 var (
-	// optionLineRe is an option line of a Lead card (replyWithOptions): "1. Keep the cap".
-	optionLineRe = regexp.MustCompile(`(?m)^([1-9])\. `)
-	// leadingPickRe is an answer that starts with an option's number: "1, PDF not needed", "2 — yes".
-	// A section number ("1.2") or a longer number ("15") is not a pick.
-	leadingPickRe = regexp.MustCompile(`^[^\pL\pN]*([1-9])(?:$|[^\pN.,]|[.,](?:[^\pN]|$))`)
+	// leadingPickRe is an answer that starts with an option's number: the number alone, or followed
+	// by ",", ".", ":", ")" or a dash ("1, PDF not needed", "2 — yes"). "1.2", "15", "2% max",
+	// "1-2 days" and "3 rows" are values, not picks.
+	leadingPickRe = regexp.MustCompile(`^[^\pL\pN]*([1-9])(?:$|[,:)]|\.(?:\s|$)|\s+[—–-]\s)`)
+	// lastPickRe is a short answer that ends in the number: "go with 2", "давай 1".
+	lastPickRe = regexp.MustCompile(`^(?:\pL+\s+){1,2}([1-9])[^\pL\pN]*$`)
 )
 
-// ownerAnswers are ownerTexts with the option number taken out of each answer to a Lead card with
-// options: "1, PDF not needed" picks option 1, and the spec need not carry the 1. A short answer
-// ("go with 2", at most three words) loses its number too. Only a number up to the card's option
-// count is a pick (N19 live check, 2026-12-03: the answer "1" to a card went back as a miss).
+// ownerAnswers are ownerTexts with the option number taken out of the first answer to a Lead card
+// with options: "1, PDF not needed" picks option 1, and the spec need not carry the 1. Only a number
+// up to the card's option count is a pick, and only in the owner's first message after the card;
+// later messages keep their numbers (N19 live check, 2026-12-03: the answer "1" went back as a miss).
 func ownerAnswers(events []bookdb.BookEvent) []string {
 	var out []string
 	options := 0
 	for _, e := range events {
 		var m struct {
-			Text string `json:"text"`
+			Text    string `json:"text"`
+			Options int    `json:"options"`
+		}
+		if json.Unmarshal(e.Payload, &m) != nil {
+			continue
 		}
 		switch e.Kind {
 		case "task_created":
 			options = 0
 		case eventLeadReply:
-			options = 0
-			if json.Unmarshal(e.Payload, &m) == nil {
-				for _, o := range optionLineRe.FindAllStringSubmatch(m.Text, -1) {
-					options = max(options, int(o[1][0]-'0'))
-				}
-			}
+			options = m.Options
 			continue
 		case "owner_message":
 		default:
 			continue
 		}
-		if json.Unmarshal(e.Payload, &m) != nil {
-			continue
-		}
 		out = append(out, withoutPick(m.Text, options))
+		options = 0
 	}
 	return out
 }
 
 // withoutPick removes the option number an answer picks, when it is one of options.
 func withoutPick(text string, options int) string {
-	if options == 0 {
-		return text
-	}
-	if m := leadingPickRe.FindStringSubmatchIndex(text); m != nil && int(text[m[2]]-'0') <= options {
-		return text[:m[2]] + text[m[3]:]
-	}
-	if nums := numberRe.FindAllStringIndex(text, -1); len(nums) == 1 && len(strings.Fields(text)) <= 3 {
-		if n := text[nums[0][0]:nums[0][1]]; len(n) == 1 && int(n[0]-'0') <= options && n != "0" {
-			return text[:nums[0][0]] + text[nums[0][1]:]
+	for _, re := range []*regexp.Regexp{leadingPickRe, lastPickRe} {
+		if m := re.FindStringSubmatchIndex(text); m != nil && int(text[m[2]]-'0') <= options {
+			return text[:m[2]] + text[m[3]:]
 		}
 	}
 	return text

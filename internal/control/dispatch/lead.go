@@ -494,7 +494,12 @@ func (c *Conductor) consumeLead(ctx context.Context, t config.Tenant, task bookd
 	lbl := c.labelsOf(ctx, task)
 	text := replyWithOptions(reply, lbl) + duplicateText(dup, lbl) + pathsNote
 	// The transcript reads `text`, so the reply is not stored through appendEvent's `note`.
-	payload, _ := json.Marshal(map[string]string{"text": text}) //nolint:errchkjson // a string map always encodes
+	// `options` counts the card's options, so the coverage check knows an answer that picks one.
+	fields := map[string]any{"text": text}
+	if len(reply.Options) > 0 {
+		fields["options"] = len(reply.Options)
+	}
+	payload, _ := json.Marshal(fields) //nolint:errchkjson // a map of a string and an int always encodes
 	if err := recordJobEvent(ctx, q, task, job.ID, eventLeadReply, "lead", payload); err != nil {
 		return err
 	}

@@ -151,4 +151,23 @@ func TestADependencyWithoutARecordEscalatesWhenLeadCannotAnswer(t *testing.T) {
 	if r.task.State != string(flow.Escalated) || len(cards) != 1 || !strings.Contains(cards[0].Text, "github.com/example/flags") {
 		t.Fatalf("task in %s, cards %+v", r.task.State, cards)
 	}
+	// Review of #590: Continue must not start Builder from the kept patch with the same dependency.
+	if r.countEvents("builder.kept") > 0 && r.countEvents("builder.kept_cleared") == 0 {
+		t.Fatal("the escalated task keeps the patch that adds the dependency")
+	}
+}
+
+// Review of #590: a long list of packages must not cut the instruction to Lead.
+func TestManyDependenciesKeepTheAskToLead(t *testing.T) {
+	r := researchRig(t)
+	var found []bookdb.AddFindingParams
+	for i := range 12 {
+		found = append(found, noRecord("@example-scope/a-rather-long-package-name-"+strings.Repeat("x", i+1)))
+	}
+	r.finish(r.patchFor("package.json", "{}\n"), found...)
+	r.advance()
+	r.advance()
+	if p := string(r.leadJob().Payload); !strings.Contains(p, "return it in `documents`") {
+		t.Fatalf("the ask was cut: %s", p)
+	}
 }

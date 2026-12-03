@@ -18,7 +18,7 @@ func TestAnOptionPickIsNotAnOwnerNumber(t *testing.T) {
 		p, _ := json.Marshal(map[string]string{"text": text})
 		return bookdb.BookEvent{Kind: kind, Payload: p}
 	}
-	card := ev("lead.reply", "Which export?\n1. CSV only (recommended)\n2. CSV and PDF")
+	card := bookdb.BookEvent{Kind: "lead.reply", Payload: []byte(`{"text":"Which export?\n1. CSV only (recommended)\n2. CSV and PDF","options":2}`)}
 	spec := json.RawMessage(`{"title":"feat: export CSV","goal":"Export the report as CSV.","acceptance_criteria":[{"id":"AC-1","given":"a","when":"b","then":"c"}],"tasks":[{"id":"T-1","title":"t"}]}`)
 	cases := []struct {
 		answer string
@@ -31,6 +31,9 @@ func TestAnOptionPickIsNotAnOwnerNumber(t *testing.T) {
 		{"3, keep 3 rows", "3"},              // no option 3: both stay numbers
 		{"1.2 of the guide is wrong", "1.2"}, // a section, not a pick
 		{"15 rows", "15"},
+		{"2% max", "2%"},      // a value, not a pick (review of #590)
+		{"1-2 days", "1|2"},   // a range, not a pick
+		{"limit 2 rows", "2"}, // the number does not end the answer
 	}
 	for _, c := range cases {
 		owner := dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), card, ev("owner_message", c.answer)})
@@ -38,8 +41,13 @@ func TestAnOptionPickIsNotAnOwnerNumber(t *testing.T) {
 			t.Errorf("%q: misses %q, want %q", c.answer, got, c.want)
 		}
 	}
-	// Without a card with options, a leading number is the owner's value.
-	owner := dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), ev("lead.reply", "Which export?"), ev("owner_message", "1 — да")})
+	// Only the first answer after the card is a pick; a later message keeps its number.
+	owner := dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), card, ev("owner_message", "1"), ev("owner_message", "2 — retries max")})
+	if got := dispatch.CoverageMisses(owner, spec); strings.Join(got, "|") != "2" {
+		t.Errorf("a later message: misses %q, want 2", got)
+	}
+	// A Lead reply with a numbered list in its text but no options is no card to pick from.
+	owner = dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), ev("lead.reply", "Steps:\n1. read\n2. write"), ev("owner_message", "1 — да")})
 	if got := dispatch.CoverageMisses(owner, spec); strings.Join(got, "|") != "1" {
 		t.Errorf("no options: misses %q, want 1", got)
 	}

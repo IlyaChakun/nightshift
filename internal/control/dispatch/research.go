@@ -103,11 +103,14 @@ func (c *Conductor) stopForResearch(ctx context.Context, t config.Tenant, task b
 			deps = append(deps, dep)
 		}
 	}
-	ask := "the patch adds dependencies that no ADR lists by their exact names under \"Considered Options\": " + strings.Join(deps, "; ") +
-		". Write or update the ADR yourself, return it in `documents`, and name each package exactly as the manifest does"
+	// The instruction first: backToLead cuts the ask at maxAskRunes, and a long list must not cut it.
+	ask := "write or update the ADR yourself, return it in `documents`, and name under \"Considered Options\" each package exactly as its manifest does; no ADR names these: " +
+		strings.Join(deps, "; ")
 	if back, err := c.backToLead(ctx, t, task, job, needsResearchPrefix+" "+ask); back || err != nil {
 		return err
 	}
+	// Continue must not start Builder from the kept patch that holds the same dependency.
+	c.dropKept(ctx, task)
 	return c.escalate(ctx, t, task, job, flow.Escalate, "Builder added dependencies that no ADR lists by name ("+bounded(strings.Join(deps, "; "), 300)+
 		"); revisit the spec so Lead records the choice, or cancel")
 }

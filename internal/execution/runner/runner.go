@@ -82,6 +82,24 @@ type Runner struct {
 	Wait      time.Duration
 	Heartbeat time.Duration // zero means 30 seconds
 	Log       *slog.Logger
+	// Drain, once closed, lets the running job finish and stops claiming new ones; the loop then
+	// logs DrainedMsg and waits for ctx. An upgrade drains the old worker before the new one
+	// starts, so no job is cut off (ADR 0036). Nil never drains.
+	Drain <-chan struct{}
+}
+
+// DrainedMsg is the log message of a drained worker: no job runs and none will be claimed.
+// deploy/upgrade.sh and scripts/stable.sh wait for it.
+const DrainedMsg = "worker drained"
+
+// draining reports whether Drain is closed.
+func (r *Runner) draining() bool {
+	select {
+	case <-r.Drain:
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *Runner) log() *slog.Logger {
@@ -91,11 +109,16 @@ func (r *Runner) log() *slog.Logger {
 	return slog.Default()
 }
 
-// Loop runs jobs until ctx ends. A failure of one job never stops the loop; a failure of
+// Loop runs jobs until ctx ends or Drain closes. A failure of one job never stops the loop; a failure of
 // the jobs API is retried after a pause.
 func (r *Runner) Loop(ctx context.Context) error {
 	r.sweep(ctx)
 	for ctx.Err() == nil {
+		if r.draining() {
+			r.log().InfoContext(ctx, DrainedMsg, "worker", r.WorkerID)
+			<-ctx.Done()
+			return nil
+		}
 		ran, err := r.RunOne(ctx)
 		if err != nil {
 			r.log().ErrorContext(ctx, "runner", "error", err)
@@ -103,6 +126,7 @@ func (r *Runner) Loop(ctx context.Context) error {
 		if err != nil || !ran {
 			select {
 			case <-ctx.Done():
+			case <-r.Drain:
 			case <-time.After(pause(err)):
 			}
 		}

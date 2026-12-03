@@ -14,6 +14,9 @@ for dir in "$state" "$secrets"; do
   }
 done
 project=nightshift-stable
+# How long a switch waits for the old worker to finish its running job (ADR 0036).
+drain_timeout=${NIGHTSHIFT_DRAIN_SECONDS:-3600}
+drain_poll=${NIGHTSHIFT_DRAIN_POLL_SECONDS:-5}
 
 die() {
   echo "stable: $*" >&2
@@ -22,7 +25,7 @@ die() {
 
 usage() {
   cat >&2 <<'USAGE'
-usage: scripts/stable.sh up <tag>              build the tag, start it and run doctor
+usage: scripts/stable.sh up <tag>              build the tag, drain the old worker, start it and run doctor
        scripts/stable.sh compose <args>...     docker compose on the running release
        scripts/stable.sh current               print the running tag
 USAGE
@@ -71,6 +74,37 @@ export_tag() {
   ln -sfn "$secrets" "$dir/deploy/secrets"
 }
 
+# drain <tag>: the worker of the running release finishes its job and claims no new one, so the
+# switch cuts no job off (ADR 0036). A release without drain, a stopped worker or a job past
+# drain_timeout is switched as before: a job cut off goes back to the queue when its lease ends.
+drain() {
+  local tag=$1 since waited=0
+  grep -qs 'worker drained' "$state/releases/$tag/internal/execution/runner/runner.go" || {
+    echo "stable: $tag cannot drain its worker; a running job is cut off and retried"
+    return 0
+  }
+  [[ -n $(compose "$tag" ps -q --status running worker 2>/dev/null) ]] || return 0
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  compose "$tag" kill -s SIGUSR1 worker >/dev/null || {
+    echo "stable: the worker of $tag did not take the drain signal"
+    return 0
+  }
+  echo "stable: draining the worker of $tag (up to ${drain_timeout}s for its running job)"
+  until compose "$tag" logs --no-log-prefix --since "$since" worker 2>/dev/null | grep '"msg":"worker drained"' >/dev/null; do
+    # Not grep -q: it would close the pipe early, and pipefail would read that as not found.
+    if ((waited >= drain_timeout)); then
+      echo "stable: the worker of $tag is still busy after ${drain_timeout}s; its job is cut off and retried"
+      break
+    fi
+    sleep "$drain_poll"
+    waited=$((waited + drain_poll))
+  done
+  # A drained worker claims nothing until it restarts, and up does not recreate a container whose
+  # image and config did not change, so it is stopped here and up starts it again.
+  compose "$tag" stop worker >/dev/null
+  echo "stable: the worker of $tag is stopped"
+}
+
 up() {
   local tag=$1 previous="" i
   [[ $tag =~ ^[A-Za-z0-9._-]+$ ]] || die "a tag may hold letters, digits, dots, dashes and underscores"
@@ -86,7 +120,10 @@ up() {
   # current tag must be built again before anything recreates a container.
   compose "$tag" build ||
     die "build of $tag failed${previous:+; restore the images with: scripts/stable.sh up $previous}"
-  if [[ -n $previous && $previous != "$tag" ]]; then echo "$previous" >"$state/previous"; fi
+  if [[ -n $previous && $previous != "$tag" ]]; then
+    drain "$previous"
+    echo "$previous" >"$state/previous"
+  fi
   echo "$tag" >"$state/current"
   if [[ -f $state/previous ]]; then
     echo "stable: to go back: scripts/stable.sh up $(cat "$state/previous")"

@@ -1,0 +1,125 @@
+package deploy_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// stableRepo runs scripts/stable.sh against a temporary repository with a tag `new`, a running
+// release `old` and a docker stand-in that logs every call.
+type stableRepo struct {
+	t                     *testing.T
+	dir, state, bin, logf string
+}
+
+func newStableRepo(t *testing.T, oldDrains bool) *stableRepo {
+	t.Helper()
+	r := &stableRepo{t: t, dir: t.TempDir(), state: t.TempDir(), bin: t.TempDir()}
+	r.logf = filepath.Join(t.TempDir(), "calls")
+	script, err := os.ReadFile("../scripts/stable.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, r.dir, "scripts/stable.sh", string(script))
+	write(t, r.dir, "deploy/docker-compose.yml", "services: {}\n")
+	write(t, r.dir, "deploy/secrets/token", "x")
+	write(t, r.state, "config/instance.yaml", "name: t\n")
+	write(t, r.state, "env", "")
+	write(t, r.state, "current", "old\n")
+	runner := "package runner\n"
+	if oldDrains {
+		runner += "const DrainedMsg = \"worker drained\"\n"
+	}
+	write(t, r.state, "releases/old/internal/execution/runner/runner.go", runner)
+	// docker: the worker runs; its log says it is drained from the second read on ($DRAIN_AFTER).
+	write(t, r.bin, "docker", `#!/bin/sh
+echo "docker $*" >>"$CALLS"
+case "$*" in
+*"ps -q --status running worker"*) echo c1 ;;
+*" logs "*)
+  n=$(grep -c ' logs ' "$CALLS")
+  [ "$n" -lt "${DRAIN_AFTER:-2}" ] || echo '{"level":"INFO","msg":"worker drained"}' ;;
+esac
+`)
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"add", "."},
+		{"-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "init"},
+		{"tag", "new"},
+	} {
+		if out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", r.dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments in a temporary repository
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	return r
+}
+
+func write(t *testing.T, root, name, body string) {
+	t.Helper()
+	path := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o700); err != nil { //nolint:gosec // G306: the test runs these scripts
+		t.Fatal(err)
+	}
+}
+
+func (r *stableRepo) up(env ...string) (string, string, error) {
+	r.t.Helper()
+	cmd := exec.CommandContext(r.t.Context(), "bash", filepath.Join(r.dir, "scripts/stable.sh"), "up", "new")                              //nolint:gosec // the script under test
+	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.state, "NIGHTSHIFT_STABLE_SECRETS="+filepath.Join(r.dir, "deploy/secrets"), //nolint:forbidigo // the script needs the test's PATH with the stand-in first
+		"PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.logf, "NIGHTSHIFT_DRAIN_POLL_SECONDS=0") //nolint:forbidigo // as above
+	cmd.Env = append(cmd.Env, env...)
+	out, err := cmd.CombinedOutput()
+	calls, _ := os.ReadFile(r.logf)
+	return string(out), string(calls), err
+}
+
+// at is the position of the first call that holds s, or -1.
+func at(calls, s string) int { return strings.Index(calls, s) }
+
+// The old worker finishes its job before the new release starts, so a switch cuts no job off
+// (ADR 0036). The drained worker is stopped, because up would not recreate an unchanged container.
+func TestASwitchDrainsTheOldWorkerFirst(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	out, calls, err := r.up()
+	if err != nil {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+	build, kill := at(calls, " build"), at(calls, "kill -s SIGUSR1 worker")
+	stop, up := at(calls, "stop worker"), at(calls, "up -d --remove-orphans")
+	if build < 0 || kill < build || stop < kill || up < stop {
+		t.Fatalf("want build, drain signal, stop, up in that order:\n%s", calls)
+	}
+	if !strings.Contains(calls, filepath.Join(r.state, "releases/old/deploy/docker-compose.yml")+" --profile obs --profile deploy kill") {
+		t.Errorf("the drain did not go to the old release:\n%s", calls)
+	}
+	if strings.Count(calls, " logs ") != 2 || !strings.Contains(out, "is stopped") {
+		t.Errorf("the switch did not wait for the drained line:\n%s\n%s", out, calls)
+	}
+}
+
+// A job past the drain timeout is cut off as before; the switch goes on.
+func TestADrainPastItsTimeoutStillSwitches(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	out, calls, err := r.up("DRAIN_AFTER=99", "NIGHTSHIFT_DRAIN_SECONDS=0")
+	if err != nil || !strings.Contains(out, "still busy") || at(calls, "up -d") < at(calls, "stop worker") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}
+
+// A release from before drain would end on the signal, so it gets none.
+func TestAReleaseWithoutDrainGetsNoSignal(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, false)
+	out, calls, err := r.up()
+	if err != nil || strings.Contains(calls, "SIGUSR1") || !strings.Contains(out, "cannot drain") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}

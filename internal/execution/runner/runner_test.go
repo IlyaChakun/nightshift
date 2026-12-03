@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,11 +33,13 @@ type jobs struct {
 	completed []jobsapi.CompleteRequest
 	beat      func(context.Context) error // the heartbeat's answer; nil accepts every heartbeat
 	refuse    string                      // an event kind the jobs API refuses
+	claims    int                         // Claim calls
 }
 
 func (j *jobs) Claim(context.Context, string, time.Duration) (jobsapi.ClaimResponse, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.claims++
 	if j.next == nil {
 		return jobsapi.ClaimResponse{}, nil
 	}
@@ -842,6 +845,80 @@ func TestAttemptsOfOneJobKeepTheirOwnCheckoutAndPatch(t *testing.T) {
 	if len(q.completed) != 2 || q.completed[0].PatchPath == q.completed[1].PatchPath {
 		t.Fatalf("patch paths: %+v", q.completed)
 	}
+}
+
+// A drain that comes while a job runs lets the job finish and deliver its result, then the worker
+// claims nothing more and logs that it is drained (ADR 0036).
+func TestADrainedWorkerFinishesItsJobAndClaimsNoMore(t *testing.T) {
+	t.Parallel()
+	drain := make(chan struct{})
+	var logs strings.Builder
+	var mu sync.Mutex
+	r, q := fixture(t, agent{out: `{"summary":"ok"}`, peek: func(harness.RunRequest) { close(drain) }})
+	r.Drain = drain
+	r.Log = slog.New(slog.NewJSONHandler(&lockedWriter{w: &logs, mu: &mu}, nil))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- r.Loop(ctx) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		mu.Lock()
+		drained := strings.Contains(logs.String(), runner.DrainedMsg)
+		mu.Unlock()
+		if drained {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no %q in the log: %s", runner.DrainedMsg, logs.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	q.mu.Lock()
+	q.next = &jobsapi.ClaimResponse{JobID: "8", JobToken: "tok", Job: jobsapi.Job{Tenant: "example-solo", TaskID: "4", Role: "builder"}}
+	q.mu.Unlock()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.completed) != 1 || q.completed[0].ExitReason != "done" {
+		t.Fatalf("the running job did not finish cleanly: %+v", q.completed)
+	}
+	if q.claims != 1 || q.next == nil {
+		t.Fatalf("a drained worker claimed again: %d claims", q.claims)
+	}
+}
+
+// A worker drained before its first claim takes no job.
+func TestAWorkerDrainedAtStartClaimsNothing(t *testing.T) {
+	t.Parallel()
+	drain := make(chan struct{})
+	close(drain)
+	r, q := fixture(t, agent{out: `{"summary":"ok"}`})
+	r.Drain = drain
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := r.Loop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if q.claims != 0 {
+		t.Fatalf("claims: %d, want 0", q.claims)
+	}
+}
+
+// lockedWriter lets a test read a log that the loop's goroutine writes.
+type lockedWriter struct {
+	w  *strings.Builder
+	mu *sync.Mutex
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // A checkout that a crashed run left is gone before the worker takes its first job.

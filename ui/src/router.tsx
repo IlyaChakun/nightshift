@@ -11,12 +11,17 @@ import {
 } from "@tanstack/react-router";
 import { $api } from "./api";
 import { Activity } from "./routes/activity";
+import { Agents } from "./routes/agents";
 import { Decisions } from "./routes/decisions";
 import { Health } from "./routes/health";
+import { Memory } from "./routes/memory";
 import { Overview } from "./routes/overview";
+import { Rules } from "./routes/rules";
 import { Spend } from "./routes/spend";
 import { Task } from "./routes/task";
 import { Tasks } from "./routes/tasks";
+import { Tenants } from "./routes/tenants";
+import { Tools } from "./routes/tools";
 
 function Shell() {
   const { data } = $api.useQuery("get", "/api/v1/tenants");
@@ -60,6 +65,21 @@ function Shell() {
               </Link>
               <Link to="/t/$tenant/health" params={{ tenant }}>
                 Health
+              </Link>
+              <Link to="/t/$tenant/memory" params={{ tenant }} search={{}}>
+                Memory
+              </Link>
+              <Link to="/t/$tenant/rules" params={{ tenant }}>
+                Rules
+              </Link>
+              <Link to="/t/$tenant/agents" params={{ tenant }}>
+                Agents
+              </Link>
+              <Link to="/t/$tenant/tools" params={{ tenant }}>
+                Tools
+              </Link>
+              <Link to="/t/$tenant/tenants" params={{ tenant }}>
+                Tenants
               </Link>
             </nav>
           </>
@@ -125,6 +145,18 @@ const spendRoute = createRoute({
   component: Spend,
 });
 const healthRoute = createRoute({ getParentRoute: () => tenantRoute, path: "health", component: Health });
+const memoryRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "memory",
+  validateSearch: (s: Record<string, unknown>): { q?: string } => ({
+    q: typeof s.q === "string" && s.q.trim() !== "" ? s.q.slice(0, 200) : undefined,
+  }),
+  component: Memory,
+});
+const rulesRoute = createRoute({ getParentRoute: () => tenantRoute, path: "rules", component: Rules });
+const agentsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "agents", component: Agents });
+const toolsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tools", component: Tools });
+const tenantsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tenants", component: Tenants });
 const taskRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tasks/$task", component: Task });
 
 const routeTree = rootRoute.addChildren([
@@ -137,6 +169,11 @@ const routeTree = rootRoute.addChildren([
     decisionsRoute,
     spendRoute,
     healthRoute,
+    memoryRoute,
+    rulesRoute,
+    agentsRoute,
+    toolsRoute,
+    tenantsRoute,
   ]),
 ]);
 

@@ -1,7 +1,7 @@
 # Check a Verifier finding after job completion and dispatch
 
-Where: stack
-Status: pending
+Where: ci
+Status: passed 2026-12-03 in CI (job `stack`, A06a checks, PR #603): a Verifier return with one blocking finding (rule `a06a.demo`, path, lines 1 to 2, fingerprint) left one finding row with those fields right after job completion and the same single row after dispatch; the next Builder job carried the finding. Not covered: a real Verifier model producing the finding.
 
 Source: [A06a](../plan/phase-5/A06a-single-verifier-finding-writer.md) and [audit #337](https://github.com/IlyaChakun/nightshift/pull/337).
 

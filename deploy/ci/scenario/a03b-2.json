@@ -1,0 +1,6 @@
+{
+  "status": "done",
+  "summary": "Adds docs/guides/a03b-fault-2.md.",
+  "changed_files": ["docs/guides/a03b-fault-2.md"],
+  "tests": { "added": [], "runs": [{ "command": "true", "passed": true }] }
+}

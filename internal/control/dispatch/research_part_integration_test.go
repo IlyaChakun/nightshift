@@ -212,6 +212,25 @@ func TestThePullRequestOpensWithTheIntent(t *testing.T) {
 	}
 }
 
+// Builder's handoff decisions reach the pull request under "Technical decisions" (K10a), so a
+// choice a later change must respect is not kept in the book alone.
+func TestThePullRequestListsBuildersDecisions(t *testing.T) {
+	r := newRig(t)
+	r.say("task_created", "Add a feature")
+	r.advance()
+	r.finish(r.patchFor("feature.txt", "done\n"))
+	result := `{"status":"done","summary":"Adds the feature.","changed_files":["feature.txt"],` +
+		`"handoff":{"done":["feature"],"decisions":["No money library: math/big, because amounts round once"]}}`
+	if _, err := r.c.Pool.Exec(t.Context(), `UPDATE book.jobs SET result = $2 WHERE id = $1`, r.lastJob().ID, []byte(result)); err != nil {
+		t.Fatal(err)
+	}
+	r.advance()
+	want := "Intent: Add a feature\n\nAdds the feature.\n\nTechnical decisions:\n- No money library: math/big, because amounts round once"
+	if pr, ok := r.twin.PR("example/app", int(r.task.PrNumber.Int32)); !ok || pr.Body != want {
+		t.Fatalf("pull request body %q, want %q", pr.Body, want)
+	}
+}
+
 // A task without a spec takes its intent from the first line of the owner's request.
 func TestAnIntentWithoutASpecIsTheRequest(t *testing.T) {
 	r := newRig(t)

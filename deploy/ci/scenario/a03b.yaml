@@ -1,0 +1,22 @@
+# A03b and A06a: the first Verifier turn returns the task with one blocking finding and raises the
+# blast radius; the check refuses the `review.raised` write. The second Builder patch is independent
+# of the first (a new file), so it applies whether or not the first branch is kept.
+given: { tenant: example-ci }
+steps:
+  - agent: { role: builder, patch: a03b-1.patch, result: a03b-1.json }
+  - agent:
+      role: verifier
+      result:
+        verdict: return
+        summary: "The guide needs a second line."
+        raise_blast_radius: { level: high, reason: "the fault check raises the risk" }
+        findings:
+          - rule_id: a06a.demo
+            category: docs
+            severity: block
+            layer_caught: L5
+            message: "The guide has no second line."
+            location: { path: docs/guides/a03b-fault-1.md, start_line: 1, end_line: 2 }
+            fingerprint: "f:a06a-demo"
+  - agent: { role: builder, patch: a03b-2.patch, result: a03b-2.json }
+  - agent: { role: verifier, result: { verdict: pass, summary: "Fixed." } }

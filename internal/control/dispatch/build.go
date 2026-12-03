@@ -178,7 +178,7 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		}
 		return c.escalate(ctx, t, task, job, flow.Escalate, why)
 	}
-	head, err := c.push(ctx, task, job, patch, res.Summary)
+	head, err := c.push(ctx, task, job, patch, res.Summary, decisionsSection(res.Handoff))
 	var protected = errors.Is(err, policy.ErrProtected)
 	if protected {
 		return c.rejectProtected(ctx, q, t, task, job, res.Handoff, err)
@@ -400,8 +400,9 @@ func isPatchPath(p string) bool {
 }
 
 // push applies the patch to the job's base in nightshift's own clone, stores it as the
-// task's branch, pushes it and opens the draft pull request the first time.
-func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, patch []byte, summary string) (string, error) {
+// task's branch, pushes it and opens the draft pull request the first time, with the
+// decisions section of the round that opens it.
+func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.BookJob, patch []byte, summary, decisions string) (string, error) {
 	var payload jobsapi.Job
 	if err := json.Unmarshal(job.Payload, &payload); err != nil {
 		return "", fmt.Errorf("conductor: job %d payload: %w", job.ID, err)
@@ -426,7 +427,7 @@ func (c *Conductor) push(ctx context.Context, task bookdb.BookTask, job bookdb.B
 		return head, nil
 	}
 	ref, err := c.Forge.OpenPR(ctx, codehost.OpenPR{
-		Repo: task.Repo, Head: branchOf(task), Base: c.base(), Title: name, Body: prBody(c.intentLine(ctx, task), summary), Draft: true,
+		Repo: task.Repo, Head: branchOf(task), Base: c.base(), Title: name, Body: prBody(c.intentLine(ctx, task), summary, decisions), Draft: true,
 	})
 	if err != nil {
 		return "", fmt.Errorf("conductor: open pull request: %w", err)

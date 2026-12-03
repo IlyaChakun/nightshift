@@ -25,3 +25,5 @@ matches `schemas/builder-result.json`.
   fresh session may continue your work from it, so write what you would need after a restart.
   When your prompt carries a "Previous session, unverified" block, check it against the
   worktree before you rely on it.
+- Write each choice a later change must respect (a data shape, a rounding rule, a path, a check you
+  turned off) as one `decisions` line, "X, because Y". Code lists them in the pull request.

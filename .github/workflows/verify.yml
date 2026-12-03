@@ -23,6 +23,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       stack: ${{ steps.diff.outputs.stack }}
+      ui: ${{ steps.diff.outputs.ui }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,6 +56,14 @@ jobs:
             stack=true
           fi
           echo "stack=$stack" >> "$GITHUB_OUTPUT"
+          # The web UI (job `ui`) runs when its sources, its contract or its Node pin change.
+          ui=false
+          if [ "$EVENT" != pull_request ] || [ -z "$BASE" ]; then
+            ui=true
+          elif git diff --name-only --no-renames "$BASE" HEAD | grep -qE '^(ui/|schemas/readapi\.yaml|mise\.(toml|lock)|\.github/workflows/verify\.yml)'; then
+            ui=true
+          fi
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -230,8 +239,24 @@ jobs:
       - run: sudo sh -c 'printf twin-token > deploy/secrets/github_token'
       - run: make smoke
 
+  ui:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node # only what this job runs
+      - run: cd ui && npm ci --ignore-scripts && npx playwright install --with-deps chromium
+      - run: make ui-verify
+
   ci-ok:
-    needs: [changes, lint, test, checks, engine, stack]
+    needs: [changes, lint, test, checks, engine, stack, ui]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

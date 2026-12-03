@@ -10,7 +10,7 @@ MISE_PATHS := $(shell mise bin-paths 2>/dev/null | tr '\n' ':')
 export PATH := $(MISE_PATHS)$(PATH)
 endif
 
-.PHONY: verify tools sql-lint docker-lint fmt gen-check generate lint test engine-test vuln secrets docs ci-lint repo-check drill smoke
+.PHONY: ui-verify verify tools sql-lint docker-lint fmt gen-check generate lint test engine-test vuln secrets docs ci-lint repo-check drill smoke
 
 ## verify: everything that must be green before a PR leaves draft
 verify: tools fmt gen-check repo-check sql-lint docker-lint lint test vuln secrets docs ci-lint
@@ -87,6 +87,12 @@ ci-lint:
 
 repo-check:
 	./scripts/repo-check.sh
+
+## ui-verify: the web UI's lint, types, generated client and screen tests (needs Node from mise.toml); CI runs it when ui/ or schemas/readapi.yaml changes
+ui-verify:
+	cd ui && { [ -d node_modules ] || npm ci --ignore-scripts; }
+	cd ui && npm run lint && npm run typecheck && npm run gen:check
+	cd ui && { [ -n "$$PLAYWRIGHT_CHROMIUM_EXECUTABLE" ] || npx playwright install chromium; } && npm run test:e2e
 
 ## drill: the live Done checks of phases 1 and 2 on a throwaway compose project (needs Docker; not part of verify)
 drill:

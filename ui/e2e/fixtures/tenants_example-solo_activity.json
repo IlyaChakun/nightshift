@@ -1,0 +1,19 @@
+{
+  "events": [
+    {
+      "at": "2026-12-01T10:00:00Z",
+      "who": "lead",
+      "what": "spec ready",
+      "task": {
+        "id": 7,
+        "title": "Add a health page"
+      }
+    },
+    {
+      "at": "2026-12-01T09:00:00Z",
+      "who": "owner",
+      "what": "idea: add a health page"
+    }
+  ]
+}
+

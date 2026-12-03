@@ -1,0 +1,56 @@
+{
+  "days": 7,
+  "total": {
+    "name": "all",
+    "cost_usd": 4.5,
+    "tokens": 120000,
+    "jobs": 9
+  },
+  "by_day": [
+    {
+      "name": "2026-12-01",
+      "cost_usd": 4.5,
+      "tokens": 120000,
+      "jobs": 9
+    }
+  ],
+  "by_role": [
+    {
+      "name": "builder",
+      "cost_usd": 4.5,
+      "tokens": 120000,
+      "jobs": 9
+    }
+  ],
+  "by_model": [
+    {
+      "name": "claude-sonnet-5-5",
+      "cost_usd": 4.5,
+      "tokens": 120000,
+      "jobs": 9
+    }
+  ],
+  "by_tenant": [
+    {
+      "name": "example-solo",
+      "cost_usd": 4.5,
+      "tokens": 120000,
+      "jobs": 9
+    }
+  ],
+  "by_task": [
+    {
+      "name": "example-solo: Add a health page",
+      "cost_usd": 4.5,
+      "tokens": 120000,
+      "jobs": 9
+    }
+  ],
+  "shipped": {
+    "tasks": 2,
+    "median_usd": 2.25,
+    "lost_tasks": 1,
+    "lost_usd": 0.5
+  }
+}
+

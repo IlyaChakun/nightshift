@@ -94,6 +94,37 @@ func (fake) Search(_ context.Context, tenant, _ string) ([]readapi.Found, error)
 	return []readapi.Found{{Title: "Add a health page", Kind: "task_outcome", Quote: "Shipped.", At: at}}, nil
 }
 
+func (fake) Activity(_ context.Context, tenant string, _ readapi.ActivityQuery) (readapi.ActivityPage, error) {
+	if tenant != "example-solo" {
+		return readapi.ActivityPage{}, readapi.ErrNotFound
+	}
+	return readapi.ActivityPage{Events: []readapi.ActivityEvent{
+		{At: at, Who: "lead", What: "spec ready", Task: &readapi.TaskRef{ID: 7, Title: "Add a health page"}},
+		{At: at.Add(-time.Hour), Who: "owner", What: "idea: add a health page"},
+	}}, nil
+}
+
+func (fake) Decisions(_ context.Context, tenant string, _ time.Time) (readapi.DecisionsView, error) {
+	if tenant != "example-solo" {
+		return readapi.DecisionsView{}, readapi.ErrNotFound
+	}
+	return readapi.DecisionsView{
+		Decisions: []readapi.DecisionLine{{At: at, Task: readapi.TaskRef{ID: 7, Title: "Add a health page"}, Who: "owner", What: "approve", From: "spec", To: "queued", Link: "https://example.test/example/app/pull/12"}},
+		Digest:    &readapi.DigestView{Text: "Morning digest", At: at},
+	}, nil
+}
+
+func (fake) Spend(_ context.Context, _ time.Time, days int) (readapi.Spend, error) {
+	line := readapi.SpendLine{Name: "builder", CostUSD: 4.5, Tokens: 120000, Jobs: 9}
+	return readapi.Spend{
+		Days: days, Total: readapi.SpendLine{Name: "all", CostUSD: 4.5, Tokens: 120000, Jobs: 9},
+		ByDay: []readapi.SpendLine{{Name: "2026-12-01", CostUSD: 4.5, Tokens: 120000, Jobs: 9}}, ByRole: []readapi.SpendLine{line},
+		ByModel: []readapi.SpendLine{{Name: "claude-sonnet-5-5", CostUSD: 4.5, Tokens: 120000, Jobs: 9}}, ByTenant: []readapi.SpendLine{{Name: "example-solo", CostUSD: 4.5, Tokens: 120000, Jobs: 9}},
+		ByTask:  []readapi.SpendLine{{Name: "example-solo: Add a health page", CostUSD: 4.5, Tokens: 120000, Jobs: 9}},
+		Shipped: readapi.Shipped{Tasks: 2, MedianUSD: 2.25, LostTasks: 1, LostUSD: 0.5},
+	}, nil
+}
+
 func handler(t *testing.T) http.Handler {
 	t.Helper()
 	h, err := readapi.New(fake{}, token)
@@ -156,13 +187,17 @@ func TestEveryOtherMethodIs405(t *testing.T) {
 func TestProblems(t *testing.T) {
 	h := handler(t)
 	for path, want := range map[string]int{
-		"/api/v1/tenants/example-solo/tasks?days=0":  400,
-		"/api/v1/tenants/example-solo/tasks?days=31": 400,
-		"/api/v1/tenants/other/tasks":                404,
-		"/api/v1/tenants/example-solo/tasks/x":       400,
-		"/api/v1/tenants/example-solo/tasks/8":       404,
-		"/api/v1/tenants/example-solo/search":        400,
-		"/api/v1/tenants/other/overview":             404,
+		"/api/v1/tenants/example-solo/tasks?days=0":       400,
+		"/api/v1/tenants/example-solo/tasks?days=31":      400,
+		"/api/v1/tenants/other/tasks":                     404,
+		"/api/v1/tenants/example-solo/tasks/x":            400,
+		"/api/v1/tenants/example-solo/tasks/8":            404,
+		"/api/v1/tenants/example-solo/search":             400,
+		"/api/v1/tenants/example-solo/activity?group=x":   400,
+		"/api/v1/tenants/example-solo/activity?before=-1": 400,
+		"/api/v1/tenants/example-solo/decisions?days=99":  400,
+		"/api/v1/spend?days=0":                            400,
+		"/api/v1/tenants/other/overview":                  404,
 	} {
 		w := do(h, "GET", path, token)
 		if w.Code != want || w.Header().Get("Content-Type") != "application/problem+json" {
@@ -233,6 +268,7 @@ var schemaOf = map[string]string{
 	"/api/v1/tenants/example-solo/tasks": "TaskList", "/api/v1/tenants/example-solo/tasks/7": "TaskDetail",
 	"/api/v1/tenants/example-solo/overview": "Overview", "/api/v1/tenants/example-solo/health": "Health",
 	"/api/v1/tenants/example-solo/memory": "Memory", "/api/v1/tenants/example-solo/search?q=health": "SearchResult",
+	"/api/v1/tenants/example-solo/activity": "Activity", "/api/v1/tenants/example-solo/decisions": "Decisions", "/api/v1/spend": "Spend",
 }
 
 // TestResponsesMatchContractAndFixtures validates every response against the contract and keeps

@@ -32,3 +32,83 @@ FROM book.documents
 WHERE tenant = ANY(@tenants::text[]) AND kind = @kind AND visibility = 'all' AND status <> 'superseded'
 ORDER BY created_at DESC, id DESC
 LIMIT @max_rows;
+
+-- ListEventsPage is one page of a tenant's events, newest first, keyset on id: before is the
+-- last id of the previous page (0 for the first), task 0 means any task, no patterns any kind.
+-- name: ListEventsPage :many
+SELECT * FROM book.events
+WHERE tenant = @tenant AND (@before::bigint = 0 OR id < @before) AND (@task::bigint = 0 OR task_id = @task)
+  AND (coalesce(cardinality(@patterns::text[]), 0) = 0 OR kind LIKE ANY(@patterns::text[]))
+ORDER BY id DESC
+LIMIT @max_rows;
+
+-- TaskTitles names the tasks of a tenant by id.
+-- name: TaskTitles :many
+SELECT id, title FROM book.tasks WHERE tenant = @tenant AND id = ANY(@ids::bigint[]);
+
+-- SpendByDay is the cost of jobs that ended in the window, per UTC day, for the given tenants.
+-- name: SpendByDay :many
+SELECT (j.finished_at AT TIME ZONE 'UTC')::date AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+GROUP BY 1 ORDER BY 1;
+
+-- SpendByRole is the same per role.
+-- name: SpendByRole :many
+SELECT j.role::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+GROUP BY 1 ORDER BY cost DESC;
+
+-- SpendByModel is the same per model the harness reported.
+-- name: SpendByModel :many
+SELECT coalesce(nullif(j.usage->>'model', ''), 'unknown')::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+GROUP BY 1 ORDER BY cost DESC;
+
+-- SpendByTenant is the same per tenant.
+-- name: SpendByTenant :many
+SELECT t.tenant::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+GROUP BY 1 ORDER BY cost DESC;
+
+-- SpendByTask is the twenty dearest tasks.
+-- name: SpendByTask :many
+SELECT t.id, t.tenant, t.title,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+GROUP BY t.id, t.tenant, t.title ORDER BY cost DESC LIMIT 20;
+
+-- SpendOnTasks is the median cost of a task that shipped (released or merged by the team) and
+-- what tasks that were canceled, rejected or rolled back cost, for jobs that ended in the window.
+-- name: SpendOnTasks :one
+WITH c AS (
+    SELECT t.id, t.state, coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+           EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'task.moved'
+                   AND e.payload->>'to' IN ('released', 'merged_by_team')) AS shipped
+    FROM book.tasks t JOIN book.jobs j ON j.task_id = t.id
+    WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+    GROUP BY t.id, t.state
+)
+SELECT coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost) FILTER (WHERE shipped), 0)::float8 AS median_shipped,
+       (count(*) FILTER (WHERE shipped))::bigint AS shipped_tasks,
+       coalesce(sum(cost) FILTER (WHERE NOT shipped AND state IN ('canceled', 'rejected', 'rolled_back')), 0)::float8 AS lost_cost,
+       (count(*) FILTER (WHERE NOT shipped AND state IN ('canceled', 'rejected', 'rolled_back')))::bigint AS lost_tasks
+FROM c;

@@ -1,0 +1,21 @@
+{
+  "decisions": [
+    {
+      "at": "2026-12-01T10:00:00Z",
+      "task": {
+        "id": 7,
+        "title": "Add a health page"
+      },
+      "who": "owner",
+      "what": "approve",
+      "from": "spec",
+      "to": "queued",
+      "link": "https://example.test/example/app/pull/12"
+    }
+  ],
+  "digest": {
+    "text": "Morning digest",
+    "at": "2026-12-01T10:00:00Z"
+  }
+}
+

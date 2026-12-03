@@ -11,3 +11,5 @@ The JSON read API of the web UI (ADR 0034, 0035; plan `docs/plan/ui/`). Read onl
 - No handler calls an outside service, and reads are not written as events.
 - Overview, health, memory and search read through `memory.Store` and `search.Index` as reader `door` (full text, no embedder, so no outside call); a signal the book does not hold is `recorded: false`, never probed.
 - `readapi_ro` is granted per table in migrations 00023 and later; a read of a new table needs its grant there.
+- Activity pages by `before=<last id>`, never offset; its kind groups are `groups()`. Worded and masked by `summary.BuildMaskedTimeline`, one event at a time.
+- Spend is instance-wide (`/spend`), limited to the tenants of the instance; its totals must equal `summary.Count` (tested).

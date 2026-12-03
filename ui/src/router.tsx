@@ -10,7 +10,11 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { $api } from "./api";
+import { Activity } from "./routes/activity";
+import { Decisions } from "./routes/decisions";
+import { Health } from "./routes/health";
 import { Overview } from "./routes/overview";
+import { Spend } from "./routes/spend";
 import { Task } from "./routes/task";
 import { Tasks } from "./routes/tasks";
 
@@ -45,6 +49,18 @@ function Shell() {
               <Link to="/t/$tenant/tasks" params={{ tenant }} search={{ days: 7 }}>
                 Tasks
               </Link>
+              <Link to="/t/$tenant/activity" params={{ tenant }} search={{}}>
+                Activity
+              </Link>
+              <Link to="/t/$tenant/decisions" params={{ tenant }} search={{ days: 7 }}>
+                Decisions
+              </Link>
+              <Link to="/t/$tenant/spend" params={{ tenant }} search={{ days: 7 }}>
+                Spend
+              </Link>
+              <Link to="/t/$tenant/health" params={{ tenant }}>
+                Health
+              </Link>
             </nav>
           </>
         )}
@@ -59,9 +75,11 @@ function Shell() {
 const rootRoute = createRootRoute({ component: Shell });
 
 function First() {
-  const { data } = $api.useQuery("get", "/api/v1/tenants");
+  const { data, error, isPending } = $api.useQuery("get", "/api/v1/tenants");
+  if (isPending) return <p className="muted">Loading…</p>;
+  if (error) return <p className="muted">The tenants could not be read.</p>;
   const first = data?.tenants[0];
-  if (!first) return null;
+  if (!first) return <p className="muted">No tenant is configured.</p>;
   return <Navigate to="/t/$tenant/overview" params={{ tenant: first.name }} replace />;
 }
 const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: First });
@@ -80,11 +98,46 @@ const tasksRoute = createRoute({
   }),
   component: Tasks,
 });
+const days = (s: Record<string, unknown>): { days: number } => ({
+  days: s.days === 30 || s.days === "30" ? 30 : 7,
+});
+const activityRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "activity",
+  validateSearch: (s: Record<string, unknown>): { group?: "tasks" | "lead" | "jobs" | "memory" } => ({
+    group:
+      s.group === "tasks" || s.group === "lead" || s.group === "jobs" || s.group === "memory"
+        ? s.group
+        : undefined,
+  }),
+  component: Activity,
+});
+const decisionsRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "decisions",
+  validateSearch: days,
+  component: Decisions,
+});
+const spendRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "spend",
+  validateSearch: days,
+  component: Spend,
+});
+const healthRoute = createRoute({ getParentRoute: () => tenantRoute, path: "health", component: Health });
 const taskRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tasks/$task", component: Task });
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
-  tenantRoute.addChildren([overviewRoute, tasksRoute, taskRoute]),
+  tenantRoute.addChildren([
+    overviewRoute,
+    tasksRoute,
+    taskRoute,
+    activityRoute,
+    decisionsRoute,
+    spendRoute,
+    healthRoute,
+  ]),
 ]);
 
 export const router = createRouter({ routeTree });

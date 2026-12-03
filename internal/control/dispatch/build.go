@@ -491,12 +491,19 @@ func (c *Conductor) keepable(ctx context.Context, task bookdb.BookTask, job book
 }
 
 // startFromKept starts the job from the kept work and returns the prompt line that says so.
-// Before a pull request any base will do; on an open one only the tip the work was built on,
-// so the next push never drops a commit that reached the branch since.
-func (c *Conductor) startFromKept(ctx context.Context, task bookdb.BookTask, job *jobsapi.Job) string {
+// Before a pull request the work moves onto the current base when it still applies there, so
+// the worktree and the project.yaml the job was given come from the same commit (plan item N25,
+// 2026-12-03: a tenant's task continued after an escalation ran on a commit without an instruction file
+// that project.yaml on main listed). Work that no longer applies stays on its own base. On an
+// open pull request only the tip the work was built on will do, so the next push never drops a
+// commit that reached the branch since.
+func (c *Conductor) startFromKept(ctx context.Context, mirror string, task bookdb.BookTask, job *jobsapi.Job) string {
 	patch, on, ok := c.keptWork(ctx, task)
 	if !ok || (prNumber(task) > 0 && on != job.BaseSHA) {
 		return ""
+	}
+	if on != job.BaseSHA && c.Git.CheckPatch(ctx, mirror, job.BaseSHA, patch) == nil {
+		on = job.BaseSHA
 	}
 	job.BaseSHA, job.StartPatch = on, patch
 	return keptNote
@@ -594,7 +601,7 @@ func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) er
 	}
 	spec, request, handoff := c.specOf(ctx, task), c.requestOf(ctx, task), c.handoffOf(ctx, task, "builder")
 	prior := c.earlierWork(ctx, task, search.ReaderBuilder, c.goalOf(ctx, task), spec)
-	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + c.startFromKept(ctx, task, &job) + prior.text
+	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + c.startFromKept(ctx, mirror, task, &job) + prior.text
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
 		canEnqueue, err := lockRoleForEnqueue(ctx, q, task, "builder")

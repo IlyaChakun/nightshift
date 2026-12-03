@@ -1,10 +1,13 @@
 package runner_test
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ilyachakun/nightshift/internal/execution/harness"
@@ -72,10 +75,9 @@ func TestRoleContextIsAssembled(t *testing.T) {
 func TestRoleContextFailsClosed(t *testing.T) {
 	t.Parallel()
 	for name, job := range map[string]func(*testing.T, *jobs){
-		"instruction file missing": func(_ *testing.T, q *jobs) { q.next.Job.Instructions = []string{"nope.md"} },
-		"instruction escapes":      func(_ *testing.T, q *jobs) { q.next.Job.Instructions = []string{"../../etc/passwd"} },
-		"bad skill id":             func(_ *testing.T, q *jobs) { q.next.Job.Skills = []string{"../x/y"} },
-		"unknown skill":            func(_ *testing.T, q *jobs) { q.next.Job.Skills = []string{"own/missing"} },
+		"instruction escapes": func(_ *testing.T, q *jobs) { q.next.Job.Instructions = []string{"../../etc/passwd"} },
+		"bad skill id":        func(_ *testing.T, q *jobs) { q.next.Job.Skills = []string{"../x/y"} },
+		"unknown skill":       func(_ *testing.T, q *jobs) { q.next.Job.Skills = []string{"own/missing"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -90,6 +92,57 @@ func TestRoleContextFailsClosed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Regression (plan item N25, 2026-12-03): project.yaml on main listed docs/how-we-work.md, the
+// resumed Builder job started from an older commit without it, and every job died at once. A
+// listed file the checkout lacks is now skipped with a warning; the others still reach the agent.
+func TestMissingInstructionFileIsSkipped(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		files   []string
+		appends bool
+	}{
+		"one of two missing": {[]string{"a.txt", "docs/how-we-work.md"}, true},
+		"all missing":        {[]string{"docs/how-we-work.md"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			req, system, logged := runWithInstructions(t, tc.files)
+			if !strings.Contains(logged, "project instruction file skipped") || !strings.Contains(logged, "path=docs/how-we-work.md") || !strings.Contains(logged, "task=3") {
+				t.Errorf("no warning names the skipped file and the task:\n%s", logged)
+			}
+			if req.ProjectInstructions != tc.appends {
+				t.Errorf("the harness was told project instructions are appended: %v, want %v", req.ProjectInstructions, tc.appends)
+			}
+			if tc.appends != strings.Contains(system, "## a.txt\n\none") || strings.Contains(system, "how-we-work") {
+				t.Errorf("system file:\n%s", system)
+			}
+		})
+	}
+}
+
+// runWithInstructions runs one job that lists files as project instructions and returns what the
+// harness got, the system file and the runner's log; the job must end done.
+func runWithInstructions(t *testing.T, files []string) (req harness.RunRequest, system, logged string) {
+	t.Helper()
+	r, q := fixture(t, agent{out: `{}`, peek: func(rr harness.RunRequest) {
+		req = rr
+		if rr.SystemFile != "" {
+			b, _ := os.ReadFile(rr.SystemFile)
+			system = string(b)
+		}
+	}})
+	var log lockedBuffer
+	r.Log = slog.New(slog.NewTextHandler(&log, nil))
+	q.next.Job.Instructions = files
+	if _, err := r.RunOne(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.completed) != 1 || q.completed[0].ExitReason != "done" {
+		t.Fatalf("complete: %+v", q.completed)
+	}
+	return req, system, log.String()
 }
 
 // The Builder role lists external skills that nothing vendors yet; the first real task failed
@@ -139,4 +192,22 @@ func TestMissingStandardsDirIsNotOffered(t *testing.T) {
 	if len(req.AddDirs) != 0 {
 		t.Errorf("got extra directories %v, want none", req.AddDirs)
 	}
+}
+
+// lockedBuffer collects log output that the runner's goroutines may write at once.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

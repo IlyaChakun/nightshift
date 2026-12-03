@@ -3,6 +3,9 @@ package dispatch_test
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,6 +85,65 @@ func TestProtectedWorkIsNeverKept(t *testing.T) {
 		r.advance() // the new Builder job is queued
 		if p := startOfNext(r); r.task.State != "building" || len(p) != 0 {
 			t.Fatalf("state %s, the round after the rejection starts from %q", r.task.State, p)
+		}
+	})
+}
+
+// Regression (plan item N25, 2026-12-03): project.yaml on main gained an instruction file after
+// a round was kept, and the next round ran on the old commit, which lacked the file, while its
+// job listed it. Kept work that still applies moves onto the current base, so the worktree and
+// project.yaml come from the same commit; work that conflicts with main stays on its own base.
+func TestKeptWorkMovesOntoTheCurrentBase(t *testing.T) {
+	commitOnMain := func(r *rig, files map[string]string) string {
+		t.Helper()
+		for name, body := range files {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(r.up, name)), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(r.up, name), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		gitIn(t, r.up, "add", ".")
+		gitIn(t, r.up, "commit", "-q", "-m", "main moves on")
+		return gitIn(t, r.up, "rev-parse", "HEAD")
+	}
+	nextJob := func(r *rig) jobsapi.Job {
+		t.Helper()
+		var next jobsapi.Job
+		if err := json.Unmarshal(r.lastJob().Payload, &next); err != nil {
+			t.Fatal(err)
+		}
+		return next
+	}
+	t.Run("work that still applies", func(t *testing.T) {
+		r := newRig(t)
+		r.advance()
+		work := r.patchFor("api/server.go", "package api\n")
+		r.finish(work, red("dependency without a research record"))
+		head := commitOnMain(r, map[string]string{
+			".nightshift/project.yaml": "instructions: [docs/how-we-work.md]\n",
+			"docs/how-we-work.md":      "# How we work\n",
+		})
+		r.advance()
+		next := nextJob(r)
+		if next.BaseSHA != head || !bytes.Equal(next.StartPatch, work) {
+			t.Fatalf("next round base %s, want %s; start patch %q", next.BaseSHA, head, next.StartPatch)
+		}
+		if !slices.Contains(next.Instructions, "docs/how-we-work.md") {
+			t.Fatalf("instructions %v", next.Instructions)
+		}
+	})
+	t.Run("work that conflicts with main", func(t *testing.T) {
+		r := newRig(t)
+		r.advance()
+		first := nextJob(r)
+		work := r.patchFor("a.txt", "two\n")
+		r.finish(work, red("dependency without a research record"))
+		commitOnMain(r, map[string]string{"a.txt": "three\n"})
+		r.advance()
+		if next := nextJob(r); next.BaseSHA != first.BaseSHA || !bytes.Equal(next.StartPatch, work) {
+			t.Fatalf("next round base %s, want the kept base %s; start patch %q", next.BaseSHA, first.BaseSHA, next.StartPatch)
 		}
 	})
 }

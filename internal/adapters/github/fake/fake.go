@@ -27,6 +27,9 @@ type Check struct {
 	Annotations []string
 	// HostNote is a note the code host itself puts on the run, with no file line.
 	HostNote string
+	// Log makes the run a GitHub Actions job with this log, served the way the code host
+	// serves it: a redirect from the API to the log's storage.
+	Log string
 	// Waiting is a workflow run held before it starts (a concurrency group, an approval): it
 	// has no check run yet.
 	Waiting bool
@@ -88,6 +91,7 @@ type Server struct {
 	prs          map[string]*PR // "repo#n"
 	next         int
 	checks       map[string][]Check // "repo@sha"
+	logCalls     int
 	lastCheckID  int64
 	statuses     map[string][]status
 	reviews      map[string][]Review // "repo#n"
@@ -127,12 +131,13 @@ func NewServer(token string) *Server {
 	mux.HandleFunc("POST /repos/{owner}/{repo}/statuses/{sha}", s.setStatus)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/commits/{sha}/check-runs", s.checkRuns)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/check-runs/{id}/annotations", s.annotations)
+	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/jobs/{id}/logs", s.jobLogs)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/commits/{sha}/status", s.combined)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs", s.workflowRuns)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs/{id}/jobs", s.runJobs)
 	mux.HandleFunc("GET /repos/{owner}/{repo}", s.repoDoc)
 	mux.HandleFunc("POST /graphql", s.graphql)
-	s.handler = s.route(s.auth(mux))
+	s.handler = s.logStorage(s.route(s.auth(mux)))
 	return s
 }
 
@@ -373,10 +378,14 @@ func (s *Server) checkRuns(w http.ResponseWriter, r *http.Request) {
 		if c.Waiting {
 			continue
 		}
-		runs = append(runs, map[string]any{
+		doc := map[string]any{
 			"id": c.id, "name": c.Name, "status": c.Status, "conclusion": c.Conclusion, "check_suite": map[string]int{"id": i + 1},
 			"output": map[string]string{"title": c.Name + " failed", "summary": c.Summary},
-		})
+		}
+		if c.Log != "" {
+			doc["app"] = map[string]any{"id": 15368, "slug": "github-actions"}
+		}
+		runs = append(runs, doc)
 	}
 	reply(w, http.StatusOK, map[string]any{"total_count": len(runs), "check_runs": pageOf(r, runs)})
 }
@@ -608,6 +617,71 @@ func (s *Server) annotations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reply(w, http.StatusOK, out)
+}
+
+// logPath is where the twin keeps job logs, outside the API and its token, as the code host's
+// log storage is.
+const logPath = "/_job-logs/"
+
+// jobLogs answers a job's log with a redirect to its storage, as the code host does.
+func (s *Server) jobLogs(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.logCalls++
+	if s.findLog(r.PathValue("id")) == nil {
+		http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		return
+	}
+	// The storage is another host, as for the code host: the same port under another name.
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	target := strings.Replace(s.URL, "127.0.0.1", storageHost, 1) + logPath + strconv.FormatInt(id, 10)
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// storageHost names the twin's log storage, so a client treats it as another host.
+const storageHost = "localhost"
+
+// logStorage serves a stored job log, which needs no token; it refuses a request that
+// carries one, since the code host's token must not leave the API.
+func (s *Server) logStorage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, ok := strings.CutPrefix(r.URL.Path, logPath)
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		c := s.findLog(id)
+		switch {
+		case c == nil:
+			http.NotFound(w, r)
+		case r.Header.Get("Authorization") != "" && strings.HasPrefix(r.Host, storageHost+":"):
+			http.Error(w, "a token reached the log storage", http.StatusBadRequest)
+		default:
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte(c.Log))
+		}
+	})
+}
+
+// findLog is the scripted check with a log and this id; the caller holds the lock.
+func (s *Server) findLog(id string) *Check {
+	for _, list := range s.checks {
+		for i := range list {
+			if list[i].Log != "" && strconv.FormatInt(list[i].id, 10) == id {
+				return &list[i]
+			}
+		}
+	}
+	return nil
+}
+
+// LogCalls counts the requests for a job log the API answered.
+func (s *Server) LogCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.logCalls
 }
 
 // SetStatus scripts a commit status from another system, such as an external CI.

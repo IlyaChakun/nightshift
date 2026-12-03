@@ -450,3 +450,61 @@ func TestErrorReasonIsPlain(t *testing.T) {
 		}
 	}
 }
+
+// Regression (a real tenant's task, 2026-12-03): an Actions job whose annotations said only
+// "Process completed with exit code 2" reached Builder without the failing tests, and a person
+// had to paste them from the log. The failure lines of the job's log now come with the verdict.
+func TestCIDetailCarriesTheFailingJobLog(t *testing.T) {
+	t.Parallel()
+	c, srv := setup(t)
+	head := strings.Repeat("e", 40)
+	log := strings.Join([]string{
+		"2026-12-03T16:10:00.0000000Z ##[group]Run make test-integration",
+		"2026-12-03T16:10:00.1000000Z make test-integration",
+		"2026-12-03T16:10:01.0000000Z ============================= test session starts ==============================",
+		"2026-12-03T16:10:02.0000000Z tests/test_prices.py::test_daily_close PASSED",
+		"2026-12-03T16:10:03.0000000Z tests/test_prices.py::test_weekly_rollup FAILED",
+		"2026-12-03T16:10:03.5000000Z E       AssertionError: assert 7 == 5",
+		"2026-12-03T16:10:03.6000000Z tests/test_prices.py:42: AssertionError",
+		"2026-12-03T16:10:04.0000000Z FAILED tests/test_prices.py::test_weekly_rollup - AssertionError: assert 7 == 5",
+		"2026-12-03T16:10:04.1000000Z \x1b[31m1 failed, 1 passed in 2.10s\x1b[0m",
+		"2026-12-03T16:10:04.2000000Z make: *** [Makefile:12: test-integration] Error 1",
+		"2026-12-03T16:10:04.3000000Z ##[error]Process completed with exit code 2.",
+		"2026-12-03T16:10:05.0000000Z Post job cleanup.",
+	}, "\n")
+	srv.SetChecks(repo, head,
+		fake.Check{Name: "lint", Status: "completed", Conclusion: "success", Log: "all fine"},
+		fake.Check{Name: "test-integration", Status: "completed", Conclusion: "failure", Annotations: []string{"Process completed with exit code 2."}, Log: log},
+	)
+	r, err := c.CI(t.Context(), repo, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"from the job log:", "FAILED tests/test_prices.py::test_weekly_rollup", "AssertionError: assert 7 == 5", "1 failed, 1 passed", "make: *** [Makefile:12: test-integration] Error 1"} {
+		if !strings.Contains(r.Detail, want) {
+			t.Errorf("detail lacks %q: %q", want, r.Detail)
+		}
+	}
+	for _, not := range []string{"2026-12-03T16:10", "\x1b[", "##[group]", "all fine"} {
+		if strings.Contains(r.Detail, not) {
+			t.Errorf("detail has %q: %q", not, r.Detail)
+		}
+	}
+	// A finished job's log does not change: the next poll does not download it again.
+	if _, err := c.CI(t.Context(), repo, head); err != nil || srv.LogCalls() != 1 {
+		t.Fatalf("log read %d times, %v", srv.LogCalls(), err)
+	}
+}
+
+// A log the code host cannot give leaves the rest of the detail as it was.
+func TestCIDetailWithoutTheJobLog(t *testing.T) {
+	t.Parallel()
+	srv := fake.New(t, token)
+	c := &github.Client{BaseURL: srv.URL, Token: token}
+	head := strings.Repeat("f", 40)
+	srv.SetChecks(repo, head, fake.Check{Name: "test", Status: "completed", Conclusion: "failure", Summary: "1 test failed"})
+	r, err := c.CI(t.Context(), repo, head)
+	if err != nil || r.State != codehost.CIFailure || !strings.Contains(r.Detail, "1 test failed") || strings.Contains(r.Detail, "job log") {
+		t.Fatalf("%+v, %v", r, err)
+	}
+}

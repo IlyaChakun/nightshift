@@ -89,9 +89,9 @@ type CIResult struct {
 	// Passed names the checks that finished green, for a person to read; the code host's own
 	// text, so data. It is not an identity: two checks may share a name.
 	Passed []string `json:"passed,omitempty"`
-	// Detail is what the failing checks say about themselves (their summary and the messages
-	// they put on lines), bounded; empty when the code host gave nothing. Full job logs are not
-	// read: they come from a second host.
+	// Detail is what the failing checks say about themselves (their summary, the messages they
+	// put on lines and, for a GitHub Actions job, the failure lines of its log), bounded; empty
+	// when the code host gave nothing.
 	Detail string `json:"detail,omitempty"`
 	// Reported counts the checks and statuses that reported, the factory's own left out; zero
 	// with a pending state means nothing has started.

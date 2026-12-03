@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
@@ -43,6 +44,9 @@ type Client struct {
 	// TokenFor, when set, supplies the token of each repository instead of Token.
 	TokenFor func(ctx context.Context, repo string) (string, error)
 	HTTP     *http.Client // defaults to a client with a 30 second timeout
+
+	logMu    sync.Mutex
+	logCache map[int64]string // job log excerpts by job id
 }
 
 var _ codehost.PullRequests = (*Client)(nil)
@@ -708,17 +712,17 @@ const (
 	maxDetailRuns        = 5 // failing runs read per poll, so a big matrix costs few calls
 	maxDetailAnnotations = 20
 	maxDetailText        = 600
-	maxDetailTotal       = 4000
+	maxDetailTotal       = 5000
 )
 
 // notStartedNotes are what the code host writes on a job it refused to start for the account
 // (billing, a spending limit), in its own annotation on the check run.
 var notStartedNotes = []string{"The job was not started", "spending limit", "account payments have failed"}
 
-// runDetail renders the summary and the line messages of a failed check run, and says whether
-// the code host's note says the job never started. Only a check run has them (a workflow run
-// has none); a refusal or an empty answer gives an empty string, since the failing name alone
-// still reaches Builder.
+// runDetail renders the summary, the line messages and, for a GitHub Actions job, an excerpt of
+// the log of a failed check run, and says whether the code host's note says the job never
+// started. Only a check run has them (a workflow run has none); a refusal or an empty answer
+// gives an empty string, since the failing name alone still reaches Builder.
 func (c *Client) runDetail(ctx context.Context, base string, r run) (string, bool) {
 	if r.ID == 0 || r.CheckSuite.ID == 0 {
 		return "", false // a workflow run's id names no check run
@@ -740,6 +744,9 @@ func (c *Client) runDetail(ctx context.Context, base string, r run) (string, boo
 			// The code host's own note has no line; a test's printed text has one.
 			notStarted = notStarted || (n.Line == 0 && slices.ContainsFunc(notStartedNotes, func(m string) bool { return strings.Contains(n.Message, m) }))
 		}
+	}
+	if !notStarted && r.App != nil && r.App.Slug == "github-actions" {
+		b.WriteString(c.jobLog(ctx, base, r.ID))
 	}
 	return clip(b.String(), maxDetailTotal), notStarted
 }

@@ -110,3 +110,45 @@ func TestATaskWithoutOwnerWordsEscalates(t *testing.T) {
 		t.Fatalf("the task is in %s", r.task.State)
 	}
 }
+
+// noRecord is the finding of a patch that adds a dependency no ADR lists (check/deps.go).
+func noRecord(dep string) bookdb.AddFindingParams {
+	msg := "the patch adds the dependency " + dep + " and no ADR in docs/adr lists it under \"Considered Options\"; stop with needs_research"
+	return bookdb.AddFindingParams{
+		RuleID: "dependency.no-research-record", Category: "process", Severity: "block", LayerCaught: "L2",
+		Message: msg, Path: pgtype.Text{String: "api/go.mod", Valid: true}, Fingerprint: "dep:" + dep,
+	}
+}
+
+// A patch that adds a dependency without a research record goes back to Lead with the package's
+// name at once, beside any other red check: Builder gets no round to argue with the finding
+// (market-brain task 1045, 2026-12-03, three Builder rounds until the budget ran out).
+func TestADependencyWithoutARecordGoesBackToLeadNotToBuilder(t *testing.T) {
+	r := researchRig(t)
+	r.finish(r.patchFor("go.mod", "module x\n"), noRecord("github.com/example/flags"), red("verify failed"))
+	r.advance()
+	if flow.State(r.task.State) != flow.Grilling {
+		t.Fatalf("the task is in %s", r.task.State)
+	}
+	if n := r.countEvents("builder.returned"); n != 0 {
+		t.Fatalf("Builder got another round: %d returns", n)
+	}
+	r.advance()
+	p := string(r.leadJob().Payload)
+	if !strings.Contains(p, "github.com/example/flags (api/go.mod)") || !strings.Contains(p, "return it in `documents`") {
+		t.Fatalf("Lead's prompt lacks the package or the ask: %s", p)
+	}
+}
+
+// A task that cannot go back to Lead (here: no Lead stage) escalates with the package named, and
+// Builder gets no other round.
+func TestADependencyWithoutARecordEscalatesWhenLeadCannotAnswer(t *testing.T) {
+	r := escalationRig(t, "en")
+	r.advance()
+	r.finish(r.patchFor("go.mod", "module x\n"), noRecord("github.com/example/flags"))
+	r.advance()
+	cards := r.decisionCards()
+	if r.task.State != string(flow.Escalated) || len(cards) != 1 || !strings.Contains(cards[0].Text, "github.com/example/flags") {
+		t.Fatalf("task in %s, cards %+v", r.task.State, cards)
+	}
+}

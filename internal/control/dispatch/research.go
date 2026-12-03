@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -73,4 +74,40 @@ func (c *Conductor) backToLead(ctx context.Context, t config.Tenant, task bookdb
 	}
 	_, err = c.move(ctx, t, task, flow.ResearchNeeded, "")
 	return err == nil, err
+}
+
+// ruleNoResearchRecord is the check that blocks a patch adding a dependency no ADR lists under
+// "Considered Options" (internal/assurance/check/deps.go).
+const ruleNoResearchRecord = "dependency.no-research-record"
+
+// stopForResearch acts on a patch that adds a dependency without a research record as if Builder
+// had stopped with needs_research: the task goes back to Lead with the findings, or escalates when
+// it cannot. Builder never gets another round on it.
+func (c *Conductor) stopForResearch(ctx context.Context, t config.Tenant, task bookdb.BookTask, job bookdb.BookJob, handoff json.RawMessage, found []bookdb.BookFindingState) error {
+	c.keepWork(ctx, task, job)
+	c.storeHandoff(ctx, task, job.ID, "builder", handoff)
+	var deps []string
+	for _, f := range found {
+		if f.RuleID != ruleNoResearchRecord || f.Status != "open" {
+			continue
+		}
+		// "the patch adds the dependency <name> and no ADR ..." names the package; the path says where.
+		dep := f.Message
+		if _, rest, ok := strings.Cut(dep, "adds the dependency "); ok {
+			dep, _, _ = strings.Cut(rest, " ")
+		}
+		if f.Path.Valid {
+			dep += " (" + f.Path.String + ")"
+		}
+		if !slices.Contains(deps, dep) {
+			deps = append(deps, dep)
+		}
+	}
+	ask := "the patch adds dependencies that no ADR lists by their exact names under \"Considered Options\": " + strings.Join(deps, "; ") +
+		". Write or update the ADR yourself, return it in `documents`, and name each package exactly as the manifest does"
+	if back, err := c.backToLead(ctx, t, task, job, needsResearchPrefix+" "+ask); back || err != nil {
+		return err
+	}
+	return c.escalate(ctx, t, task, job, flow.Escalate, "Builder added dependencies that no ADR lists by name ("+bounded(strings.Join(deps, "; "), 300)+
+		"); revisit the spec so Lead records the choice, or cancel")
 }

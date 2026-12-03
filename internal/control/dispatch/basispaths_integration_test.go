@@ -1,6 +1,8 @@
 package dispatch_test
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -54,6 +56,20 @@ func TestABasisNamingFilesThatExistOrComeWithTheReplyPasses(t *testing.T) {
 	got := rec.last().Text
 	if !strings.Contains(got, "All there.") || strings.Contains(got, "Not found") {
 		t.Fatalf("card:\n%s", got)
+	}
+}
+
+// A reply that names no repository path still writes the line "basis paths checked", with
+// named=0, so the worker log shows the check ran (N22 live check, 2026-12-03: no line at all).
+func TestAReplyWithoutPathsStillLogsTheCheck(t *testing.T) {
+	r, _ := leadRig(t)
+	var log bytes.Buffer
+	r.c.Log = slog.New(slog.NewTextHandler(&log, nil))
+	r.advance()
+	r.leadSays(`{"type":"blocker_or_summary","text":"Nothing to cite.","basis":{"checked":["the book search"],"confidence":"high"}}`)
+	r.advance()
+	if !strings.Contains(log.String(), `msg="basis paths checked"`) || !strings.Contains(log.String(), "named=0") {
+		t.Fatalf("log:\n%s", log.String())
 	}
 }
 

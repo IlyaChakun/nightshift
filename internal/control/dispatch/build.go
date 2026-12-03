@@ -158,6 +158,12 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		c.storeHandoff(ctx, task, job.ID, "builder", res.Handoff)
 		return c.escalate(ctx, t, task, job, flow.JobFailed, "the checks could not run in the worker's environment ("+strings.Join(environment, ", ")+"), not because of the patch")
 	}
+	if slices.Contains(blockingRules, ruleNoResearchRecord) {
+		// A dependency no ADR covers is Lead's choice to record, not Builder's to argue: another
+		// Builder round re-adds it and spends the budget (market-brain task 1045, 2026-12-03: three
+		// rounds "disputed" the finding until the budget ran out).
+		return c.stopForResearch(ctx, t, task, job, res.Handoff, found)
+	}
 	if blocking {
 		c.keepWork(ctx, task, job)
 		// The rule ids say which check blocked, so the timeline and an escalation name it.

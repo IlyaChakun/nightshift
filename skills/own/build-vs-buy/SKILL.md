@@ -28,7 +28,7 @@ Run this skill when any of these is true:
 ## Output
 
 - **Spec card line, at most 60 words:** "Write ourselves, because ..." or "Take X, because ...", with the main risk.
-- **The record:** an ADR from `templates/adr.md` in the docs PR. Its considered options include "write it ourselves" and every candidate; its decision outcome is the recommendation. The spec links it, and `nightshift check` looks for the link when a dependency is added.
+- **The record:** an ADR from `templates/adr.md`, written by Lead before Builder starts: Lead returns it in `documents` and lists it in the spec's `adr_paths`; it is never a task for Builder. Its considered options include "write it ourselves" and every candidate, each package named exactly as the manifest writes it (`github.com/acme/flags`, `@acme/flags`), because `nightshift check` looks for that name when a dependency is added; its decision outcome is the recommendation.
 - A new dependency stays blast radius `critical`: the record prepares the owner's Approve and does not replace it.
 
 ## Do not

@@ -119,3 +119,22 @@ SELECT rule_id, count(*)::bigint AS findings
 FROM book.findings
 WHERE tenant = ANY(@tenants::text[]) AND created_at >= @since
 GROUP BY rule_id ORDER BY findings DESC, rule_id;
+
+-- SpendByProvider is the same per provider, so a subscription's price estimate can be told from a charge.
+-- name: SpendByProvider :many
+SELECT j.provider::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY(@tenants::text[]) AND j.finished_at >= @since
+GROUP BY 1 ORDER BY cost DESC;
+
+-- TaskTotals adds up one task's jobs: runs, cost and the span from the first start to the last finish.
+-- name: TaskTotals :one
+SELECT count(*)::bigint AS runs,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       min(j.started_at)::timestamptz AS first_start,
+       max(j.finished_at)::timestamptz AS last_finish
+FROM book.jobs j
+WHERE j.task_id = @task_id;

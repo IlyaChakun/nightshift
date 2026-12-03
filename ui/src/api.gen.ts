@@ -344,6 +344,20 @@ export interface components {
         };
         TaskDetail: {
             task: components["schemas"]["TaskItem"];
+            /** @description the pull request on the code host, when the task has one */
+            pr_url?: string;
+            /** @description Lead's latest spec, absent before one exists */
+            spec?: {
+                title: string;
+                goal: string;
+                criteria: string[];
+            };
+            totals: {
+                runs: number;
+                cost_usd: number;
+                /** @description first job start to last job finish */
+                seconds: number;
+            };
             /** @description states the task passed, oldest first */
             path: {
                 state: string;
@@ -404,6 +418,8 @@ export interface components {
                 jobs: number;
                 tokens: number;
                 cost_usd: number;
+                /** @description part of cost_usd run on a subscription: an API-price estimate, not a charge */
+                estimated_usd: number;
                 limit_hits: number;
             };
             lead: {
@@ -522,6 +538,16 @@ export interface components {
             by_role: components["schemas"]["SpendLine"][];
             by_model: components["schemas"]["SpendLine"][];
             by_tenant: components["schemas"]["SpendLine"][];
+            /** @description set when the answer is limited to one tenant */
+            tenant?: string;
+            /** @description subscription means the cost is the API price of the tokens, not a charge */
+            by_provider: {
+                name: string;
+                cost_usd: number;
+                tokens: number;
+                jobs: number;
+                subscription: boolean;
+            }[];
             /** @description the twenty dearest */
             by_task: components["schemas"]["SpendLine"][];
             shipped: {
@@ -888,6 +914,8 @@ export interface operations {
         parameters: {
             query?: {
                 days?: number;
+                /** @description limit the answer to one tenant */
+                tenant?: string;
             };
             header?: never;
             path?: never;
@@ -906,6 +934,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getRules: {

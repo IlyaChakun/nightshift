@@ -97,10 +97,16 @@ export function Overview() {
           <Stat label="tasks created" value={day.tasks_created} />
           <Stat label="tasks finished" value={day.tasks_finished} />
           <Stat label="agent runs" value={day.jobs} />
-          <Stat label="tokens" value={day.tokens.toLocaleString()} />
-          <Stat label="cost" value={usd(day.cost_usd)} />
+          <Stat label="tokens (cache not counted)" value={day.tokens.toLocaleString()} />
+          <Stat label={day.estimated_usd > 0 ? "cost at API prices" : "cost"} value={usd(day.cost_usd)} />
           <Stat label="limit hits" value={day.limit_hits} />
         </Grid>
+        {day.estimated_usd > 0 && (
+          <Text as="p" size="1" mt="2" className="muted">
+            {usd(day.estimated_usd)} of it ran on a subscription: that is what the tokens would cost at API
+            prices, not a charge.
+          </Text>
+        )}
       </section>
 
       <section aria-labelledby="lead">

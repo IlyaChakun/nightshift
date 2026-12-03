@@ -3,7 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { $api } from "../api";
 import { FlowGraph } from "../components/FlowGraph";
 import { StateBadge } from "../components/StateBadge";
-import { when, words } from "../format";
+import { duration, usd, when, words } from "../format";
 
 export function Task() {
   const { tenant, task } = useParams({ from: "/t/$tenant/tasks/$task" });
@@ -30,9 +30,36 @@ export function Task() {
         <Flex gap="3" align="center" wrap="wrap">
           <StateBadge state={t.state} />
           <Text size="2">{t.repo}</Text>
-          {t.pr && <Text size="2">pull request #{t.pr}</Text>}
+          {t.pr &&
+            (data.pr_url ? (
+              <a href={data.pr_url} target="_blank" rel="noreferrer noopener">
+                pull request #{t.pr}
+              </a>
+            ) : (
+              <Text size="2">pull request #{t.pr}</Text>
+            ))}
         </Flex>
+        <Text size="2" className="muted">
+          {data.totals.runs} agent runs · {usd(data.totals.cost_usd)} · {duration(data.totals.seconds)} from
+          the first run to the last
+        </Text>
       </Flex>
+
+      {data.spec && (
+        <section aria-labelledby="spec">
+          <Heading as="h2" id="spec" size="4" mb="2">
+            What Lead specified
+          </Heading>
+          <Text as="p">{data.spec.goal}</Text>
+          {data.spec.criteria.length > 0 && (
+            <ul>
+              {data.spec.criteria.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="flow">
         <Heading as="h2" id="flow" size="4" mb="2">

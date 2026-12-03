@@ -98,11 +98,17 @@ func (b *Book) Decisions(ctx context.Context, tenant string, since time.Time) (D
 }
 
 // Spend reads what jobs that ended in the window cost, for every tenant the instance has.
-func (b *Book) Spend(ctx context.Context, since time.Time, days int) (Spend, error) {
+func (b *Book) Spend(ctx context.Context, since time.Time, days int, only string) (Spend, error) {
 	tenants := slices.Sorted(maps.Keys(b.Config))
+	if only != "" {
+		if err := b.known(only); err != nil {
+			return Spend{}, err
+		}
+		tenants = []string{only}
+	}
 	at := pgtype.Timestamptz{Time: since, Valid: true}
 	q := bookdb.New(b.Pool)
-	s := Spend{Days: days, ByDay: []SpendLine{}, ByRole: []SpendLine{}, ByModel: []SpendLine{}, ByTenant: []SpendLine{}, ByTask: []SpendLine{}}
+	s := Spend{Days: days, Tenant: only, ByProvider: []SpendProvider{}, ByDay: []SpendLine{}, ByRole: []SpendLine{}, ByModel: []SpendLine{}, ByTenant: []SpendLine{}, ByTask: []SpendLine{}}
 	fail := func(err error) (Spend, error) { return Spend{}, fmt.Errorf("readapi: spend: %w", err) }
 
 	day, err := q.SpendByDay(ctx, bookdb.SpendByDayParams{Tenants: tenants, Since: at})
@@ -136,6 +142,13 @@ func (b *Book) Spend(ctx context.Context, since time.Time, days int) (Spend, err
 	}
 	for _, r := range tenant {
 		s.ByTenant = append(s.ByTenant, SpendLine{Name: r.Name, CostUSD: r.Cost, Tokens: r.Tokens, Jobs: r.Jobs})
+	}
+	prov, err := q.SpendByProvider(ctx, bookdb.SpendByProviderParams{Tenants: tenants, Since: at})
+	if err != nil {
+		return fail(err)
+	}
+	for _, r := range prov {
+		s.ByProvider = append(s.ByProvider, SpendProvider{Name: b.Mask.String(r.Name), CostUSD: r.Cost, Tokens: r.Tokens, Jobs: r.Jobs, Subscription: b.Subscription[r.Name]})
 	}
 	task, err := q.SpendByTask(ctx, bookdb.SpendByTaskParams{Tenants: tenants, Since: at})
 	if err != nil {

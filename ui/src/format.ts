@@ -31,3 +31,11 @@ export function usd(n: number): string {
 export function words(state: string): string {
   return state.replaceAll("_", " ");
 }
+
+/** A span of seconds in the largest two units, "2 h 5 min". */
+export function duration(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}

@@ -202,7 +202,7 @@ func (h *Harness) copyPatch(rel, workspace string) error {
 // applyPatch applies PatchFile in the workspace and deletes it, as the agent user when there is one.
 func (h *Harness) applyPatch(workspace string) error {
 	cmd := exec.CommandContext(context.Background(), "sh", "-c", "git apply --whitespace=nowarn "+PatchFile+" && rm "+PatchFile)
-	cmd.Dir, cmd.Env = workspace, append(os.Environ(), "HOME=/tmp")
+	cmd.Dir, cmd.Env = workspace, []string{"HOME=/tmp", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
 	if h.AgentUID != 0 {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: h.AgentUID, Gid: h.AgentGID}}
 	}

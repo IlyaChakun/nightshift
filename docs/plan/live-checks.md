@@ -8,7 +8,7 @@ Merged work that still needs a real-stack check is reported as "merged, live che
 - Run on the named real stack. Keep evidence files under `~/nightshift-evals/`.
 - Record `Status: passed <date>, <evidence>` or `Status: failed <date>, <evidence>, fix: <plan item or PR>` in that check's file. Leave it pending without evidence. Mark the plan item done after its live criterion passes.
 - For entries already listed below, update their existing status in place. Keep their order and evidence.
-- Each check file has one `Where:` line: `ci` (a job of `verify.yml` runs it), `stack`, `model` or `outside`. Run in CI: the `stack` job (`make drill`) re-proves `A7-worker-book-isolation`; no pending check runs there yet. Pending 61 on 2026-12-03 (estimate): `stack` 19, `model` 20, `outside` 22, `ci` 0. Details: [J15](journeys/J15-live-check-gap.md).
+- Each check file has one `Where:` line: `ci` (a job of `verify.yml` runs it), `stack`, `model` or `outside`. Run in CI: the `stack` job (`make drill`, `make smoke`) re-proves `A7-worker-book-isolation`, `J6-conductor-wakes` and `K3-task-outcomes`. Pending 59 on 2026-12-03 (estimate): `stack` 17, `model` 20, `outside` 22, `ci` 0. Details: [J15](journeys/J15-live-check-gap.md).
 
 ## Pending
 

@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -81,7 +80,7 @@ func (r *Runner) projectChecks(home, workspace string) (verify string, tools []s
 		pack := packs[s]
 		found, missing := packs.ToolsWith([]string{s}, func(name string) bool { return r.hasExecutable(home, name) })
 		skipped = append(skipped, missing...)
-		dirs := stackDirs(root.FS(), pack.Detect, pack.DetectUnless)
+		dirs := stack.Dirs(root.FS(), pack.Detect, pack.DetectUnless)
 		for _, t := range found {
 			tools = append(tools, stackTool{Name: t.Name, Command: t.Command, Category: t.Category, stack: s, detect: pack.Detect, unless: pack.DetectUnless, baseDirs: dirs})
 		}
@@ -103,34 +102,6 @@ type stackTool struct {
 	// missing is a tool the worker lacks: it never runs, but a stack in the checkout whose
 	// tools are all missing is named as unchecked.
 	missing bool
-}
-
-// ignoredDirs never hold a project of their own: they hold its dependencies or test inputs.
-var ignoredDirs = []string{"node_modules", "vendor", "testdata"}
-
-// stackDirs returns the directories of fsys that hold the stack: the root and each top-level
-// directory with a detect file and none of the unless files, so a repository with its Go code
-// in api/ and its TypeScript in web/ gets both checked (a tenant's layout, 2026-12-02).
-// Hidden, dependency and test-input directories are skipped; a stack deeper down is not found.
-func stackDirs(fsys fs.FS, detect, unless []string) []string {
-	if len(detect) == 0 {
-		return nil
-	}
-	candidates := []string{"."}
-	entries, _ := fs.ReadDir(fsys, ".") // an unreadable root leaves only the root itself
-	for _, e := range entries {
-		if n := e.Name(); e.IsDir() && !strings.HasPrefix(n, ".") && !slices.Contains(ignoredDirs, n) {
-			candidates = append(candidates, n)
-		}
-	}
-	var dirs []string
-	for _, d := range candidates {
-		has := func(f string) bool { _, err := fs.Stat(fsys, path.Join(d, f)); return err == nil }
-		if slices.ContainsFunc(detect, has) && !slices.ContainsFunc(unless, has) {
-			dirs = append(dirs, d)
-		}
-	}
-	return dirs
 }
 
 var unsafeDirName = regexp.MustCompile(`[^a-z0-9_-]+`)
@@ -204,7 +175,7 @@ func toolDirs(fsys fs.FS, t stackTool) []string {
 	}
 	dirs := slices.Clone(t.baseDirs)
 	if fsys != nil {
-		dirs = append(dirs, stackDirs(fsys, t.detect, t.unless)...)
+		dirs = append(dirs, stack.Dirs(fsys, t.detect, t.unless)...)
 	} else {
 		dirs = append(dirs, ".")
 	}

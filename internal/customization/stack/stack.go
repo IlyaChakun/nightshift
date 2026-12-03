@@ -11,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -145,4 +146,32 @@ func Overlay(factory Packs, fsys fs.FS) (Packs, []string, error) {
 	}
 	sort.Strings(replaced)
 	return out, replaced, nil
+}
+
+// ignoredDirs never hold a project of their own: they hold its dependencies or test inputs.
+var ignoredDirs = []string{"node_modules", "vendor", "testdata"}
+
+// Dirs returns the directories of fsys that hold the stack: the root and each top-level
+// directory with a detect file and none of the unless files, so a repository with its Go code
+// in api/ and its TypeScript in web/ gets both checked (a tenant's layout, 2026-12-02).
+// Hidden, dependency and test-input directories are skipped; a stack deeper down is not found.
+func Dirs(fsys fs.FS, detect, unless []string) []string {
+	if len(detect) == 0 {
+		return nil
+	}
+	candidates := []string{"."}
+	entries, _ := fs.ReadDir(fsys, ".") // an unreadable root leaves only the root itself
+	for _, e := range entries {
+		if n := e.Name(); e.IsDir() && !strings.HasPrefix(n, ".") && !slices.Contains(ignoredDirs, n) {
+			candidates = append(candidates, n)
+		}
+	}
+	var dirs []string
+	for _, d := range candidates {
+		has := func(f string) bool { _, err := fs.Stat(fsys, path.Join(d, f)); return err == nil }
+		if slices.ContainsFunc(detect, has) && !slices.ContainsFunc(unless, has) {
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
 }

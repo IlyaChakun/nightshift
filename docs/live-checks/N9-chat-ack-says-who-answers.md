@@ -11,4 +11,5 @@ Expect: no bot text in a Lead thread stands in for Lead's answer. A tenant witho
 
 Run on tag .5: Not run on 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here).
 
+Where: outside
 Status: pending

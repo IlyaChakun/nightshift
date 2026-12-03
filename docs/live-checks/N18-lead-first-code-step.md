@@ -12,4 +12,5 @@ Expect: when Builder stops with `needs_research`, the timeline shows `research.r
 
 Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 4 passed in substance (tasks #1049, #1050). Not run: steps 1 to 3.
 
+Where: model
 Status: pending

@@ -8,4 +8,5 @@ Plan: `docs/plan/knowledge/README.md`, item K9; source: reading task 1038's code
 
 Expect: the second task's Builder prompt starts the spec with "This change is T-2, one of the 2 tasks", holds the spec's goal and criteria, and marks "T-2 (this task)" in the task list; its Verifier prompt names T-2 and the goal, not the criteria. Not proven on fakes: whether a real Builder keeps to its own task with the whole spec in view.
 
+Where: model
 Status: pending

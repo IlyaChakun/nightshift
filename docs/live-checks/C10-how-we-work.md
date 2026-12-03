@@ -10,4 +10,5 @@ On the owner's Mac:
 
 Run on tag .5: Step 3 partial 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here): `tenant doctor` warns "how we work: missing", expected until the tenant's file lands. Not run: steps 1 and 2.
 
+Where: model
 Status: pending

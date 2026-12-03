@@ -12,4 +12,5 @@ Expect: steps 2 to 5 as written; a task that escalates gets the "Decision needed
 
 Run on tag .5: The status message (steps 2 and 3) passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here). Not run: the stall note. Found: the final status ticks "Ждёт Approve человека" when no approval was asked (fix in the thread that owns the status message).
 
+Where: outside
 Status: pending

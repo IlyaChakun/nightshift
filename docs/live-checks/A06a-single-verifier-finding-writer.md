@@ -1,5 +1,6 @@
 # Check a Verifier finding after job completion and dispatch
 
+Where: stack
 Status: pending
 
 Source: [A06a](../plan/phase-5/A06a-single-verifier-finding-writer.md) and [audit #337](https://github.com/IlyaChakun/nightshift/pull/337).

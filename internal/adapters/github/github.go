@@ -569,6 +569,7 @@ func (c *Client) CI(ctx context.Context, repo, sha string) (codehost.CIResult, e
 			res.FailedChecks = append(res.FailedChecks, id)
 		case "success":
 			res.PassedChecks = append(res.PassedChecks, id)
+			res.Passed = append(res.Passed, s.Context)
 		}
 		reported++
 	}
@@ -615,6 +616,7 @@ func (c *Client) tallyRuns(ctx context.Context, base string, runs []run, res *co
 			}
 		case r.Conclusion == "success":
 			res.PassedChecks = append(res.PassedChecks, id)
+			res.Passed = append(res.Passed, r.Name)
 		}
 	}
 	return pending, refused, failing

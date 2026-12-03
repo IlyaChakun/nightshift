@@ -17,4 +17,5 @@ Expected:
 
 The tests `TestDoorIdeaOnAChatTenantPostsInItsPlanningChannel`, `TestIdeaThreadUsesTheTenantsChannel` and `TestAdoptThreadsRecordsTheFirstCardsThread` cover the logic on the chat twin.
 
+Where: outside
 Status: pending

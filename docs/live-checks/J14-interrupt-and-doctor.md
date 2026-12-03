@@ -7,4 +7,5 @@ Plan: `docs/plan/journeys/README.md`, item J14; source: the Mac upgrade of 2026-
 
 Expect: step 1 shows no "stack go" or "stack ts" warning. Step 2 ends within seconds, no `nightshift eval journeys` process stays in the development stack, the stable worker runs again (`scripts/stable.sh compose ps worker`), and no tag is made. Not proven on fakes: how the real `docker compose exec` client and the process in the container take the TERM; the cleanup's `dev stop` ends the process in any case.
 
+Where: stack
 Status: pending

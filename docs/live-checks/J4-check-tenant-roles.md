@@ -10,4 +10,5 @@ Expect: step 1 stops before the stable worker pauses, with "names no lead provid
 
 Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 1 passed. Not run: steps 2 and 3 (a Slack idea on a tenant without Lead).
 
+Where: outside
 Status: pending

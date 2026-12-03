@@ -7,4 +7,5 @@ Plan: `docs/plan/knowledge/README.md`, item K8; source: the owner, 2026-12-02. R
 
 Expect: the body's first line is `Intent: <the spec's goal>`, then a blank line, then Builder's summary. A task without a spec shows the first line of the owner's request instead.
 
+Where: model
 Status: pending

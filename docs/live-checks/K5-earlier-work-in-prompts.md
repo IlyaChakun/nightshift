@@ -8,4 +8,5 @@ Plan: `docs/plan/knowledge/README.md`, item K5; design section 13. Runs on the o
 
 Expect: step 2 shows a `builder` and later a `verifier` row naming `task:<id>` of the earlier task; step 3 shows that task's outcome line, at most 150 words in the part. Not proven on fakes: whether real goals find the right outcomes, and whether Builder uses them.
 
+Where: model
 Status: pending

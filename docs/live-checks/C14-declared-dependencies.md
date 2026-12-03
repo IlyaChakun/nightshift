@@ -11,4 +11,5 @@ Expect: step 4 warns `toolchain lock` with the `mise lock` fix; step 1 passes th
 
 Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): steps 1, 2 and 4 passed. Not run: step 3 (a refused host).
 
+Where: stack
 Status: pending

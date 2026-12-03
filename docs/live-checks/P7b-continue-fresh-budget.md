@@ -8,4 +8,5 @@ Runs on the owner's Mac stable instance, on a tag that holds P7b, on `example-so
 2. In `book.budgets` of that task, `used_iterations` and `used_tokens` are 0 and `started_at` is the time of the press.
 3. The next Builder round runs; the task does not escalate on its first red result after the press.
 
+Where: model
 Status: pending

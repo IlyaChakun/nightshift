@@ -23,4 +23,5 @@ Run, 2026-11-28 (by the Mac thread's account; evidence `~/nightshift-evals/2026-
 
 Run, 2026-11-29 (task #1018, by the Mac thread's account, not read here): the sent-back path passed.
 
+Where: outside
 Status: passed 2026-11-28 for the card and its buttons, and 2026-11-29 for the sent-back path (#1018).

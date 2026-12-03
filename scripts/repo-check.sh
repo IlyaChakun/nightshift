@@ -76,6 +76,12 @@ for f in docs/live-checks/*.md; do
     echo "repo-check: $f needs one Status line with pending, passed with evidence, or failed with evidence" >&2
     fail=1
   fi
+  # Where says what can run the check: ci (a job of verify.yml does), stack (the compose stack and
+  # the service, not in CI yet), model (a real model) or outside (a service or machine of ours not).
+  if [[ $(grep -Ec '^Where: (ci|stack|model|outside)$' "$f") != 1 ]]; then
+    echo "repo-check: $f needs one line 'Where: ci', 'Where: stack', 'Where: model' or 'Where: outside'" >&2
+    fail=1
+  fi
 done
 # Two branches can each add the next ADR number under different names, and git merges that
 # without a conflict: one number must name one ADR.

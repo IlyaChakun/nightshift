@@ -11,4 +11,5 @@ Plan: `docs/plan/doors/README.md`, items I6 and I8; decisions 7 and 17. Runs on 
 
 Expect: each connector lists only its own tenant's tasks; the `Authorization` header passes ngrok unchanged; a decision made there records the actor `mcp-remote`. Not proven on fakes: the retry script under the image's busybox ash, the ngrok image's `ngrok http --url` flag and `NGROK_AUTHTOKEN` variable (ngrok's docs could not be read from the cloud session, 2026-11-29), whether a static-token connector is a beta for this account (design section 25), whether the tunnel reaches `nightshift-door:8765` on the door network and nightshift binds that alias's address, and whether it comes back after `docker compose restart nightshift`.
 
+Where: outside
 Status: pending

@@ -1,5 +1,6 @@
 # Check review on the current pull request head
 
+Where: outside
 Status: pending
 
 Source: [A01b review freshness](../plan/phase-6/A01b-review-freshness.md) and [audit #332](https://github.com/IlyaChakun/nightshift/pull/332).

@@ -86,6 +86,9 @@ type CIResult struct {
 	// Stable identities for checks the forge can match across heads.
 	FailedChecks []string `json:"failed_checks,omitempty"`
 	PassedChecks []string `json:"passed_checks,omitempty"`
+	// Passed names the checks that finished green, for a person to read; the code host's own
+	// text, so data. It is not an identity: two checks may share a name.
+	Passed []string `json:"passed,omitempty"`
 	// Detail is what the failing checks say about themselves (their summary and the messages
 	// they put on lines), bounded; empty when the code host gave nothing. Full job logs are not
 	// read: they come from a second host.

@@ -10,4 +10,5 @@ Runs on the owner's Mac stable instance, on a tag that holds P8, on `example-sol
 
 Not proven on fakes: how a real Verifier follows the `warn` rule, and the real project's `protected` list read through the guard.
 
+Where: model
 Status: pending

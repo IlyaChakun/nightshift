@@ -1,5 +1,6 @@
 # Verify review holds and release scheduling
 
+Where: outside
 Status: pending
 
 Source: [audit #332](https://github.com/IlyaChakun/nightshift/pull/332), [ADR 0021](../adr/0021-review-and-release-evidence.md).

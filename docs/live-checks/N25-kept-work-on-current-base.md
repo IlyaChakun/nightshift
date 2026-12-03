@@ -9,4 +9,5 @@ Plan: `docs/plan/phase-5/README.md`, item N25; source: market-brain task 1045 (2
 
 Expect: in step 3 the job's base is the new main commit, its worktree holds both the kept files and the new instruction file, and the job does not end in 0 s. In step 4 the job runs; the worker log has one `project instruction file skipped` line naming the file. Not proven on fakes: a real kept patch on a real tenant repository after main moved on.
 
+Where: model
 Status: pending

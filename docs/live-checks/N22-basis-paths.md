@@ -10,4 +10,5 @@ Expect: for step 1 either one `lead.rejected` with "these paths are not in the r
 
 Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 1 had no send-back, and the worker log had no "basis paths checked" line, so the expectation could not be read; cause: the check logged nothing when a reply named no repository path; fix: the PR after this record.
 
+Where: model
 Status: pending

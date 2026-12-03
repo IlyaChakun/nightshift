@@ -9,4 +9,5 @@ Plan: `docs/plan/knowledge/README.md`, item K7; design section 13. Runs on the o
 
 Expect: step 1 shows equal counts; step 2 lists the note with `unverified: true`; step 3 shows it with `(unverified)`; step 4 holds no note text. Not proven on fakes: notes written by real agents, and their text through the masker.
 
+Where: outside
 Status: pending

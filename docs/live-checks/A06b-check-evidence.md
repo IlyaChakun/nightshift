@@ -1,5 +1,6 @@
 # Verify finding status after local checks and GitHub CI
 
+Where: outside
 Status: pending
 
 Source: [A06b check evidence](../plan/phase-5/A06b-check-evidence.md) and [audit #337](https://github.com/IlyaChakun/nightshift/pull/337).

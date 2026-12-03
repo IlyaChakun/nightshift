@@ -11,4 +11,5 @@ Plan: `docs/plan/ci-health/README.md`, item CH1; design section 27 "CI health", 
 
 Expect: both tenants have rows, at most 100 runs each after the first read; the day's count equals the code host's listing (a run still going at the read is added at the next one); `last_error` is empty. An older App installation without `actions: read` shows an error text in `last_error`, no rows and a log line "ci history not read": that repository must read as unknown later, never as one without runs; if it happens, grant the right and read again. Not proven on fakes: real rerun copies (the twin scripts them), the rate cost of the first read of 100 runs (about 100 job calls per repository), and a 90-day prune on real rows.
 
+Where: outside
 Status: pending

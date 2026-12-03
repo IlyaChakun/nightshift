@@ -8,4 +8,5 @@ Plan: `docs/plan/knowledge/README.md`, item K6; design section 28. Runs on the o
 
 Expect: step 1 names 3 cards; steps 2 and 3 list `[learning] lesson:...` for both tenants, and neither lists the other tenant's task outcome. Not proven on fakes: the image's `/lessons` folder, and how a real request's words find a card.
 
+Where: outside
 Status: pending

@@ -16,4 +16,5 @@ Expected:
 
 Partial run, 2026-11-29, by the Mac thread's account (`~/nightshift-evals/2026-11-29/slot-*.txt` on the Mac, not read here): the `cancel_old_checks` path was not exercised.
 
+Where: stack
 Status: pending

@@ -806,9 +806,68 @@ func intentText(goal, request string) string {
 	return "Intent: " + intent
 }
 
-// prBody is the body of a task's pull request: the intent line, then Builder's summary.
-func prBody(intent, summary string) string {
-	return strings.TrimSpace(strings.Join([]string{intent, strings.TrimSpace(summary)}, "\n\n"))
+// prBody is the body of a task's pull request: the intent line, Builder's summary, then the
+// technical decisions Builder recorded (K10a).
+func prBody(intent, summary, decisions string) string {
+	parts := []string{}
+	for _, p := range []string{intent, strings.TrimSpace(summary), decisions} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// Bounds of the decisions section: a list a reviewer reads, not the handoff.
+const (
+	maxDecisionLines = 10
+	maxDecisionRunes = 200
+)
+
+// decisionsSection lists the `decisions` of Builder's handoff under "Technical decisions", so a
+// choice a later change must respect (a rounding rule, a mount path, a lint exclusion) reaches
+// the tenant's pull request and not only the book (K10, the owner, 2026-12-03). Each line is
+// one line, capped, and in a code span when it holds an `@` or a `#`, as the intent line is. A
+// handoff without decisions, or one that is not JSON, gives no section.
+func decisionsSection(handoff json.RawMessage) string {
+	var h struct {
+		Decisions []string `json:"decisions"`
+	}
+	if len(handoff) == 0 || json.Unmarshal(handoff, &h) != nil {
+		return ""
+	}
+	lines := []string{}
+	for _, d := range h.Decisions {
+		d = strings.Join(strings.Fields(d), " ")
+		if d == "" {
+			continue
+		}
+		if len(lines) == maxDecisionLines {
+			lines = append(lines, fmt.Sprintf("- %d more in the task's handoff", countNonEmpty(h.Decisions)-maxDecisionLines))
+			break
+		}
+		if r := []rune(d); len(r) > maxDecisionRunes {
+			d = string(r[:maxDecisionRunes]) + "…"
+		}
+		if strings.ContainsAny(d, "@#") {
+			d = "`" + strings.ReplaceAll(d, "`", "'") + "`"
+		}
+		lines = append(lines, "- "+d)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Technical decisions:\n" + strings.Join(lines, "\n")
+}
+
+func countNonEmpty(xs []string) int {
+	n := 0
+	for _, x := range xs {
+		if strings.TrimSpace(x) != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // goalOf is the goal of the spec a task was built from: the split spec that made it when the task

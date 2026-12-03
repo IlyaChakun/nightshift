@@ -1,0 +1,213 @@
+openapi: 3.1.0
+info:
+  title: Nightshift read API
+  version: 1.0.0
+  description: Read-only view of the factory for the web UI (ADR 0034, 0035). GET only; masked read models; no ids of people, hashes or payload JSON.
+security:
+  - bearer: []
+paths:
+  /api/v1/tenants:
+    get:
+      operationId: listTenants
+      summary: Tenants of the instance
+      responses:
+        "200": { $ref: "#/components/responses/Tenants" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/agents:
+    get:
+      operationId: listAgents
+      summary: Roles with harness, model, limits, skills and prompt
+      responses:
+        "200": { $ref: "#/components/responses/Agents" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/flow:
+    get:
+      operationId: getFlow
+      summary: States and moves of the task flow, derived from the state machine
+      responses:
+        "200": { $ref: "#/components/responses/Flow" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/tasks:
+    get:
+      operationId: listTasks
+      summary: Open and recent tasks of a tenant
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+        - { name: days, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+      responses:
+        "200": { $ref: "#/components/responses/Tasks" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/tasks/{task}:
+    get:
+      operationId: getTask
+      summary: One task, its path through the flow and its masked timeline
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+        - { name: task, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { $ref: "#/components/responses/Task" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  responses:
+    Problem:
+      description: Problem details (RFC 9457)
+      content:
+        application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } }
+    Tenants:
+      description: Tenants
+      content:
+        application/json: { schema: { $ref: "#/components/schemas/TenantList" } }
+    Agents:
+      description: Agents
+      content:
+        application/json: { schema: { $ref: "#/components/schemas/AgentList" } }
+    Flow:
+      description: Flow
+      content:
+        application/json: { schema: { $ref: "#/components/schemas/Flow" } }
+    Tasks:
+      description: Tasks
+      content:
+        application/json: { schema: { $ref: "#/components/schemas/TaskList" } }
+    Task:
+      description: Task
+      content:
+        application/json: { schema: { $ref: "#/components/schemas/TaskDetail" } }
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+    TenantList:
+      type: object
+      additionalProperties: false
+      required: [tenants]
+      properties:
+        tenants: { type: array, items: { $ref: "#/components/schemas/Tenant" } }
+    Tenant:
+      type: object
+      additionalProperties: false
+      required: [name, profile, repos, door, review]
+      properties:
+        name: { type: string }
+        profile: { type: string, enum: [solo, team], description: "solo merges itself, team hands the pull request to people" }
+        repos: { type: array, items: { type: string } }
+        chat: { type: string, description: "adapter name, empty when none" }
+        tracker: { type: string, description: "adapter name, empty when none" }
+        door:
+          type: object
+          additionalProperties: false
+          required: [remote, tools_off]
+          properties:
+            remote: { type: boolean, description: "the remote MCP door is open" }
+            tools_off: { type: array, items: { type: string } }
+        review:
+          type: object
+          additionalProperties: false
+          required: [mode]
+          properties:
+            mode: { type: string }
+            sample: { type: number }
+    AgentList:
+      type: object
+      additionalProperties: false
+      required: [agents]
+      properties:
+        agents: { type: array, items: { $ref: "#/components/schemas/Agent" } }
+    Agent:
+      type: object
+      additionalProperties: false
+      required: [name, access, skills, model, limits, prompt]
+      properties:
+        name: { type: string }
+        access: { type: string, enum: [read_only, worktree] }
+        skills: { type: array, items: { type: string } }
+        model: { type: object, additionalProperties: { type: string }, description: "model per harness" }
+        effort: { type: string }
+        limits:
+          type: object
+          additionalProperties: false
+          required: [minutes, tokens]
+          properties:
+            minutes: { type: integer }
+            tokens: { type: integer }
+        prompt: { type: string, description: "markdown of roles/<name>.md at the running tag" }
+    Flow:
+      type: object
+      additionalProperties: false
+      required: [states, moves]
+      properties:
+        states:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, group]
+            properties:
+              name: { type: string }
+              group: { type: string, enum: [working, waiting, ended, idle], description: "working: the factory has the next step; waiting: a person; ended: finished; idle: neither" }
+        moves:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, event, to]
+            properties:
+              from: { type: string }
+              event: { type: string }
+              to: { type: string }
+    TaskList:
+      type: object
+      additionalProperties: false
+      required: [tasks]
+      properties:
+        tasks: { type: array, items: { $ref: "#/components/schemas/TaskItem" } }
+    TaskItem:
+      type: object
+      additionalProperties: false
+      required: [id, title, state, repo, updated]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        state: { type: string }
+        repo: { type: string }
+        pr: { type: integer, description: "pull request number, absent before one is opened" }
+        updated: { type: string, format: date-time }
+    TaskDetail:
+      type: object
+      additionalProperties: false
+      required: [task, path, timeline]
+      properties:
+        task: { $ref: "#/components/schemas/TaskItem" }
+        path:
+          type: array
+          description: states the task passed, oldest first
+          items:
+            type: object
+            additionalProperties: false
+            required: [state, at]
+            properties:
+              state: { type: string }
+              at: { type: string, format: date-time }
+        timeline:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, who, what]
+            properties:
+              at: { type: string, format: date-time }
+              who: { type: string }
+              what: { type: string }
+              full: { type: string }

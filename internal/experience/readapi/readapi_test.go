@@ -1,0 +1,248 @@
+package readapi_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"flag"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/experience/readapi"
+)
+
+var update = flag.Bool("update", false, "rewrite the fixtures under ui/e2e/fixtures")
+
+var token = strings.Repeat("ab", 24) // built, so no scanner takes it for a credential
+
+var at = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+type fake struct{}
+
+func (fake) Tenants(context.Context) ([]readapi.Tenant, error) {
+	return []readapi.Tenant{{Name: "example-solo", Profile: "solo", Repos: []string{"example/app"}, Chat: "fake",
+		Door: readapi.Door{Remote: true, ToolsOff: []string{}}, Review: readapi.Review{Mode: "off"}}}, nil
+}
+
+func (fake) Agents(context.Context) ([]readapi.Agent, error) {
+	a := readapi.Agent{Name: "lead", Access: "worktree", Skills: []string{"own/grilling"}, Model: map[string]string{"claude": "claude-opus-5-5"}, Effort: "high", Prompt: "# Lead\nTurn an idea into a spec."}
+	a.Limits.Minutes, a.Limits.Tokens = 20, 200000
+	return []readapi.Agent{a}, nil
+}
+
+func (fake) Tasks(_ context.Context, tenant string, _ time.Time) ([]readapi.TaskItem, error) {
+	if tenant != "example-solo" {
+		return nil, readapi.ErrNotFound
+	}
+	return []readapi.TaskItem{{ID: 7, Title: "Add a health page", State: "building", Repo: "example/app", PR: 12, Updated: at}}, nil
+}
+
+func (fake) Task(_ context.Context, tenant string, id int64) (readapi.TaskDetail, error) {
+	if tenant != "example-solo" || id != 7 {
+		return readapi.TaskDetail{}, readapi.ErrNotFound
+	}
+	return readapi.TaskDetail{
+		Task:     readapi.TaskItem{ID: 7, Title: "Add a health page", State: "building", Repo: "example/app", PR: 12, Updated: at},
+		Path:     []readapi.PathStep{{State: "grilling", At: at}, {State: "spec", At: at.Add(time.Hour)}, {State: "building", At: at.Add(2 * time.Hour)}},
+		Timeline: []readapi.TimelineEntry{{At: at, Who: "owner", What: "idea: add a health page"}, {At: at.Add(time.Hour), Who: "lead", What: "spec ready", Full: "Goal: a health page."}},
+	}, nil
+}
+
+func handler(t *testing.T) http.Handler {
+	t.Helper()
+	h, err := readapi.New(fake{}, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func do(h http.Handler, method, path, tok string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), method, path, nil)
+	if tok != "" {
+		r.Header.Set("Authorization", "Bearer "+tok)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// concrete turns a route pattern into a path the fake answers.
+func concrete(pattern string) string {
+	_, path, _ := strings.Cut(pattern, " ")
+	return strings.NewReplacer("{tenant}", "example-solo", "{task}", "7").Replace(path)
+}
+
+func TestShortTokenRefused(t *testing.T) {
+	if _, err := readapi.New(fake{}, "short"); err == nil {
+		t.Fatal("a short token was accepted")
+	}
+}
+
+func TestEveryRouteNeedsTheToken(t *testing.T) {
+	h := handler(t)
+	for _, route := range readapi.Routes() {
+		path := concrete(route)
+		for _, tok := range []string{"", strings.Repeat("cd", 24)} {
+			if got := do(h, "GET", path, tok).Code; got != http.StatusUnauthorized {
+				t.Errorf("%s with token %q: %d, want 401", path, tok, got)
+			}
+		}
+	}
+}
+
+func TestEveryOtherMethodIs405(t *testing.T) {
+	h := handler(t)
+	for _, route := range readapi.Routes() {
+		path := concrete(route)
+		for _, m := range []string{"POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"} {
+			if got := do(h, m, path, token).Code; got != http.StatusMethodNotAllowed {
+				t.Errorf("%s %s: %d, want 405", m, path, got)
+			}
+		}
+	}
+}
+
+func TestProblems(t *testing.T) {
+	h := handler(t)
+	for path, want := range map[string]int{
+		"/api/v1/tenants/example-solo/tasks?days=0":  400,
+		"/api/v1/tenants/example-solo/tasks?days=31": 400,
+		"/api/v1/tenants/other/tasks":                404,
+		"/api/v1/tenants/example-solo/tasks/x":       400,
+		"/api/v1/tenants/example-solo/tasks/8":       404,
+	} {
+		w := do(h, "GET", path, token)
+		if w.Code != want || w.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("%s: %d %s, want %d problem+json", path, w.Code, w.Header().Get("Content-Type"), want)
+		}
+		checkSchema(t, "Problem", w.Body.Bytes())
+	}
+}
+
+// contract is schemas/readapi.yaml as a JSON Schema resource: OpenAPI 3.1 schemas are JSON Schema.
+func contract(t *testing.T) (doc map[string]any, c *jsonschema.Compiler) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../schemas/readapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	j, _ := json.Marshal(doc)
+	parsed, err := jsonschema.UnmarshalJSON(bytes.NewReader(j))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = jsonschema.NewCompiler()
+	if err := c.AddResource("https://example.test/readapi", parsed); err != nil {
+		t.Fatal(err)
+	}
+	return doc, c
+}
+
+func checkSchema(t *testing.T, name string, body []byte) {
+	t.Helper()
+	_, c := contract(t)
+	sch, err := c.Compile("https://example.test/readapi#/components/schemas/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("%s: not JSON: %v", name, err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		t.Errorf("%s does not match the contract: %v\n%s", name, err, body)
+	}
+}
+
+// TestRoutesMatchContract fails when the router and the contract's paths differ, either way.
+func TestRoutesMatchContract(t *testing.T) {
+	doc, _ := contract(t)
+	var fromFile []string
+	for p, ops := range doc["paths"].(map[string]any) {
+		for m := range ops.(map[string]any) {
+			fromFile = append(fromFile, strings.ToUpper(m)+" "+p)
+		}
+	}
+	slices.Sort(fromFile)
+	want := readapi.Routes()
+	slices.Sort(want)
+	if !slices.Equal(fromFile, want) {
+		t.Fatalf("contract paths %v differ from routes %v", fromFile, want)
+	}
+}
+
+// schemaOf names the response schema of each route.
+var schemaOf = map[string]string{
+	"/api/v1/tenants": "TenantList", "/api/v1/agents": "AgentList", "/api/v1/flow": "Flow",
+	"/api/v1/tenants/example-solo/tasks": "TaskList", "/api/v1/tenants/example-solo/tasks/7": "TaskDetail",
+}
+
+// TestResponsesMatchContractAndFixtures validates every response against the contract and keeps
+// the fixtures the UI's Playwright tests load identical to what the handlers return.
+func TestResponsesMatchContractAndFixtures(t *testing.T) {
+	h := handler(t)
+	for path, name := range schemaOf {
+		w := do(h, "GET", path, token)
+		if w.Code != 200 {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+		checkSchema(t, name, w.Body.Bytes())
+		var pretty bytes.Buffer
+		if err := json.Indent(&pretty, w.Body.Bytes(), "", "  "); err != nil {
+			t.Fatal(err)
+		}
+		pretty.WriteByte('\n')
+		file := filepath.Join("../../../ui/e2e/fixtures", strings.TrimPrefix(strings.ReplaceAll(path, "/", "_"), "_api_v1_")+".json")
+		if *update {
+			if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, pretty.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		got, err := os.ReadFile(file) //nolint:gosec // a fixed fixture folder
+		if err != nil || !bytes.Equal(got, pretty.Bytes()) {
+			t.Errorf("fixture %s is missing or stale; run `go test ./internal/experience/readapi -update`", file)
+		}
+	}
+}
+
+// TestFlowHasEveryStateAndMove: the graph is derived from the machine, so every state and every
+// move Next allows is in the reply.
+func TestFlowHasEveryStateAndMove(t *testing.T) {
+	var v struct {
+		States []struct{ Name, Group string }
+		Moves  []struct{ From, Event, To string }
+	}
+	if err := json.Unmarshal(do(handler(t), "GET", "/api/v1/flow", token).Body.Bytes(), &v); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range v.States {
+		names = append(names, s.Name)
+	}
+	for _, s := range flow.All() {
+		if !slices.Contains(names, string(s)) {
+			t.Errorf("state %s missing", s)
+		}
+	}
+	if len(v.Moves) != len(flow.Edges()) {
+		t.Errorf("%d moves, flow has %d", len(v.Moves), len(flow.Edges()))
+	}
+}

@@ -1,0 +1,605 @@
+{
+  "states": [
+    {
+      "name": "idea",
+      "group": "idle"
+    },
+    {
+      "name": "grilling",
+      "group": "working"
+    },
+    {
+      "name": "doc_checks",
+      "group": "working"
+    },
+    {
+      "name": "spec",
+      "group": "waiting"
+    },
+    {
+      "name": "design_review",
+      "group": "waiting"
+    },
+    {
+      "name": "queued",
+      "group": "working"
+    },
+    {
+      "name": "blocked",
+      "group": "idle"
+    },
+    {
+      "name": "building",
+      "group": "working"
+    },
+    {
+      "name": "checks",
+      "group": "working"
+    },
+    {
+      "name": "review",
+      "group": "working"
+    },
+    {
+      "name": "preview",
+      "group": "working"
+    },
+    {
+      "name": "acceptance",
+      "group": "working"
+    },
+    {
+      "name": "human_review",
+      "group": "waiting"
+    },
+    {
+      "name": "ready",
+      "group": "waiting"
+    },
+    {
+      "name": "merging",
+      "group": "working"
+    },
+    {
+      "name": "released",
+      "group": "ended"
+    },
+    {
+      "name": "rolled_back",
+      "group": "idle"
+    },
+    {
+      "name": "handed_off",
+      "group": "idle"
+    },
+    {
+      "name": "merged_by_team",
+      "group": "ended"
+    },
+    {
+      "name": "escalated",
+      "group": "waiting"
+    },
+    {
+      "name": "rejected",
+      "group": "ended"
+    },
+    {
+      "name": "canceled",
+      "group": "ended"
+    }
+  ],
+  "moves": [
+    {
+      "from": "idea",
+      "event": "lead_started",
+      "to": "grilling"
+    },
+    {
+      "from": "idea",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "grilling",
+      "event": "docs_drafted",
+      "to": "doc_checks"
+    },
+    {
+      "from": "grilling",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "doc_checks",
+      "event": "doc_findings",
+      "to": "grilling"
+    },
+    {
+      "from": "doc_checks",
+      "event": "doc_loop_passed",
+      "to": "spec"
+    },
+    {
+      "from": "doc_checks",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "spec",
+      "event": "edit",
+      "to": "grilling"
+    },
+    {
+      "from": "spec",
+      "event": "review",
+      "to": "design_review"
+    },
+    {
+      "from": "spec",
+      "event": "approve",
+      "to": "queued"
+    },
+    {
+      "from": "spec",
+      "event": "reject",
+      "to": "rejected"
+    },
+    {
+      "from": "spec",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "design_review",
+      "event": "approve",
+      "to": "queued"
+    },
+    {
+      "from": "design_review",
+      "event": "comments",
+      "to": "grilling"
+    },
+    {
+      "from": "design_review",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "queued",
+      "event": "deps_closed",
+      "to": "building"
+    },
+    {
+      "from": "queued",
+      "event": "dep_canceled",
+      "to": "blocked"
+    },
+    {
+      "from": "queued",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "blocked",
+      "event": "block_decided",
+      "to": "queued"
+    },
+    {
+      "from": "blocked",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "building",
+      "event": "pr_opened",
+      "to": "checks"
+    },
+    {
+      "from": "building",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "building",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "building",
+      "event": "budget_exhausted",
+      "to": "escalated"
+    },
+    {
+      "from": "building",
+      "event": "job_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "building",
+      "event": "escalate",
+      "to": "escalated"
+    },
+    {
+      "from": "building",
+      "event": "research_needed",
+      "to": "grilling"
+    },
+    {
+      "from": "building",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "checks",
+      "event": "findings",
+      "to": "building"
+    },
+    {
+      "from": "checks",
+      "event": "findings",
+      "to": "escalated"
+    },
+    {
+      "from": "checks",
+      "event": "all_green",
+      "to": "review"
+    },
+    {
+      "from": "checks",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "checks",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "checks",
+      "event": "budget_exhausted",
+      "to": "escalated"
+    },
+    {
+      "from": "checks",
+      "event": "job_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "checks",
+      "event": "escalate",
+      "to": "escalated"
+    },
+    {
+      "from": "checks",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "review",
+      "event": "returned",
+      "to": "building"
+    },
+    {
+      "from": "review",
+      "event": "returned",
+      "to": "escalated"
+    },
+    {
+      "from": "review",
+      "event": "verifier_ok",
+      "to": "preview"
+    },
+    {
+      "from": "review",
+      "event": "verifier_unavailable",
+      "to": "preview"
+    },
+    {
+      "from": "review",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "review",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "review",
+      "event": "budget_exhausted",
+      "to": "escalated"
+    },
+    {
+      "from": "review",
+      "event": "job_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "review",
+      "event": "escalate",
+      "to": "escalated"
+    },
+    {
+      "from": "review",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "preview",
+      "event": "env_up",
+      "to": "acceptance"
+    },
+    {
+      "from": "preview",
+      "event": "env_failed_code",
+      "to": "building"
+    },
+    {
+      "from": "preview",
+      "event": "env_failed_code",
+      "to": "escalated"
+    },
+    {
+      "from": "preview",
+      "event": "infra_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "preview",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "preview",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "preview",
+      "event": "budget_exhausted",
+      "to": "escalated"
+    },
+    {
+      "from": "preview",
+      "event": "job_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "preview",
+      "event": "escalate",
+      "to": "escalated"
+    },
+    {
+      "from": "preview",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "acceptance",
+      "event": "scenario_failed",
+      "to": "building"
+    },
+    {
+      "from": "acceptance",
+      "event": "scenario_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "acceptance",
+      "event": "accepted",
+      "to": "ready"
+    },
+    {
+      "from": "acceptance",
+      "event": "accepted",
+      "to": "human_review"
+    },
+    {
+      "from": "acceptance",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "acceptance",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "acceptance",
+      "event": "budget_exhausted",
+      "to": "escalated"
+    },
+    {
+      "from": "acceptance",
+      "event": "job_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "acceptance",
+      "event": "escalate",
+      "to": "escalated"
+    },
+    {
+      "from": "acceptance",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "human_review",
+      "event": "approve",
+      "to": "ready"
+    },
+    {
+      "from": "human_review",
+      "event": "request_changes",
+      "to": "building"
+    },
+    {
+      "from": "human_review",
+      "event": "request_changes",
+      "to": "escalated"
+    },
+    {
+      "from": "human_review",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "human_review",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "human_review",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "ready",
+      "event": "review_required",
+      "to": "human_review"
+    },
+    {
+      "from": "ready",
+      "event": "merge",
+      "to": "merging"
+    },
+    {
+      "from": "ready",
+      "event": "hand_off",
+      "to": "handed_off"
+    },
+    {
+      "from": "ready",
+      "event": "merged_outside",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "ready",
+      "event": "closed_outside",
+      "to": "canceled"
+    },
+    {
+      "from": "ready",
+      "event": "rollback",
+      "to": "canceled"
+    },
+    {
+      "from": "ready",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "merging",
+      "event": "infra_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "merging",
+      "event": "review_required",
+      "to": "human_review"
+    },
+    {
+      "from": "merging",
+      "event": "train_conflict",
+      "to": "checks"
+    },
+    {
+      "from": "merging",
+      "event": "train_conflict",
+      "to": "escalated"
+    },
+    {
+      "from": "merging",
+      "event": "release_done",
+      "to": "released"
+    },
+    {
+      "from": "merging",
+      "event": "release_failed",
+      "to": "rolled_back"
+    },
+    {
+      "from": "merging",
+      "event": "budget_exhausted",
+      "to": "escalated"
+    },
+    {
+      "from": "merging",
+      "event": "job_failed",
+      "to": "escalated"
+    },
+    {
+      "from": "merging",
+      "event": "escalate",
+      "to": "escalated"
+    },
+    {
+      "from": "merging",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "released",
+      "event": "rollback",
+      "to": "rolled_back"
+    },
+    {
+      "from": "rolled_back",
+      "event": "revert_merged",
+      "to": "building"
+    },
+    {
+      "from": "handed_off",
+      "event": "request_changes",
+      "to": "building"
+    },
+    {
+      "from": "handed_off",
+      "event": "request_changes",
+      "to": "escalated"
+    },
+    {
+      "from": "handed_off",
+      "event": "team_merged",
+      "to": "merged_by_team"
+    },
+    {
+      "from": "handed_off",
+      "event": "pr_closed",
+      "to": "canceled"
+    },
+    {
+      "from": "handed_off",
+      "event": "cancel",
+      "to": "canceled"
+    },
+    {
+      "from": "escalated",
+      "event": "continue",
+      "to": "building"
+    },
+    {
+      "from": "escalated",
+      "event": "continue",
+      "to": "review"
+    },
+    {
+      "from": "escalated",
+      "event": "continue",
+      "to": "preview"
+    },
+    {
+      "from": "escalated",
+      "event": "revisit",
+      "to": "grilling"
+    },
+    {
+      "from": "escalated",
+      "event": "cancel",
+      "to": "canceled"
+    }
+  ]
+}
+

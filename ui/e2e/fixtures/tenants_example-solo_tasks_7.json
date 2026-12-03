@@ -1,0 +1,38 @@
+{
+  "task": {
+    "id": 7,
+    "title": "Add a health page",
+    "state": "building",
+    "repo": "example/app",
+    "pr": 12,
+    "updated": "2026-12-01T10:00:00Z"
+  },
+  "path": [
+    {
+      "state": "grilling",
+      "at": "2026-12-01T10:00:00Z"
+    },
+    {
+      "state": "spec",
+      "at": "2026-12-01T11:00:00Z"
+    },
+    {
+      "state": "building",
+      "at": "2026-12-01T12:00:00Z"
+    }
+  ],
+  "timeline": [
+    {
+      "at": "2026-12-01T10:00:00Z",
+      "who": "owner",
+      "what": "idea: add a health page"
+    },
+    {
+      "at": "2026-12-01T11:00:00Z",
+      "who": "lead",
+      "what": "spec ready",
+      "full": "Goal: a health page."
+    }
+  ]
+}
+

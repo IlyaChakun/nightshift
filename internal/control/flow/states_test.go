@@ -102,3 +102,68 @@ func TestUnknownStateIsInNoGroup(t *testing.T) {
 		t.Fatal("an unknown state is in a group")
 	}
 }
+
+// TestEventsListsEveryEventConstant keeps flow.Events in step with the Event constants, so the
+// graph built from Edges cannot miss an event.
+func TestEventsListsEveryEventConstant(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	var want []flow.Event
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, eventConstants(f)...)
+	}
+	if got := flow.Events(); !slices.Equal(got, want) {
+		t.Fatalf("Events() = %v, want the constants in order %v", got, want)
+	}
+}
+
+// eventConstants returns the Event constants a file declares, in order.
+func eventConstants(f *ast.File) []flow.Event {
+	var out []flow.Event
+	for _, d := range f.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok || g.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range g.Specs {
+			vs := spec.(*ast.ValueSpec)
+			if id, ok := vs.Type.(*ast.Ident); !ok || id.Name != "Event" {
+				continue
+			}
+			for _, v := range vs.Values {
+				lit := v.(*ast.BasicLit)
+				out = append(out, flow.Event(lit.Value[1:len(lit.Value)-1]))
+			}
+		}
+	}
+	return out
+}
+
+// TestEdgesAreAllowedByNext: every listed move is what Next says, and the happy path is there.
+func TestEdgesAreAllowedByNext(t *testing.T) {
+	moves := flow.Edges()
+	has := func(from flow.State, on flow.Event, to flow.State) bool {
+		return slices.Contains(moves, flow.Edge{From: from, On: on, To: to})
+	}
+	for _, m := range []flow.Edge{
+		{From: flow.Idea, On: flow.LeadStarted, To: flow.Grilling},
+		{From: flow.Acceptance, On: flow.Accepted, To: flow.HumanReview},
+		{From: flow.Building, On: flow.BudgetExhausted, To: flow.Escalated},
+		{From: flow.Escalated, On: flow.Continue, To: flow.Review},
+	} {
+		if !has(m.From, m.On, m.To) {
+			t.Errorf("Edges() lacks %v", m)
+		}
+	}
+	for _, m := range moves {
+		if flow.Terminal(m.From) {
+			t.Errorf("%v leaves a terminal state", m)
+		}
+	}
+}

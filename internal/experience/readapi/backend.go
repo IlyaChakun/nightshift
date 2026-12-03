@@ -1,0 +1,150 @@
+package readapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/control/mask"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
+)
+
+// Book reads the factory's state: tenants from the instance, roles from the image's files,
+// tasks from the book. Pool must connect as the SELECT-only role; Book never writes.
+type Book struct {
+	Pool     *pgxpool.Pool
+	Config   map[string]config.Tenant
+	Roles    fs.FS // roles/<name>.yaml and roles/<name>.md
+	Mask     *mask.Masker
+	DoorOpen func(tenant string) bool // whether a tenant's remote MCP door is open
+}
+
+// Tenants lists the instance's tenants by name.
+func (b *Book) Tenants(context.Context) ([]Tenant, error) {
+	var out []Tenant
+	for _, name := range slices.Sorted(maps.Keys(b.Config)) {
+		t := b.Config[name]
+		out = append(out, Tenant{
+			Name: name, Profile: string(flow.ProfileFor(t.Governance)), Repos: t.Repos,
+			Chat: t.Chat.Adapter, Tracker: t.Tracker.Adapter,
+			Door:   Door{Remote: b.DoorOpen != nil && b.DoorOpen(name), ToolsOff: nonNil(t.MCP.ToolsOff)},
+			Review: Review{Mode: t.Review.Mode, Sample: t.Review.Sample},
+		})
+	}
+	return out, nil
+}
+
+// Agents lists the roles with their prompts.
+func (b *Book) Agents(context.Context) ([]Agent, error) {
+	roles, err := config.LoadRoles(b.Roles)
+	if err != nil {
+		return nil, err
+	}
+	var out []Agent
+	for _, name := range slices.Sorted(maps.Keys(roles)) {
+		r := roles[name]
+		a := Agent{Name: name, Access: r.Access, Skills: nonNil(r.Skills), Model: r.Model, Effort: r.Effort}
+		a.Limits.Minutes, a.Limits.Tokens = r.Limits.Minutes, r.Limits.Tokens
+		if a.Model == nil {
+			a.Model = map[string]string{}
+		}
+		if md, err := fs.ReadFile(b.Roles, name+".md"); err == nil {
+			a.Prompt = b.Mask.String(string(md))
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (b *Book) known(tenant string) error {
+	if _, ok := b.Config[tenant]; !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Tasks lists the tenant's tasks that changed since a time, and the open ones however old.
+func (b *Book) Tasks(ctx context.Context, tenant string, since time.Time) ([]TaskItem, error) {
+	if err := b.known(tenant); err != nil {
+		return nil, err
+	}
+	q := bookdb.New(b.Pool)
+	recent, err := q.ListRecentTasks(ctx, bookdb.ListRecentTasksParams{Tenant: tenant, Since: pgtype.Timestamptz{Time: since, Valid: true}, MaxRows: 200})
+	if err != nil {
+		return nil, fmt.Errorf("readapi: tasks: %w", err)
+	}
+	open, err := q.ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: tenant, States: flow.Names(flow.Open)})
+	if err != nil {
+		return nil, fmt.Errorf("readapi: open tasks: %w", err)
+	}
+	byID := map[int64]TaskItem{}
+	for _, r := range recent {
+		byID[r.ID] = b.item(r.ID, r.Title, r.State, r.Repo, int(r.PrNumber.Int32), r.UpdatedAt.Time)
+	}
+	for _, r := range open {
+		byID[r.ID] = b.item(r.ID, r.Title, r.State, r.Repo, int(r.PrNumber.Int32), r.UpdatedAt.Time)
+	}
+	out := slices.Collect(maps.Values(byID))
+	slices.SortFunc(out, func(a, c TaskItem) int { return c.Updated.Compare(a.Updated) })
+	return out, nil
+}
+
+func (b *Book) item(id int64, title, state, repo string, pr int, updated time.Time) TaskItem {
+	return TaskItem{ID: id, Title: b.Mask.String(title), State: state, Repo: repo, PR: pr, Updated: updated}
+}
+
+// Task reads one task: its line, the states it passed and the masked timeline.
+func (b *Book) Task(ctx context.Context, tenant string, id int64) (TaskDetail, error) {
+	if err := b.known(tenant); err != nil {
+		return TaskDetail{}, err
+	}
+	line, err := summary.TaskOf(ctx, b.Pool, tenant, id)
+	if errors.Is(err, summary.ErrNoTask) {
+		return TaskDetail{}, ErrNotFound
+	}
+	if err != nil {
+		return TaskDetail{}, fmt.Errorf("readapi: task: %w", err)
+	}
+	entries, err := summary.MaskedTimeline(ctx, b.Pool, tenant, id, b.Mask.String)
+	if err != nil {
+		return TaskDetail{}, fmt.Errorf("readapi: timeline: %w", err)
+	}
+	events, err := bookdb.New(b.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: id, Valid: true})
+	if err != nil {
+		return TaskDetail{}, fmt.Errorf("readapi: events: %w", err)
+	}
+	d := TaskDetail{Task: b.item(line.ID, line.Title, line.State, line.Repo, line.PR, line.Updated), Path: []PathStep{}, Timeline: []TimelineEntry{}}
+	for _, e := range events {
+		var p struct {
+			To string `json:"to"`
+		}
+		if e.Kind == "task.moved" && json.Unmarshal(e.Payload, &p) == nil && p.To != "" {
+			d.Path = append(d.Path, PathStep{State: p.To, At: e.CreatedAt.Time})
+		}
+	}
+	for _, e := range entries {
+		d.Timeline = append(d.Timeline, TimelineEntry{At: e.At, Who: who(e.Who), What: e.What, Full: e.Full})
+	}
+	return d, nil
+}
+
+// who keeps a role or "system" and names every other actor "owner": the book holds a person's
+// chat or code host id there, which no screen shows.
+func who(actor string) string {
+	switch actor {
+	case "system", "lead", "builder", "verifier", "reader", "conductor":
+		return actor
+	}
+	return "owner"
+}

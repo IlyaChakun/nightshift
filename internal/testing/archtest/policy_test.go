@@ -28,6 +28,7 @@ var planes = map[string]plane{
 	"cmd/nightshift":                                    root,
 	"internal/adapters":                                 root,
 	"internal/experience/mcpdoor":                       exp,
+	"internal/experience/readapi":                       exp,
 	"internal/adapters/chat/slackapp":                   exp,
 	"internal/adapters/chat/inbox":                      exp,
 	"internal/observability/summary":                    observability,

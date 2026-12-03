@@ -1,0 +1,20 @@
+{
+  "tenants": [
+    {
+      "name": "example-solo",
+      "profile": "solo",
+      "repos": [
+        "example/app"
+      ],
+      "chat": "fake",
+      "door": {
+        "remote": true,
+        "tools_off": []
+      },
+      "review": {
+        "mode": "off"
+      }
+    }
+  ]
+}
+

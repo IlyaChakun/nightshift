@@ -47,6 +47,7 @@ levels:
       - "**/.*"
       - "cmd/**"
       - "internal/**"
+      - "ui/**"              # the web UI and its fixtures
       - "roles/**"
       - "standards/**"
       - "lessons/**"         # read by every tenant's search

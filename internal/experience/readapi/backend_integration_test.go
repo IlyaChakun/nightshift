@@ -47,7 +47,8 @@ func TestBookReadsTasksAndTimelineAsReadOnlyRole(t *testing.T) {
 	leak := "sk-ant-" + strings.Repeat("x", 30)
 	if _, err := svc.Exec(ctx, `INSERT INTO book.events (tenant, task_id, kind, actor, payload) VALUES
 		('example-solo', $1, 'task.moved', 'U0PERSON1', '{"from":"idea","to":"grilling","event":"lead_started"}'),
-		('example-solo', $1, 'lead.question', 'lead', jsonb_build_object('text', $2::text))`, task.ID, "key "+leak); err != nil {
+		('example-solo', $1, 'lead.question', 'lead', jsonb_build_object('text', $2::text)),
+		('example-solo', $1, 'lead.spec', 'lead', '{"title":"Page","goal":"A page.","acceptance_criteria":[{"id":"AC1","given":"the app runs","when":"it is opened","then":"it shows"}]}')`, task.ID, "key "+leak); err != nil {
 		t.Fatal(err)
 	}
 	b := &readapi.Book{Pool: ro, Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}, "example-team": {Name: "example-team"}}, Roles: os.DirFS("../../../roles"), Mask: mask.NewMasker()}
@@ -69,6 +70,9 @@ func TestBookReadsTasksAndTimelineAsReadOnlyRole(t *testing.T) {
 	}
 	if strings.Contains(all.String(), leak) || strings.Contains(all.String(), "U0PERSON1") || !strings.Contains(all.String(), "key") {
 		t.Errorf("the timeline shows a secret or a person's id:\n%s", all.String())
+	}
+	if d.Spec == nil || d.Spec.Goal != "A page." || len(d.Spec.Criteria) != 1 || d.Totals.Runs != 0 {
+		t.Errorf("spec %+v totals %+v", d.Spec, d.Totals)
 	}
 	if _, err := b.Task(ctx, "example-team", task.ID); err == nil {
 		t.Error("another tenant read the task")
@@ -271,9 +275,21 @@ func (e activityEnv) checkSpend(t *testing.T, ro *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	since := time.Now().Add(-time.Hour)
-	s, err := e.b.Spend(ctx, since, 1)
+	s, err := e.b.Spend(ctx, since, 1, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(s.ByProvider) != 1 || s.ByProvider[0].Name != "claude-sub" || !s.ByProvider[0].Subscription || s.ByProvider[0].CostUSD != 1.25 {
+		t.Errorf("by provider %+v", s.ByProvider)
+	}
+	if one, err := e.b.Spend(ctx, since, 1, "example-solo"); err != nil || one.Tenant != "example-solo" || one.Total.Jobs != 1 {
+		t.Errorf("one tenant: %+v, err %v", one, err)
+	}
+	if _, err := e.b.Spend(ctx, since, 1, "nobody"); err == nil {
+		t.Error("an unknown tenant was summed")
+	}
+	if o, err := e.b.Overview(ctx, "example-solo"); err != nil || o.Day.EstimatedUSD != 1.25 {
+		t.Errorf("overview estimate %+v, err %v", o.Day, err)
 	}
 	c, err := summary.Count(ctx, ro, "example-solo", since)
 	if err != nil {
@@ -320,7 +336,7 @@ func TestBookActivityDecisionsAndSpend(t *testing.T) {
 	}
 	e := activityEnv{svc: svc, q: q, taskID: task.ID, leak: "sk-ant-" + strings.Repeat("z", 30),
 		b: &readapi.Book{Pool: ro, CodeHostURL: "https://example.test", Roles: os.DirFS("../../../roles"), Mask: mask.NewMasker(),
-			Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}}}
+			Subscription: map[string]bool{"claude-sub": true}, Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}}}
 	e.add(t, 120, "owner_message")
 	e.add(t, 5, "job.stage")
 	// 125 events existed when the first page was read; the 7 later ones are newer than its first id.

@@ -34,7 +34,7 @@ type Backend interface {
 	Search(ctx context.Context, tenant, words string) ([]Found, error)
 	Activity(ctx context.Context, tenant string, q ActivityQuery) (ActivityPage, error)
 	Decisions(ctx context.Context, tenant string, since time.Time) (DecisionsView, error)
-	Spend(ctx context.Context, since time.Time, days int) (Spend, error)
+	Spend(ctx context.Context, since time.Time, days int, tenant string) (Spend, error)
 	Rules(ctx context.Context) (Rules, error)
 	Tools(ctx context.Context) (Tools, error)
 }
@@ -89,8 +89,25 @@ type TaskItem struct {
 // TaskDetail is one task, the states it passed and its masked timeline.
 type TaskDetail struct {
 	Task     TaskItem        `json:"task"`
+	PRURL    string          `json:"pr_url,omitempty"`
+	Spec     *SpecView       `json:"spec,omitempty"`
+	Totals   Totals          `json:"totals"`
 	Path     []PathStep      `json:"path"`
 	Timeline []TimelineEntry `json:"timeline"`
+}
+
+// SpecView is what Lead's latest spec promises: the goal and each acceptance criterion as a sentence.
+type SpecView struct {
+	Title    string   `json:"title"`
+	Goal     string   `json:"goal"`
+	Criteria []string `json:"criteria"`
+}
+
+// Totals adds up a task's agent runs. Seconds spans the first start to the last finish.
+type Totals struct {
+	Runs    int64   `json:"runs"`
+	CostUSD float64 `json:"cost_usd"`
+	Seconds int64   `json:"seconds"`
 }
 
 // PathStep is a state the task reached and when.
@@ -253,7 +270,7 @@ func (s *server) spend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := s.b.Spend(r.Context(), time.Now().AddDate(0, 0, -days), days)
+	v, err := s.b.Spend(r.Context(), time.Now().AddDate(0, 0, -days), days, r.URL.Query().Get("tenant"))
 	reply(w, err, v)
 }
 

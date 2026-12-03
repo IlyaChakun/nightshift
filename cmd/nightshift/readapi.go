@@ -50,7 +50,8 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 			if pool, err = pgxpool.New(ctx, url); err == nil {
 				b := &readapi.Book{
 					Pool: pool, Version: version, CodeHostURL: cmp.Or(inst.CodeHost.GitURL, config.DefaultGitURL), Config: inst.Tenants, Roles: os.DirFS(rolesDir), Standards: os.DirFS(standardsDir), Mask: mask.NewMasker(append(slices.Clone(known), url)...),
-					DoorOpen: func(tenant string) bool { return inst.Tenants[tenant].MCP.Remote.Listen != "" },
+					Subscription: subscriptionProviders(inst.Providers),
+					DoorOpen:     func(tenant string) bool { return inst.Tenants[tenant].MCP.Remote.Listen != "" },
 				}
 				h, err = readapi.New(b, strings.TrimSpace(raw))
 			}
@@ -98,4 +99,13 @@ func onHostAddr(ctx context.Context, listen, host string, lookup func(context.Co
 		return "", err
 	}
 	return ls[0].addr, nil
+}
+
+// subscriptionProviders names the providers whose cost is an API-price estimate, not a charge.
+func subscriptionProviders(all map[string]config.Provider) map[string]bool {
+	out := map[string]bool{}
+	for name, p := range all {
+		out[name] = p.Auth == "subscription" || p.Auth == "chatgpt"
+	}
+	return out
 }

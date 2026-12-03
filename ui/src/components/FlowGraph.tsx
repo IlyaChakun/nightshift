@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { $api } from "../api";
 import { words } from "../format";
 
@@ -15,6 +16,13 @@ const SINKS = new Set(["canceled", "escalated", "rejected"]);
  */
 export function FlowGraph({ path = [], current }: { path?: string[]; current?: string }) {
   const { data } = $api.useQuery("get", "/api/v1/flow");
+  const box = useRef<HTMLElement>(null);
+  const at = data?.states.findIndex((s) => s.name === current) ?? -1;
+  // The graph is wider than the page: start with the current state in view, not the first one.
+  useEffect(() => {
+    const el = box.current;
+    if (el && at >= 0) el.scrollLeft = Math.max(0, (at + 0.5) * (W + GAP) - el.clientWidth / 2);
+  }, [at]);
   if (!data) return null;
   const index = new Map(data.states.map((s, i) => [s.name, i]));
   const x = (i: number) => i * (W + GAP) + W / 2;
@@ -34,8 +42,14 @@ export function FlowGraph({ path = [], current }: { path?: string[]; current?: s
   const width = data.states.length * (W + GAP);
   const height = TOP * 2 + NODE_H;
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a sideways-scrolling area must take focus so the keyboard can scroll it (axe scrollable-region-focusable)
-    <section className="flow" aria-label="Task flow diagram" tabIndex={0} style={{ overflowX: "auto" }}>
+    <section
+      ref={box}
+      className="flow"
+      aria-label="Task flow diagram"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a sideways-scrolling area must take focus so the keyboard can scroll it (axe scrollable-region-focusable)
+      tabIndex={0}
+      style={{ overflowX: "auto" }}
+    >
       <svg role="img" aria-label="Task flow" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <title>Task flow</title>
         {arcs.map(({ from, to }) => {

@@ -53,6 +53,9 @@ func (fake) Task(_ context.Context, tenant string, id int64) (readapi.TaskDetail
 	}
 	return readapi.TaskDetail{
 		Task:     readapi.TaskItem{ID: 7, Title: "Add a health page", State: "building", Repo: "example/app", PR: 12, Updated: at},
+		PRURL:    "https://example.test/example/app/pull/12",
+		Spec:     &readapi.SpecView{Title: "Health page", Goal: "A health page.", Criteria: []string{"Given the app runs, when /health is read, then it says ok."}},
+		Totals:   readapi.Totals{Runs: 3, CostUSD: 1.25, Seconds: 540},
 		Path:     []readapi.PathStep{{State: "grilling", At: at}, {State: "spec", At: at.Add(time.Hour)}, {State: "building", At: at.Add(2 * time.Hour)}},
 		Timeline: []readapi.TimelineEntry{{At: at, Who: "owner", What: "idea: add a health page"}, {At: at.Add(time.Hour), Who: "lead", What: "spec ready", Full: "Goal: a health page."}},
 	}, nil
@@ -74,7 +77,7 @@ func (fake) Overview(_ context.Context, tenant string) (readapi.Overview, error)
 		Version: "v0.1.0",
 		Waiting: []readapi.Waiting{{Task: readapi.TaskItem{ID: 8, Title: "Add search", State: "spec", Repo: "example/app", Updated: at}, Since: at, Text: "Goal: search.", Where: "fake"}},
 		Running: []readapi.Running{{Role: "builder", Task: "Add a health page", Since: at}},
-		Day:     readapi.Day{TasksCreated: 3, TasksFinished: 2, Jobs: 9, Tokens: 120000, CostUSD: 4.5, LimitHits: 1},
+		Day:     readapi.Day{TasksCreated: 3, TasksFinished: 2, Jobs: 9, Tokens: 120000, CostUSD: 4.5, EstimatedUSD: 4.5, LimitHits: 1},
 		Lead:    readapi.Lead{Specs: 3, Clean: 2, Edits: 1, SentBack: 1},
 		CI:      readapi.CI{Repos: []readapi.CIRepo{{Repo: "example/app", Runs: 40, Flaky: []string{}}}, Signals: []readapi.CISignal{}},
 	}, nil
@@ -122,14 +125,15 @@ func (fake) Decisions(_ context.Context, tenant string, _ time.Time) (readapi.De
 	}, nil
 }
 
-func (fake) Spend(_ context.Context, _ time.Time, days int) (readapi.Spend, error) {
+func (fake) Spend(_ context.Context, _ time.Time, days int, _ string) (readapi.Spend, error) {
 	line := readapi.SpendLine{Name: "builder", CostUSD: 4.5, Tokens: 120000, Jobs: 9}
 	return readapi.Spend{
 		Days: days, Total: readapi.SpendLine{Name: "all", CostUSD: 4.5, Tokens: 120000, Jobs: 9},
 		ByDay: []readapi.SpendLine{{Name: "2026-12-01", CostUSD: 4.5, Tokens: 120000, Jobs: 9}}, ByRole: []readapi.SpendLine{line},
 		ByModel: []readapi.SpendLine{{Name: "claude-sonnet-5-5", CostUSD: 4.5, Tokens: 120000, Jobs: 9}}, ByTenant: []readapi.SpendLine{{Name: "example-solo", CostUSD: 4.5, Tokens: 120000, Jobs: 9}},
-		ByTask:  []readapi.SpendLine{{Name: "example-solo: Add a health page", CostUSD: 4.5, Tokens: 120000, Jobs: 9}},
-		Shipped: readapi.Shipped{Tasks: 2, MedianUSD: 2.25, LostTasks: 1, LostUSD: 0.5},
+		ByProvider: []readapi.SpendProvider{{Name: "claude-sub", CostUSD: 4.5, Tokens: 120000, Jobs: 9, Subscription: true}},
+		ByTask:     []readapi.SpendLine{{Name: "example-solo: Add a health page", CostUSD: 4.5, Tokens: 120000, Jobs: 9}},
+		Shipped:    readapi.Shipped{Tasks: 2, MedianUSD: 2.25, LostTasks: 1, LostUSD: 0.5},
 	}, nil
 }
 

@@ -36,7 +36,10 @@ test("Overview answers what needs me, what runs, how the day went", async ({ pag
   await expect(page.getByRole("button", { name: /approve|reject|cancel/i })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Running now" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "builder" })).toBeVisible();
-  await expect(page.getByText("$4.50")).toBeVisible();
+  await expect(page.getByText("$4.50").first()).toBeVisible();
+  await expect(page.getByText("cost at API prices", { exact: true })).toBeVisible();
+  await expect(page.getByText("not a charge").first()).toBeVisible();
+  await expect(page.getByTitle("Running version")).toHaveText("v0.1.0");
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
@@ -91,6 +94,13 @@ test("Task shows the flow with its path and the timeline", async ({ page }) => {
   await expect(flow.locator("g")).toHaveCount(22);
   await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible();
   await expect(page.getByText("idea: add a health page")).toBeVisible();
+  await expect(page.getByRole("link", { name: "pull request #12" })).toHaveAttribute(
+    "href",
+    "https://example.test/example/app/pull/12",
+  );
+  await expect(page.getByText("3 agent runs · $1.25 · 9 min")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What Lead specified" })).toBeVisible();
+  await expect(page.getByText("A health page.", { exact: true })).toBeVisible();
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
@@ -151,6 +161,7 @@ test("Spend shows the total, the median per shipped task and what never shipped"
   await expect(page.getByText("$2.25")).toBeVisible();
   await expect(page.getByText("on 1 tasks that never shipped")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Dearest tasks" })).toBeVisible();
+  await expect(page.getByText("subscription (API-price estimate)")).toBeVisible();
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
@@ -301,4 +312,18 @@ test("every route of the contract is used by some screen", async ({ page }) => {
       `no screen uses ${route}`,
     ).toBe(true);
   }
+});
+
+test("Spend asks for the selected tenant unless all tenants is switched on", async ({ page }) => {
+  await serveFixtures(page);
+  const queries: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/v1/spend") queries.push(new URL(r.url()).search);
+  });
+  await page.goto("/t/example-solo/spend");
+  await expect(page.getByText("total, 7 days")).toBeVisible();
+  await page.getByRole("switch", { name: "All tenants" }).click();
+  await expect(page).toHaveURL(/all=true/);
+  await expect.poll(() => queries.some((q) => q.includes("tenant=example-solo"))).toBe(true);
+  await expect.poll(() => queries.some((q) => !q.includes("tenant="))).toBe(true);
 });

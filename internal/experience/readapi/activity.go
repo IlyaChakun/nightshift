@@ -89,14 +89,16 @@ type DigestView struct {
 
 // Spend is the cost of jobs that ended in the window, for every tenant of the instance.
 type Spend struct {
-	Days     int         `json:"days"`
-	Total    SpendLine   `json:"total"`
-	ByDay    []SpendLine `json:"by_day"`
-	ByRole   []SpendLine `json:"by_role"`
-	ByModel  []SpendLine `json:"by_model"`
-	ByTenant []SpendLine `json:"by_tenant"`
-	ByTask   []SpendLine `json:"by_task"`
-	Shipped  Shipped     `json:"shipped"`
+	Days       int             `json:"days"`
+	Total      SpendLine       `json:"total"`
+	ByDay      []SpendLine     `json:"by_day"`
+	ByRole     []SpendLine     `json:"by_role"`
+	ByModel    []SpendLine     `json:"by_model"`
+	ByTenant   []SpendLine     `json:"by_tenant"`
+	ByProvider []SpendProvider `json:"by_provider"`
+	Tenant     string          `json:"tenant,omitempty"`
+	ByTask     []SpendLine     `json:"by_task"`
+	Shipped    Shipped         `json:"shipped"`
 }
 
 // SpendLine is a name and what it cost.
@@ -105,6 +107,16 @@ type SpendLine struct {
 	CostUSD float64 `json:"cost_usd"`
 	Tokens  int64   `json:"tokens"`
 	Jobs    int64   `json:"jobs"`
+}
+
+// SpendProvider is a provider's cost; Subscription means the number is the API price of the tokens,
+// not a charge.
+type SpendProvider struct {
+	Name         string  `json:"name"`
+	CostUSD      float64 `json:"cost_usd"`
+	Tokens       int64   `json:"tokens"`
+	Jobs         int64   `json:"jobs"`
+	Subscription bool    `json:"subscription"`
 }
 
 // Shipped is the median cost of a task that shipped, and what tasks that never shipped cost.

@@ -34,6 +34,7 @@ type Day struct {
 	Jobs          int64   `json:"jobs"`
 	Tokens        int64   `json:"tokens"`
 	CostUSD       float64 `json:"cost_usd"`
+	EstimatedUSD  float64 `json:"estimated_usd"` // part of CostUSD run on a subscription: an API-price estimate, not a charge
 	LimitHits     int64   `json:"limit_hits"`
 }
 

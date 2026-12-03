@@ -27,6 +27,7 @@ import { useTitle } from "./title";
 
 function Shell() {
   const { data } = $api.useQuery("get", "/api/v1/tenants");
+  const instance = $api.useQuery("get", "/api/v1/overview");
   const params = useParams({ strict: false });
   const navigate = useNavigate();
   const tenant = params.tenant;
@@ -43,6 +44,11 @@ function Shell() {
         <Link to="/">
           <strong>Nightshift</strong>
         </Link>
+        {instance.data?.version && (
+          <span className="muted" title="Running version">
+            {instance.data.version}
+          </span>
+        )}
         {tenant && (
           <>
             <Select.Root
@@ -144,7 +150,10 @@ const decisionsRoute = createRoute({
 const spendRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "spend",
-  validateSearch: days,
+  validateSearch: (s: Record<string, unknown>): { days: number; all?: boolean } => ({
+    ...days(s),
+    all: s.all === true || s.all === "true" ? true : undefined,
+  }),
   component: Spend,
 });
 const healthRoute = createRoute({ getParentRoute: () => tenantRoute, path: "health", component: Health });

@@ -341,6 +341,54 @@ func (q *Queries) SpendByModel(ctx context.Context, arg SpendByModelParams) ([]S
 	return items, nil
 }
 
+const spendByProvider = `-- name: SpendByProvider :many
+SELECT j.provider::text AS name,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       coalesce(sum(coalesce((j.usage->>'input_tokens')::bigint, 0) + coalesce((j.usage->>'output_tokens')::bigint, 0)), 0)::bigint AS tokens,
+       count(*)::bigint AS jobs
+FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id
+WHERE t.tenant = ANY($1::text[]) AND j.finished_at >= $2
+GROUP BY 1 ORDER BY cost DESC
+`
+
+type SpendByProviderParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type SpendByProviderRow struct {
+	Name   string
+	Cost   float64
+	Tokens int64
+	Jobs   int64
+}
+
+// SpendByProvider is the same per provider, so a subscription's price estimate can be told from a charge.
+func (q *Queries) SpendByProvider(ctx context.Context, arg SpendByProviderParams) ([]SpendByProviderRow, error) {
+	rows, err := q.db.Query(ctx, spendByProvider, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SpendByProviderRow{}
+	for rows.Next() {
+		var i SpendByProviderRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Cost,
+			&i.Tokens,
+			&i.Jobs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const spendByRole = `-- name: SpendByRole :many
 SELECT j.role::text AS name,
        coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
@@ -564,4 +612,33 @@ func (q *Queries) TaskTitles(ctx context.Context, arg TaskTitlesParams) ([]TaskT
 		return nil, err
 	}
 	return items, nil
+}
+
+const taskTotals = `-- name: TaskTotals :one
+SELECT count(*)::bigint AS runs,
+       coalesce(sum((j.usage->>'cost_usd')::numeric), 0)::float8 AS cost,
+       min(j.started_at)::timestamptz AS first_start,
+       max(j.finished_at)::timestamptz AS last_finish
+FROM book.jobs j
+WHERE j.task_id = $1
+`
+
+type TaskTotalsRow struct {
+	Runs       int64
+	Cost       float64
+	FirstStart pgtype.Timestamptz
+	LastFinish pgtype.Timestamptz
+}
+
+// TaskTotals adds up one task's jobs: runs, cost and the span from the first start to the last finish.
+func (q *Queries) TaskTotals(ctx context.Context, taskID int64) (TaskTotalsRow, error) {
+	row := q.db.QueryRow(ctx, taskTotals, taskID)
+	var i TaskTotalsRow
+	err := row.Scan(
+		&i.Runs,
+		&i.Cost,
+		&i.FirstStart,
+		&i.LastFinish,
+	)
+	return i, err
 }

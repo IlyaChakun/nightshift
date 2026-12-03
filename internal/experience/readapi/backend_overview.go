@@ -62,6 +62,15 @@ func (b *Book) Overview(ctx context.Context, tenant string) (Overview, error) {
 		return Overview{}, fmt.Errorf("readapi: counters: %w", err)
 	}
 	o.Day = Day{TasksCreated: c.TasksCreated, TasksFinished: c.TasksFinished, Jobs: c.Jobs, Tokens: c.Tokens, CostUSD: c.CostUSD, LimitHits: c.LimitHits}
+	prov, err := q.SpendByProvider(ctx, bookdb.SpendByProviderParams{Tenants: []string{tenant}, Since: pgtype.Timestamptz{Time: now.Add(-day), Valid: true}})
+	if err != nil {
+		return Overview{}, fmt.Errorf("readapi: providers: %w", err)
+	}
+	for _, r := range prov {
+		if b.Subscription[r.Name] {
+			o.Day.EstimatedUSD += r.Cost
+		}
+	}
 	o.Lead = Lead{Specs: c.Lead.Specs, Clean: c.Lead.Clean, Edits: c.Lead.Edits, Revisits: c.Lead.Revisits, SentBack: c.Lead.SentBack()}
 	for _, r := range c.CI.Repos {
 		o.CI.Repos = append(o.CI.Repos, CIRepo{Repo: r.Repo, Runs: r.Runs, Learning: r.Learning(), Unknown: r.Unknown, Flaky: nonNil(r.Flaky)})

@@ -24,14 +24,15 @@ import (
 // Book reads the factory's state: tenants from the instance, roles from the image's files,
 // tasks from the book. Pool must connect as the SELECT-only role; Book never writes.
 type Book struct {
-	Pool        *pgxpool.Pool
-	Config      map[string]config.Tenant
-	Standards   fs.FS // standards/<set>/<stack>/<card>.yaml
-	Roles       fs.FS // roles/<name>.yaml and roles/<name>.md
-	Mask        *mask.Masker
-	DoorOpen    func(tenant string) bool // whether a tenant's remote MCP door is open
-	CodeHostURL string                   // base of the code host's web address, for links to pull requests
-	Version     string                   // the running tag, shown on the overview
+	Pool         *pgxpool.Pool
+	Config       map[string]config.Tenant
+	Standards    fs.FS // standards/<set>/<stack>/<card>.yaml
+	Roles        fs.FS // roles/<name>.yaml and roles/<name>.md
+	Mask         *mask.Masker
+	DoorOpen     func(tenant string) bool // whether a tenant's remote MCP door is open
+	CodeHostURL  string                   // base of the code host's web address, for links to pull requests
+	Version      string                   // the running tag, shown on the overview
+	Subscription map[string]bool          // providers billed by subscription: their cost is an API-price estimate
 }
 
 // Tenants lists the instance's tenants by name.
@@ -137,6 +138,23 @@ func (b *Book) Task(ctx context.Context, tenant string, id int64) (TaskDetail, e
 			d.Path = append(d.Path, PathStep{State: p.To, At: e.CreatedAt.Time})
 		}
 	}
+	for _, e := range slices.Backward(events) {
+		if e.Kind == "lead.spec" {
+			d.Spec = b.specView(e.Payload)
+			break
+		}
+	}
+	if d.Task.PR > 0 && b.CodeHostURL != "" {
+		d.PRURL = fmt.Sprintf("%s/%s/pull/%d", strings.TrimRight(b.CodeHostURL, "/"), line.Repo, line.PR)
+	}
+	tt, err := bookdb.New(b.Pool).TaskTotals(ctx, id)
+	if err != nil {
+		return TaskDetail{}, fmt.Errorf("readapi: totals: %w", err)
+	}
+	d.Totals = Totals{Runs: tt.Runs, CostUSD: tt.Cost}
+	if tt.FirstStart.Valid && tt.LastFinish.Valid && tt.LastFinish.Time.After(tt.FirstStart.Time) {
+		d.Totals.Seconds = int64(tt.LastFinish.Time.Sub(tt.FirstStart.Time).Seconds())
+	}
 	for _, e := range entries {
 		d.Timeline = append(d.Timeline, TimelineEntry{At: e.At, Who: who(e.Who), What: e.What, Full: e.Full})
 	}
@@ -158,4 +176,26 @@ func who(actor string) string {
 		return "worker"
 	}
 	return "owner"
+}
+
+// specView words Lead's spec: its goal and each criterion as one sentence, masked. A payload that
+// is not a spec gives nil.
+func (b *Book) specView(raw json.RawMessage) *SpecView {
+	var s struct {
+		Title    string `json:"title"`
+		Goal     string `json:"goal"`
+		Criteria []struct {
+			Given string `json:"given"`
+			When  string `json:"when"`
+			Then  string `json:"then"`
+		} `json:"acceptance_criteria"`
+	}
+	if json.Unmarshal(raw, &s) != nil || s.Goal == "" {
+		return nil
+	}
+	v := &SpecView{Title: b.Mask.String(s.Title), Goal: b.Mask.String(s.Goal), Criteria: []string{}}
+	for _, c := range s.Criteria {
+		v.Criteria = append(v.Criteria, b.Mask.String(fmt.Sprintf("Given %s, when %s, then %s.", c.Given, c.When, c.Then)))
+	}
+	return v
 }

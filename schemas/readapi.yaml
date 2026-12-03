@@ -132,10 +132,12 @@ paths:
       summary: What jobs that ended in the window cost, for every tenant of the instance
       parameters:
         - { name: days, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 30, default: 7 } }
+        - { name: tenant, in: query, required: false, description: "limit the answer to one tenant", schema: { type: string } }
       responses:
         "200": { description: Spend, content: { application/json: { schema: { $ref: "#/components/schemas/Spend" } } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/rules:
     get:
       operationId: getRules
@@ -286,9 +288,27 @@ components:
     TaskDetail:
       type: object
       additionalProperties: false
-      required: [task, path, timeline]
+      required: [task, totals, path, timeline]
       properties:
         task: { $ref: "#/components/schemas/TaskItem" }
+        pr_url: { type: string, description: "the pull request on the code host, when the task has one" }
+        spec:
+          type: object
+          description: Lead's latest spec, absent before one exists
+          additionalProperties: false
+          required: [title, goal, criteria]
+          properties:
+            title: { type: string }
+            goal: { type: string }
+            criteria: { type: array, items: { type: string } }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [runs, cost_usd, seconds]
+          properties:
+            runs: { type: integer }
+            cost_usd: { type: number }
+            seconds: { type: integer, description: "first job start to last job finish" }
         path:
           type: array
           description: states the task passed, oldest first
@@ -361,13 +381,14 @@ components:
         day:
           type: object
           additionalProperties: false
-          required: [tasks_created, tasks_finished, jobs, tokens, cost_usd, limit_hits]
+          required: [tasks_created, tasks_finished, jobs, tokens, cost_usd, estimated_usd, limit_hits]
           properties:
             tasks_created: { type: integer }
             tasks_finished: { type: integer }
             jobs: { type: integer }
             tokens: { type: integer }
             cost_usd: { type: number }
+            estimated_usd: { type: number, description: "part of cost_usd run on a subscription: an API-price estimate, not a charge" }
             limit_hits: { type: integer }
         lead:
           type: object
@@ -531,7 +552,7 @@ components:
     Spend:
       type: object
       additionalProperties: false
-      required: [days, total, by_day, by_role, by_model, by_tenant, by_task, shipped]
+      required: [days, total, by_day, by_role, by_model, by_tenant, by_provider, by_task, shipped]
       properties:
         days: { type: integer }
         total: { $ref: "#/components/schemas/SpendLine" }
@@ -539,6 +560,20 @@ components:
         by_role: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
         by_model: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
         by_tenant: { type: array, items: { $ref: "#/components/schemas/SpendLine" } }
+        tenant: { type: string, description: "set when the answer is limited to one tenant" }
+        by_provider:
+          type: array
+          description: "subscription means the cost is the API price of the tokens, not a charge"
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, cost_usd, tokens, jobs, subscription]
+            properties:
+              name: { type: string }
+              cost_usd: { type: number }
+              tokens: { type: integer }
+              jobs: { type: integer }
+              subscription: { type: boolean }
         by_task: { type: array, items: { $ref: "#/components/schemas/SpendLine" }, description: "the twenty dearest" }
         shipped:
           type: object

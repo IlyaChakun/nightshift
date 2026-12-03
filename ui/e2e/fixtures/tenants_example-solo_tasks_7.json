@@ -7,6 +7,19 @@
     "pr": 12,
     "updated": "2026-12-01T10:00:00Z"
   },
+  "pr_url": "https://example.test/example/app/pull/12",
+  "spec": {
+    "title": "Health page",
+    "goal": "A health page.",
+    "criteria": [
+      "Given the app runs, when /health is read, then it says ok."
+    ]
+  },
+  "totals": {
+    "runs": 3,
+    "cost_usd": 1.25,
+    "seconds": 540
+  },
   "path": [
     {
       "state": "grilling",

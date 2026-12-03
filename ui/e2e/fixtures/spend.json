@@ -38,6 +38,15 @@
       "jobs": 9
     }
   ],
+  "by_provider": [
+    {
+      "name": "claude-sub",
+      "cost_usd": 4.5,
+      "tokens": 120000,
+      "jobs": 9,
+      "subscription": true
+    }
+  ],
   "by_task": [
     {
       "name": "example-solo: Add a health page",

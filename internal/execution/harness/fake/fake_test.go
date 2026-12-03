@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -178,5 +179,38 @@ func TestDelayHonoursCancelAndKeepsTheStep(t *testing.T) {
 	}
 	if time.Since(start) < 150*time.Millisecond || f.Remaining() != 0 {
 		t.Fatalf("the turn answered after %v, %d steps left", time.Since(start), f.Remaining())
+	}
+}
+
+// TestApplyWritesTheFilesAndRemovesThePatch: a step with `apply` leaves the patch's files in the
+// workspace and no patch file, so the checkout's diff is the change itself.
+func TestApplyWritesTheFilesAndRemovesThePatch(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	patch := "diff --git a/LEARNINGS.md b/LEARNINGS.md\nnew file mode 100644\nindex 0000000..9e4a994\n--- /dev/null\n+++ b/LEARNINGS.md\n@@ -0,0 +1 @@\n+x\n"
+	if err := os.WriteFile(filepath.Join(dir, "p.patch"), []byte(patch), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "s.yaml")
+	if err := os.WriteFile(path, []byte("steps:\n  - agent: { role: builder, patch: p.patch, apply: true, result: { status: done } }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := t.TempDir()
+	initCmd := exec.CommandContext(t.Context(), "git", "-C", ws, "init", "-q") //nolint:gosec // a temp directory of this test
+	if out, err := initCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	if _, err := f.Run(t.Context(), harness.RunRequest{Role: harness.RoleConfig{Name: "builder"}, Workspace: ws}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "LEARNINGS.md")); err != nil {
+		t.Fatalf("the patch's file is missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, PatchFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the patch file is still there: %v", err)
 	}
 }

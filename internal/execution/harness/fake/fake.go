@@ -51,6 +51,10 @@ type AgentStep struct {
 	// Delay is how long the turn runs before it answers, so a test can stop the worker or the
 	// service mid-job. A canceled context ends it at once and the step is not consumed.
 	Delay time.Duration `yaml:"delay"`
+	// Apply applies the patch file to the workspace and removes it, as an agent that edited the
+	// files itself would leave them. Without it the patch file stays in the workspace as it is
+	// (the eval runner applies it).
+	Apply bool `yaml:"apply"`
 	Usage struct {
 		InputTokens  int `yaml:"input_tokens"`
 		OutputTokens int `yaml:"output_tokens"`
@@ -126,6 +130,11 @@ func (h *Harness) Run(ctx context.Context, req harness.RunRequest) (harness.RunR
 		if err := h.copyPatch(step.Patch, req.Workspace); err != nil {
 			return harness.RunResult{}, err
 		}
+		if step.Apply {
+			if err := h.applyPatch(req.Workspace); err != nil {
+				return harness.RunResult{}, err
+			}
+		}
 	}
 	h.next++
 	return harness.RunResult{
@@ -186,6 +195,19 @@ func (h *Harness) copyPatch(rel, workspace string) error {
 	defer func() { _ = root.Close() }()
 	if err := root.WriteFile(PatchFile, raw, 0o600); err != nil {
 		return fmt.Errorf("fake: write patch: %w", err)
+	}
+	return nil
+}
+
+// applyPatch applies PatchFile in the workspace and deletes it, as the agent user when there is one.
+func (h *Harness) applyPatch(workspace string) error {
+	cmd := exec.CommandContext(context.Background(), "sh", "-c", "git apply --whitespace=nowarn "+PatchFile+" && rm "+PatchFile)
+	cmd.Dir, cmd.Env = workspace, append(os.Environ(), "HOME=/tmp")
+	if h.AgentUID != 0 {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: h.AgentUID, Gid: h.AgentGID}}
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("fake: apply the patch: %w: %s", err, out)
 	}
 	return nil
 }

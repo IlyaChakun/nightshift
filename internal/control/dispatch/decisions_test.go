@@ -24,7 +24,7 @@ func TestDecisionsSection(t *testing.T) {
 			"Technical decisions:\n- No money library: math/big, because cents round once\n- src/gen ignored by eslint"},
 		{"mention and issue", "{\"decisions\":[\"fixes #12 for @alice with `x`\"]}", "Technical decisions:\n- `fixes #12 for @alice with 'x'`"},
 		{"long", `{"decisions":["` + long + `"]}`, "Technical decisions:\n- " + strings.Repeat("é", maxDecisionRunes) + "…"},
-		{"capped", string(raw), "Technical decisions:\n" + strings.Repeat("- x\n", maxDecisionLines) + "- 2 more in the task's handoff"},
+		{"capped", string(raw), "Technical decisions:\n" + strings.Repeat("- x\n", maxDecisionLines) + "- 2 more not listed"},
 	} {
 		if got := decisionsSection(json.RawMessage(tc.handoff)); got != tc.want {
 			t.Errorf("%s: decisionsSection = %q, want %q", tc.name, got, tc.want)

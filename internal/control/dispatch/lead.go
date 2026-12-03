@@ -829,6 +829,7 @@ const (
 // the tenant's pull request and not only the book (K10, the owner, 2026-12-03). Each line is
 // one line, capped, and in a code span when it holds an `@` or a `#`, as the intent line is. A
 // handoff without decisions, or one that is not JSON, gives no section.
+// The section is written when the pull request opens; a later round's decisions stay in the book.
 func decisionsSection(handoff json.RawMessage) string {
 	var h struct {
 		Decisions []string `json:"decisions"`
@@ -843,7 +844,7 @@ func decisionsSection(handoff json.RawMessage) string {
 			continue
 		}
 		if len(lines) == maxDecisionLines {
-			lines = append(lines, fmt.Sprintf("- %d more in the task's handoff", countNonEmpty(h.Decisions)-maxDecisionLines))
+			lines = append(lines, fmt.Sprintf("- %d more not listed", countNonEmpty(h.Decisions)-maxDecisionLines))
 			break
 		}
 		if r := []rune(d); len(r) > maxDecisionRunes {

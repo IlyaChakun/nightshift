@@ -1,0 +1,14 @@
+{
+  "signals": [
+    {
+      "name": "Book",
+      "recorded": true,
+      "text": "reachable"
+    },
+    {
+      "name": "Code host: last contact",
+      "recorded": false
+    }
+  ]
+}
+

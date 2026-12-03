@@ -28,6 +28,7 @@ type Book struct {
 	Roles    fs.FS // roles/<name>.yaml and roles/<name>.md
 	Mask     *mask.Masker
 	DoorOpen func(tenant string) bool // whether a tenant's remote MCP door is open
+	Version  string                   // the running tag, shown on the overview
 }
 
 // Tenants lists the instance's tenants by name.

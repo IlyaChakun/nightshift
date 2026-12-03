@@ -103,7 +103,7 @@ var folders = map[plane]string{
 // and test code may import anything. A target listed in ports narrows an allowed plane to those
 // packages only.
 var allowed = map[plane][]plane{
-	exp:           {exp, control, observability, data, custom},
+	exp:           {exp, control, observability, knowledge, data, custom}, // readapi reads memory and search through their readers
 	control:       {control, execution, knowledge, assurance, observability, data, custom},
 	observability: {observability, control, data, custom},
 	execution:     {execution, assurance, custom},

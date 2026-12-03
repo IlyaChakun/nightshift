@@ -22,7 +22,7 @@ The factory's Slack Home tab is the panel where the owner acts (phone and deskto
 
 ### Read-only web UI
 
-A standalone React app in the `ui` compose profile shows what the factory does and changes nothing. It reads a `GET`-only JSON API in `nightshift`; the rules (read only, the doors' masked read models, local only, each screen answers one question) are ADR 0034. The routes and fields exist only in the contract `schemas/readapi.yaml`, and the screens only in `ui/`; tests keep both true, so this section does not list them.
+A standalone React app in the `ui` compose profile shows what the factory does and changes nothing. It reads a `GET`-only JSON API in `nightshift`; the rules (read only, the doors' masked read models, local only, each screen answers one question) are ADR 0034, the technical decisions ADR 0035. The routes and fields exist only in the contract `schemas/readapi.yaml`, and the screens only in `ui/`; tests keep both true, so this section does not list them.
 
 ### Other ways to talk to the factory
 

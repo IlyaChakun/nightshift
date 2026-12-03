@@ -3,6 +3,7 @@
 # (docs/runbook/stable.md, "Upgrade"). Nothing is tagged or upgraded unless every check passes.
 #
 #   deploy/upgrade.sh [--check-only] [commit]     default commit: origin/main
+#   deploy/upgrade.sh --ui-only [commit]          a change only to the web UI: restart only `ui`
 #
 # It runs, in order: CI of the commit, the drill, then on the development stack both doctors,
 # a tool install from an empty directory, a module download through modcache, a sandbox task
@@ -481,16 +482,70 @@ legacy_home() {
     <"$repo/deploy/legacy-home.sh" || die "$1 runs, but the old CLI state in /home/agent was not moved; retry only this step: scripts/stable.sh compose run --rm --no-deps -T --user 0 --cap-add DAC_OVERRIDE --cap-add FOWNER --entrypoint sh worker -s -- /home/agent <deploy/legacy-home.sh"
 }
 
-main() {
-  local only=0 ref=origin/main
-  if [[ ${1:-} == --check-only ]]; then
-    only=1
-    shift
+# ui_paths are where a change may lie for a UI-only update: the app and its proxy. The Dockerfile's
+# ui stage is not among them, since the same file builds the core and the worker.
+ui_paths='^(ui/|deploy/ui/)'
+
+# ui_only ships a commit whose difference to the running release lies only under ui_paths: CI, the
+# UI image check on a real engine, a tag, then scripts/stable.sh ui. The core and the worker keep
+# running, so no journey runs and no job waits (ADR 0036).
+ui_only() {
+  local running base changed other tag previous i
+  running=$(stable current)
+  base=$(git -C "$repo" rev-parse -q --verify "refs/tags/$running^{commit}") || die "no tag $running in this checkout"
+  # An older commit would put older screens back under a newer tag.
+  git -C "$repo" merge-base --is-ancestor "$base" "$commit" || die "$commit does not follow the running release $running"
+  # --no-renames: a file moved into ui/ shows its old path too, so it cannot hide a core change.
+  changed=$(git -C "$repo" diff --no-renames --name-only "$base" "$commit")
+  [[ -n $changed ]] || die "$commit holds no change against $running"
+  other=$(printf '%s\n' "$changed" | grep -vE "$ui_paths" || true)
+  [[ -z $other ]] || die "$commit changes more than the web UI against $running; run deploy/upgrade.sh:
+$(printf '%s\n' "$other" | head -n 10)"
+  step "CI"
+  ci_green
+  step "UI image check"
+  export_commit "$work/ui"
+  "$work/ui/scripts/ui-image-check.sh" || die "the UI image check of ${commit:0:7} failed; nothing was tagged"
+  git -C "$repo" fetch -q --tags origin
+  tag=$(next_tag)
+  step "tag $tag"
+  git -C "$repo" tag -a "$tag" "$commit" -m "UI-only update by deploy/upgrade.sh --ui-only"
+  if ! git -C "$repo" push -q origin "refs/tags/$tag"; then
+    git -C "$repo" tag -d "$tag" >/dev/null
+    die "cannot push the tag; nothing was upgraded"
   fi
-  [[ $# -le 1 && ${1:-} != -* ]] || die "usage: deploy/upgrade.sh [--check-only] [commit]"
+  previous=$(cat "$state/ui" 2>/dev/null || echo "$running")
+  step "restart the ui at $tag, previous $previous"
+  stable ui "$tag" || die "the ui of $tag did not start; go back: scripts/stable.sh ui $previous"
+  for ((i = 0; i < 15; i++)); do
+    if curl -fsS -o /dev/null --max-time 5 "$ui_url"; then
+      step "the ui of $tag answers on $ui_url"
+      return 0
+    fi
+    sleep "$ui_poll"
+  done
+  stable ui "$previous" || die "the ui of $tag does not answer and $previous did not start again; run: scripts/stable.sh ui $previous"
+  die "the ui of $tag did not answer on $ui_url; $previous runs again"
+}
+ui_url=${NIGHTSHIFT_UI_URL:-http://127.0.0.1:3100/}
+ui_poll=${NIGHTSHIFT_UI_POLL_SECONDS:-2}
+
+main() {
+  local only=0 uionly=0 ref=origin/main
+  case ${1:-} in
+  --check-only) only=1 && shift ;;
+  --ui-only) uionly=1 && shift ;;
+  esac
+  [[ $# -le 1 && ${1:-} != -* ]] || die "usage: deploy/upgrade.sh [--check-only | --ui-only] [commit]"
   git -C "$repo" fetch -q origin main || die "cannot fetch origin"
   commit=$(git -C "$repo" rev-parse -q --verify "${1:-$ref}^{commit}") || die "no commit ${1:-$ref}"
   git -C "$repo" merge-base --is-ancestor "$commit" origin/main || die "$commit is not on main"
+  if ((uionly)); then
+    work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    ui_only
+    return 0
+  fi
   [[ -f $repo/deploy/config/instance.yaml && -f $repo/deploy/.env ]] || die "the development stack is not set up (docs/setup.md)"
 
   role_providers

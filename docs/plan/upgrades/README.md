@@ -6,8 +6,8 @@ Done when: on the owner's Mac, one `deploy/upgrade.sh` runs its checks while a t
 
 ## Status
 
-- Last done: B1, the drained switch (merged, live check pending, [`B1-drained-switch.md`](../../live-checks/B1-drained-switch.md)).
-- Next: B2, the UI-only path; then B3, the shared lease.
+- Last done: B2, the UI-only update, and B1, the drained switch (both merged, live check pending: [`B1-drained-switch.md`](../../live-checks/B1-drained-switch.md), [`B2-ui-only-update.md`](../../live-checks/B2-ui-only-update.md)).
+- Next: B3, the shared lease.
 - Open: none for the owner.
 
 ## Rules for this stream
@@ -19,5 +19,5 @@ Done when: on the owner's Mac, one `deploy/upgrade.sh` runs its checks while a t
 ## Items
 
 - [x] B1. `feat(worker): drain before a switch` — `SIGUSR1` makes the worker finish its job, claim no other and log `worker drained` (`runner.DrainedMsg`); `scripts/stable.sh up` drains the old release's worker after the build, waits up to `NIGHTSHIFT_DRAIN_SECONDS`, stops it, then starts the new one; a release without the drain gets no signal. T1 in `internal/execution/runner/runner_test.go`, T6 in `deploy/stable_test.go`; merged, live check pending.
-- [ ] B2. `feat(deploy): UI-only update` — `scripts/stable.sh ui <tag>` builds and restarts only `ui`; `deploy/upgrade.sh --ui-only [commit]` checks CI, that the difference to the running tag lies only under `ui/` and `deploy/ui/`, runs `scripts/ui-image-check.sh`, tags and runs it. `scripts/stable.sh up` restarts a running `ui` from the new tag too.
+- [x] B2. `feat(deploy): UI-only update` — `scripts/stable.sh ui <tag>` builds and restarts only `ui`; `deploy/upgrade.sh --ui-only [commit]` checks CI, that the difference to the running tag lies only under `ui/` and `deploy/ui/`, runs `scripts/ui-image-check.sh`, tags, runs it and checks that the UI answers, else starts the one before; `scripts/stable.sh up` restarts a running `ui` from the new tag too. T6 in `deploy/upgrade_ui_test.go` and `deploy/stable_test.go`; merged, live check pending ([`B2-ui-only-update.md`](../../live-checks/B2-ui-only-update.md)).
 - [ ] B3. `feat(worker): one subscription session across stacks` — both stacks mount the volume `nightshift-sublease`; the runner holds an exclusive `flock` per subscription provider while its CLI runs and records the wait as a job event; the journey checks add the wait to their bounds; `deploy/upgrade.sh` pauses the stable worker only when the running release lacks the lease.

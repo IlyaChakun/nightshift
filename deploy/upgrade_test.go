@@ -49,6 +49,7 @@ current) cat "$NIGHTSHIFT_STABLE_HOME/current" ;;
 "compose ps -q nightshift"|"compose ps -q worker") echo "container-$4" ;;
 *" ps "*) [ "$SETTLE_READ_ERROR" != services ] || exit 1; printf '%s\n' "${SERVICES:-migrate exited 0}" ;;
 "compose logs "*) [ "$SETTLE_READ_ERROR" != logs ] || exit 1; printf '%s\n' "$CANDIDATE_LOGS" ;;
+"ui "*) echo "$2" >"$NIGHTSHIFT_STABLE_HOME/ui" ;;
 "up old-tag")
   echo "stable: to go back: scripts/stable.sh up $(cat "$NIGHTSHIFT_STABLE_HOME/current")"
   [ "${RESTORE_RESULT:-success}" != failure ] || exit 1

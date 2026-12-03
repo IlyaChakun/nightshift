@@ -44,7 +44,7 @@ func tenantCmd(args []string, stdout, stderr io.Writer) int {
 	base := fs.String("base", "main", "base branch of the pull request")
 	stacksDir := fs.String("stacks", "stacks", "stack packs that tell which stacks the repository uses; a missing directory means a built-in list")
 	secrets := fs.String("secrets", config.DefaultSecretsDir, "directory with compose secrets (the GitHub App or github_token)")
-	instance := fs.String("config", "", "init: directory with instance.yaml, for its code_host; empty means github.com")
+	instance := fs.String("config", "/etc/nightshift", "init: directory with instance.yaml, for its code_host; without that file the host is github.com")
 	rest := args[1:]
 	if len(rest) == 0 {
 		_, _ = fmt.Fprintln(stderr, "nightshift tenant init: the tenant name is missing")
@@ -127,13 +127,9 @@ func tenantInitialize(o initOpts, stdout, stderr io.Writer) int {
 func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
 	sec := config.Secrets{Dir: o.secrets}
 	ctx := context.Background()
-	var host config.CodeHost
-	if o.instance != "" {
-		inst, err := config.LoadInstance(config.NewValidator(), o.instance)
-		if err != nil {
-			return codehost.PRRef{}, err
-		}
-		host = inst.CodeHost
+	host, err := codeHostIn(o.instance)
+	if err != nil {
+		return codehost.PRRef{}, err
 	}
 	open := func(token string, forge codehost.PullRequests) (codehost.PRRef, error) {
 		return openOnboardingPR(ctx, onboardPR{
@@ -160,6 +156,20 @@ func proposeOnboarding(res onboard.Init, o initOpts) (codehost.PRRef, error) {
 		return codehost.PRRef{}, err
 	}
 	return open(auth.Token, acc.forge)
+}
+
+// codeHostIn reads the code host of the instance in dir. A missing instance.yaml (a person's
+// laptop) means github.com; one that exists must load, so an instance with its own forge never
+// sends its token to github.com.
+func codeHostIn(dir string) (config.CodeHost, error) {
+	if _, err := os.Stat(filepath.Join(dir, "instance.yaml")); err != nil {
+		return config.CodeHost{}, nil //nolint:nilerr // no instance.yaml: the default host
+	}
+	inst, err := config.LoadInstance(config.NewValidator(), dir)
+	if err != nil {
+		return config.CodeHost{}, err
+	}
+	return inst.CodeHost, nil
 }
 
 // tenantDiscover is step 4: drafts from the repository, without a model.

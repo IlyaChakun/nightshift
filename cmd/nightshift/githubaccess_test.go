@@ -226,3 +226,30 @@ func TestAccessFollowsTheInstancesCodeHost(t *testing.T) {
 		t.Fatalf("remote %q", got)
 	}
 }
+
+// `tenant init` follows the instance's forge by default, so its token never goes to github.com
+// when the instance names another one; with no instance.yaml it is github.com.
+func TestCodeHostInFollowsTheInstance(t *testing.T) {
+	t.Parallel()
+	if got, err := codeHostIn(t.TempDir()); err != nil || got != (config.CodeHost{}) {
+		t.Fatalf("no instance.yaml: %+v, %v", got, err)
+	}
+	dir := instanceDir(t)
+	raw, err := os.ReadFile(filepath.Join(dir, "instance.yaml")) //nolint:gosec // a path under t.TempDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instance.yaml"), append(raw, "code_host:\n  api_url: https://forge.example.com/api/v3\n  git_url: https://forge.example.com\n"...), 0o600); err != nil { //nolint:gosec // a path under t.TempDir()
+		t.Fatal(err)
+	}
+	got, err := codeHostIn(dir)
+	if err != nil || got.Remote("o/r") != "https://forge.example.com/o/r.git" {
+		t.Fatalf("instance with a forge: %+v, %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instance.yaml"), []byte("name: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := codeHostIn(dir); err == nil {
+		t.Fatal("a broken instance.yaml fell back to github.com")
+	}
+}

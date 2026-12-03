@@ -41,7 +41,7 @@
     }
   },
   "$defs": {
-    "forgeURL": { "type": "string", "pattern": "^(https://[a-z0-9.-]+(:[0-9]+)?|http://[a-z0-9-]+(:[0-9]+)?)(/[A-Za-z0-9._~/-]*)?$" },
+    "forgeURL": { "type": "string", "pattern": "^(https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?|http://[A-Za-z][A-Za-z0-9-]*(:[0-9]+)?)(/[A-Za-z0-9._~/-]*)?$" },
     "host": { "type": "string", "pattern": "^(\\*\\.)?[a-z0-9.-]+\\.[a-z]{2,}$" }
   }
 }

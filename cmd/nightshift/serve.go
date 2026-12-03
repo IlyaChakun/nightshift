@@ -167,7 +167,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 	if err := startRemoteDoors(ctx, &wg, log, pool, inst, sec, ob, dirs.DoorHost); err != nil {
 		return err
 	}
-	startReadAPI(ctx, &wg, log, inst, sec, dirs.Roles, dirs.UIListen, known...)
+	startReadAPI(ctx, &wg, log, inst, sec, dirs.Roles, dirs.Standards, dirs.UIListen, known...)
 	if err := startConductor(ctx, &wg, log, pool, inst, sec, dirs); err != nil {
 		return err
 	}

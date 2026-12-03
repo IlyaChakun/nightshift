@@ -28,6 +28,7 @@ var planes = map[string]plane{
 	"cmd/nightshift":                                    root,
 	"internal/adapters":                                 root,
 	"internal/experience/mcpdoor":                       exp,
+	"internal/experience/mcpdoor/toolset":               exp,
 	"internal/experience/readapi":                       exp,
 	"internal/adapters/chat/slackapp":                   exp,
 	"internal/adapters/chat/inbox":                      exp,
@@ -103,7 +104,7 @@ var folders = map[plane]string{
 // and test code may import anything. A target listed in ports narrows an allowed plane to those
 // packages only.
 var allowed = map[plane][]plane{
-	exp:           {exp, control, observability, knowledge, data, custom}, // readapi reads memory and search through their readers
+	exp:           {exp, control, assurance, observability, knowledge, data, custom}, // readapi reads memory and search through their readers
 	control:       {control, execution, knowledge, assurance, observability, data, custom},
 	observability: {observability, control, data, custom},
 	execution:     {execution, assurance, custom},
@@ -123,6 +124,7 @@ var ports = map[[2]plane][]string{
 	{assurance, execution}:   {"execution/harness"},
 	{evolution, execution}:   {"execution/harness"},
 	{observability, control}: {"control/flow"},
+	{exp, assurance}:         {"assurance/standards"}, // the rules screen lists the cards
 }
 
 // concreteAdapter reports a package that only a composition root or a test may import.

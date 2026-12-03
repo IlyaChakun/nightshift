@@ -129,6 +129,20 @@ paths:
         "200": { description: Spend, content: { application/json: { schema: { $ref: "#/components/schemas/Spend" } } } }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/rules:
+    get:
+      operationId: getRules
+      summary: Standards cards per stack and how often each rule caught something in 30 days
+      responses:
+        "200": { description: Rules, content: { application/json: { schema: { $ref: "#/components/schemas/Rules" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/tools:
+    get:
+      operationId: getTools
+      summary: The MCP door's tools (read or decision), the tenants that switched each off, and what each role reaches
+      responses:
+        "200": { description: Tools, content: { application/json: { schema: { $ref: "#/components/schemas/Tools" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -508,3 +522,64 @@ components:
             median_usd: { type: number }
             lost_tasks: { type: integer, description: "canceled, rejected or rolled back" }
             lost_usd: { type: number }
+    Rules:
+      type: object
+      additionalProperties: false
+      required: [days, stacks, other]
+      properties:
+        days: { type: integer }
+        stacks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [stack, cards]
+            properties:
+              stack: { type: string, description: "a stack, or all for rules of every project" }
+              cards:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, title, enforcement, severity, findings]
+                  properties:
+                    id: { type: string }
+                    title: { type: string }
+                    enforcement: { type: string }
+                    severity: { type: string }
+                    findings: { type: integer }
+        other:
+          type: array
+          description: rules that raised findings but have no card
+          items:
+            type: object
+            additionalProperties: false
+            required: [rule, findings]
+            properties:
+              rule: { type: string }
+              findings: { type: integer }
+    Tools:
+      type: object
+      additionalProperties: false
+      required: [tools, roles]
+      properties:
+        tools:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, kind, off]
+            properties:
+              name: { type: string }
+              kind: { type: string, enum: [read, decision] }
+              off: { type: array, items: { type: string }, description: "tenants that switched it off" }
+        roles:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, repository, skills]
+            properties:
+              name: { type: string }
+              repository: { type: string, enum: [worktree, read only] }
+              skills: { type: array, items: { type: string } }

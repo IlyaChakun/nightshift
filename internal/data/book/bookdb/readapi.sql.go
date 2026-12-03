@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const findingsByRule = `-- name: FindingsByRule :many
+SELECT rule_id, count(*)::bigint AS findings
+FROM book.findings
+WHERE tenant = ANY($1::text[]) AND created_at >= $2
+GROUP BY rule_id ORDER BY findings DESC, rule_id
+`
+
+type FindingsByRuleParams struct {
+	Tenants []string
+	Since   pgtype.Timestamptz
+}
+
+type FindingsByRuleRow struct {
+	RuleID   string
+	Findings int64
+}
+
+// FindingsByRule counts the findings recorded per rule since a time, for the given tenants.
+func (q *Queries) FindingsByRule(ctx context.Context, arg FindingsByRuleParams) ([]FindingsByRuleRow, error) {
+	rows, err := q.db.Query(ctx, findingsByRule, arg.Tenants, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindingsByRuleRow{}
+	for rows.Next() {
+		var i FindingsByRuleRow
+		if err := rows.Scan(&i.RuleID, &i.Findings); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lastJobActivity = `-- name: LastJobActivity :one
 SELECT max(greatest(j.created_at, coalesce(j.started_at, j.created_at), coalesce(j.finished_at, j.created_at)))::timestamptz AS at
 FROM book.jobs j JOIN book.tasks t ON t.id = j.task_id

@@ -103,5 +103,47 @@ check "the task reaches released" wait_state released 420
 merged=$(twin_has log --format=%s main 2>/dev/null | head -n 1)
 check "the pull request is merged in the twin's repository" test "$merged" = "Add a CI smoke guide (#1)"
 
+# J6: the conductor reads a finished job at once. Every "job N done" line of the timeline is followed
+# by the task's next entry within 3 s (the timeline has whole seconds, so a gap of 3 shown is under 4).
+conductor_wakes() {
+  local out prev_t prev_l t bad=0
+  out=$(door status --task "$task_id" 2>&1) || { echo "$out"; return 1; }
+  prev_t=
+  while IFS= read -r line; do
+    [[ $line =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9:]{8})\ \  ]] || continue
+    t=$(date -u -d "${BASH_REMATCH[1]}" +%s)
+    if [[ -n $prev_t ]] && ((t - prev_t > 3)); then
+      echo "wake took $((t - prev_t)) s after: $prev_l"
+      bad=1
+    fi
+    prev_t=
+    [[ $line =~ job\ [0-9]+\ done ]] && { prev_t=$t; prev_l=$line; }
+  done <<<"$out"
+  ((bad == 0)) || { echo "$out"; return 1; }
+  [[ $out == *" done"* ]] || { echo "no finished job in the timeline"; echo "$out"; return 1; }
+}
+check "J6: each finished job is followed by the next event within 3 s" conductor_wakes
+
+# K3: the outcome sweep wrote the task's outcome (once a minute), and a search by words of its
+# result finds it.
+outcome_found() {
+  local i out
+  for ((i = 0; i < 150; i += 5)); do
+    out=$(door search example-ci --kind task_outcome "CI smoke guide" 2>&1) || true
+    [[ $out == *"[task_outcome]"* && $out == *"task:$task_id"* ]] && return 0
+    sleep 5
+  done
+  echo "$out"
+  return 1
+}
+check "K3: a search by words of the result finds the task's outcome" outcome_found
+outcome_count() {
+  local n
+  n=$(compose exec -T postgres psql -U postgres -d book -At -c "SELECT count(*) FROM book.documents WHERE kind = 'task_outcome' AND status = 'active' AND tenant = 'example-ci'") || return 1
+  echo "active outcomes: $n"
+  [[ $n == 1 ]]
+}
+check "K3: one active outcome per ended task" outcome_count
+
 echo "stack-smoke: $total checks, $failed failed"
 ((failed == 0))

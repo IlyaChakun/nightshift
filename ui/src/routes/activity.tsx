@@ -17,7 +17,8 @@ const groups = [
 function cursor(next: string | undefined): number | undefined {
   if (!next) return undefined;
   const v = new URL(next, "http://x").searchParams.get("before");
-  return v ? Number(v) : undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
 export function Activity() {

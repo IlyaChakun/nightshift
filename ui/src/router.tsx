@@ -75,7 +75,9 @@ function Shell() {
 const rootRoute = createRootRoute({ component: Shell });
 
 function First() {
-  const { data } = $api.useQuery("get", "/api/v1/tenants");
+  const { data, error, isPending } = $api.useQuery("get", "/api/v1/tenants");
+  if (isPending) return <p className="muted">Loading…</p>;
+  if (error) return <p className="muted">The tenants could not be read.</p>;
   const first = data?.tenants[0];
   if (!first) return <p className="muted">No tenant is configured.</p>;
   return <Navigate to="/t/$tenant/overview" params={{ tenant: first.name }} replace />;

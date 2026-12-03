@@ -67,3 +67,7 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+td,
+th {
+  overflow-wrap: anywhere;
+}

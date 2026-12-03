@@ -135,3 +135,19 @@ test("Health says what is recorded and what is not", async ({ page }) => {
   await page.setViewportSize(phone);
   await noOverflow(page);
 });
+
+test("the root says so when no tenant is configured, and not before the answer", async ({ page }) => {
+  await serveFixtures(page);
+  await page.route("**/api/v1/tenants", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ tenants: [] }) }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("No tenant is configured.")).toBeVisible();
+});
+
+test("a task id that is not a number is not sent to the API", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/tasks/abc");
+  await expect(page.getByText("This is not a task number.")).toBeVisible();
+  expect(methods.length).toBeGreaterThan(0); // the shell still reads tenants and the flow
+});

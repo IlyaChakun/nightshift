@@ -224,7 +224,9 @@ jobs:
       - run: docker version && docker compose version
       - run: sudo deploy/init-secrets.sh
       - run: make drill
-      # The code host of the next job is a twin that accepts this token (ADR 0033); the file keeps its owner and mode.
+      # The CI stack's tenant keeps its chat in memory, but compose mounts the chat token files (docs/setup.md section 2).
+      - run: for f in chat_bot_token chat_app_token; do sudo sh -c 'umask 377; touch "$1" && chown 10001 "$1"' sh "deploy/secrets/$f"; done
+      # The code host is a twin that accepts this token (ADR 0033); the file keeps its owner and mode.
       - run: sudo sh -c 'printf twin-token > deploy/secrets/github_token'
       - run: make smoke
 

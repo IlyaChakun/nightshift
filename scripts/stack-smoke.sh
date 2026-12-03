@@ -230,7 +230,7 @@ a04_artifacts() {
 }
 check "A04: the second attempt kept its files in its own directory" a04_artifacts
 
-# Refused book writes (A03b, A06a). A CHECK constraint on book.events, added through the
+# Refused book writes (A03a, A03b, A06a). A CHECK constraint on book.events, added through the
 # schema owner, refuses one kind of event; the conductor's tick fails with that constraint's
 # name in its log, which proves the write was tried. Dropping it lets the next tick recover.
 sql() { compose exec -T postgres psql -U postgres -d book -At -c "$1"; }
@@ -254,6 +254,18 @@ expect() {
   echo "$3: got '$got', want '$2'"
   [[ $got == "$2" ]]
 }
+
+echo "stack-smoke: A03a, a refused Builder-return record"
+scenario=a03a.yaml
+check "A03a: the worker restarts on the fault scenario" use_scenario a03a.yaml
+check "A03a: the write of builder.returned is refused" refuse_events fixture_no_return builder.returned
+check "A03a: the fault task is added" fault_task "A03a refuse the return record"
+task_id=$(cat "$added")
+check "A03a: the conductor tries the write and fails" wait_refused fixture_no_return
+check "A03a: the Builder job stays unconsumed and nothing is counted" expect "SELECT (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder' AND consumed_at IS NOT NULL) || '/' || (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'builder.returned')" "0/0" "consumed jobs / returns"
+check "A03a: the write is allowed again" allow_events fixture_no_return
+check "A03a: the task is released after recovery" wait_state released 300
+check "A03a: the return was counted once and Builder ran twice" expect "SELECT (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'builder.returned') || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder')" "1/2" "returns / builder jobs"
 
 echo "stack-smoke: A03b and A06a, a refused review move"
 scenario=a03b.yaml

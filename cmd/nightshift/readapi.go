@@ -1,0 +1,79 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ilyachakun/nightshift/internal/control/mask"
+	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/experience/mcpdoor"
+	"github.com/ilyachakun/nightshift/internal/experience/readapi"
+)
+
+// Secrets of the read API: its bearer token, and the connection string of its SELECT-only role.
+const (
+	secretUIToken   = "ui_token"
+	secretReadAPIDB = "readapi_url" //nolint:gosec // the name of a secret file, not a credential
+)
+
+// startReadAPI serves the read-only JSON API of the web UI (ADR 0034, 0035) on a loopback
+// address. It stays off without --ui-listen or without the ui_token secret, and a failure shuts
+// only the API, never the factory.
+func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, rolesDir, listen string, known ...string) {
+	if listen == "" {
+		return
+	}
+	raw, err := sec.Read(secretUIToken)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	if err == nil {
+		err = mcpdoor.ValidateListen(listen)
+	}
+	var h http.Handler
+	var pool *pgxpool.Pool
+	if err == nil {
+		var url string
+		if url, err = sec.Read(secretReadAPIDB); err == nil {
+			if pool, err = pgxpool.New(ctx, url); err == nil {
+				b := &readapi.Book{
+					Pool: pool, Config: inst.Tenants, Roles: os.DirFS(rolesDir), Mask: mask.NewMasker(append(known, url)...),
+					DoorOpen: func(tenant string) bool { return inst.Tenants[tenant].MCP.Remote.Listen != "" },
+				}
+				h, err = readapi.New(b, strings.TrimSpace(raw))
+			}
+		}
+	}
+	if err != nil {
+		log.ErrorContext(ctx, "read API stays shut", "error", err)
+		return
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listen)
+	if err != nil {
+		log.ErrorContext(ctx, "read API cannot listen", "addr", listen, "error", err)
+		pool.Close()
+		return
+	}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
+	wg.Go(func() {
+		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			log.ErrorContext(ctx, "read API stopped", "error", err)
+		}
+	})
+	wg.Go(func() {
+		<-ctx.Done()
+		_ = srv.Shutdown(context.WithoutCancel(ctx))
+		pool.Close()
+	})
+	log.InfoContext(ctx, "read API listening", "addr", listen)
+}

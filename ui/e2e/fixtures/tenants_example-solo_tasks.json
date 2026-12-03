@@ -1,0 +1,13 @@
+{
+  "tasks": [
+    {
+      "id": 7,
+      "title": "Add a health page",
+      "state": "building",
+      "repo": "example/app",
+      "pr": 12,
+      "updated": "2026-12-01T10:00:00Z"
+    }
+  ]
+}
+

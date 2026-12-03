@@ -1,0 +1,21 @@
+{
+  "agents": [
+    {
+      "name": "lead",
+      "access": "worktree",
+      "skills": [
+        "own/grilling"
+      ],
+      "model": {
+        "claude": "claude-opus-5-5"
+      },
+      "effort": "high",
+      "limits": {
+        "minutes": 20,
+        "tokens": 200000
+      },
+      "prompt": "# Lead\nTurn an idea into a spec."
+    }
+  ]
+}
+

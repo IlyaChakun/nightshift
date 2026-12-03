@@ -401,3 +401,63 @@ func Every(State) bool { return true }
 
 // Open keeps the states of a task that is not finished.
 func Open(s State) bool { return !s.Ended() }
+
+// Events returns every event in the order of the constants, as a fresh copy.
+func Events() []Event { return slices.Clone(eventList) }
+
+// eventList lists every event in the order of the constants; a test checks it against them.
+var eventList = []Event{
+	LeadStarted, DocsDrafted, DocFindings, DocLoopPassed, Edit, AskReview, Approve, Reject, Comments,
+	DepsClosed, DepCanceled, BlockDecided, PROpened, Findings, AllGreen, Returned, VerifierOK, EnvUp,
+	EnvFailedCode, InfraFailed, ScenarioFailed, Accepted, ReviewRequired, RequestChanges, Merge, HandOff,
+	TeamMerged, PRClosed, VerifierUnavailable, MergedOutside, ClosedOutside, TrainConflict, ReleaseDone,
+	Rollback, ReleaseFailed, RevertMerged, BudgetExhausted, JobFailed, Escalate, Continue, Revisit,
+	ResearchNeeded, Cancel,
+}
+
+// Edge is one way a task goes from a state to another: the event and the state it reaches.
+type Edge struct {
+	From State
+	On   Event
+	To   State
+}
+
+// Edges lists every (state, event, state) that Next allows, for both profiles and with the
+// conditions that change the target (review verdict, spent budget, returns): the graph a reader
+// draws comes from the machine, not from a list kept beside it. Order follows All and the events.
+func Edges() []Edge {
+	var out []Edge
+	seen := map[[3]string]bool{}
+	for _, s := range all {
+		for _, e := range eventList {
+			for _, t := range variants(s) {
+				to, err := Next(t, e)
+				if err != nil {
+					continue
+				}
+				k := [3]string{string(s), string(e), string(to)}
+				if !seen[k] {
+					seen[k] = true
+					out = append(out, Edge{From: s, On: e, To: to})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// variants are the task shapes whose answers differ: each profile, a review verdict, a spent
+// budget, the last return, and a stop in review or acceptance.
+func variants(s State) []Task {
+	var out []Task
+	for _, p := range []Profile{Solo, Team} {
+		base := Task{State: s, Profile: p}
+		out = append(out, base,
+			Task{State: s, Profile: p, NeedsHumanReview: true},
+			Task{State: s, Profile: p, BudgetExhausted: true},
+			Task{State: s, Profile: p, Returns: MaxReturns},
+			Task{State: s, Profile: p, StoppedBy: Escalate, StoppedIn: Review},
+			Task{State: s, Profile: p, StoppedBy: Escalate, StoppedIn: Acceptance})
+	}
+	return out
+}

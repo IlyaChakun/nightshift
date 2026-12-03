@@ -122,3 +122,17 @@ COPY standards /standards
 COPY stacks /stacks
 ENTRYPOINT ["/usr/local/bin/nightshift"]
 CMD ["work"]
+
+# The read-only web UI (ADR 0035): the app is built once with Node, and only static files and a
+# pinned unprivileged nginx run. `npm ci` takes exactly the lockfile and runs no install scripts.
+FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS ui-build
+WORKDIR /ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY ui/ ./
+RUN npm run build
+
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS ui
+COPY --from=ui-build /ui/dist /usr/share/nginx/html
+COPY deploy/ui/nginx.conf deploy/ui/start.sh /etc/ui/
+ENTRYPOINT ["/bin/sh", "/etc/ui/start.sh"]

@@ -53,7 +53,7 @@ cleanup() {
 
 command -v docker >/dev/null || { echo "stack-smoke: docker is not installed" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "stack-smoke: the Docker daemon does not answer" >&2; exit 2; }
-[[ -f $repo/deploy/secrets/restic_repository ]] || { echo "stack-smoke: run once: sudo deploy/init-secrets.sh" >&2; exit 2; }
+[[ -f $repo/deploy/secrets/restic_repository && -f $repo/deploy/secrets/ui_token ]] || { echo "stack-smoke: run once: sudo deploy/init-secrets.sh" >&2; exit 2; }
 # On Linux the secret is 0400 and owned by nightshift's uid, so the CI runner cannot read it (it
 # wrote it with sudo). A file we can read must hold twin-token: never run against a real token.
 if token=$(cat "$repo/deploy/secrets/github_token" 2>/dev/null); then

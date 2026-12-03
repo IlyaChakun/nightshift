@@ -31,7 +31,7 @@ const (
 // startReadAPI serves the read-only JSON API of the web UI (ADR 0034, 0035) on a loopback
 // address. It stays off without --ui-listen or without the ui_token secret, and a failure shuts
 // only the API, never the factory.
-func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, rolesDir, standardsDir, listen string, known ...string) {
+func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, rolesDir, standardsDir, listen, host string, known ...string) {
 	if listen == "" {
 		return
 	}
@@ -63,6 +63,13 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		}
 		return
 	}
+	if host != "" {
+		if listen, err = onHostAddr(ctx, listen, host, lookupIPv4); err != nil {
+			log.ErrorContext(ctx, "read API cannot bind", "host", host, "error", err)
+			pool.Close()
+			return
+		}
+	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listen)
 	if err != nil {
 		log.ErrorContext(ctx, "read API cannot listen", "addr", listen, "error", err)
@@ -81,4 +88,14 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		pool.Close()
 	})
 	log.InfoContext(ctx, "read API listening", "addr", listen)
+}
+
+// onHostAddr is listen's port on the one private address of host: a container network the UI proxy
+// shares with this service. A public address never qualifies.
+func onHostAddr(ctx context.Context, listen, host string, lookup func(context.Context, string) ([]net.IP, error)) (string, error) {
+	ls, err := onDoorHost(ctx, []remoteListener{{addr: listen}}, host, lookup)
+	if err != nil {
+		return "", err
+	}
+	return ls[0].addr, nil
 }

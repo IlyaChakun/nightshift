@@ -60,7 +60,7 @@ jobs:
           ui=false
           if [ "$EVENT" != pull_request ] || [ -z "$BASE" ]; then
             ui=true
-          elif git diff --name-only --no-renames "$BASE" HEAD | grep -qE '^(ui/|schemas/readapi\.yaml|mise\.(toml|lock)|\.github/workflows/verify\.yml)'; then
+          elif git diff --name-only --no-renames "$BASE" HEAD | grep -qE '^(ui/|deploy/ui/|Dockerfile|scripts/ui-image-check\.sh|schemas/readapi\.yaml|mise\.(toml|lock)|\.github/workflows/verify\.yml)'; then
             ui=true
           fi
           echo "ui=$ui" >> "$GITHUB_OUTPUT"
@@ -254,6 +254,8 @@ jobs:
           install_args: node # only what this job runs
       - run: cd ui && npm ci --ignore-scripts && npx playwright install --with-deps chromium
       - run: make ui-verify
+      # The image on a real engine: static files, GET and HEAD only, the token added by the proxy.
+      - run: scripts/ui-image-check.sh
 
   ci-ok:
     needs: [changes, lint, test, checks, engine, stack, ui]

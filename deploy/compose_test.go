@@ -514,3 +514,88 @@ func defaultSubnet(t *testing.T, file, name string) string {
 	}
 	return string(all[0][1])
 }
+
+// TestUIProfile checks that the read-only web UI stays local, read only and away from the worker
+// (ADR 0035): its own profile, a port on loopback, an internal network to the API, no database
+// credential, and a proxy that passes only GET and HEAD and never sends a request elsewhere.
+func TestUIProfile(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c compose
+	if err := yaml.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	ui, ok := c.Services["ui"]
+	if !ok {
+		t.Fatal("compose has no ui service")
+	}
+	if !slices.Equal(ui.Profiles, []string{"ui"}) {
+		t.Errorf("ui profiles = %v, want only ui", ui.Profiles)
+	}
+	if len(ui.Ports) != 1 || !strings.HasPrefix(ui.Ports[0], "127.0.0.1:") {
+		t.Errorf("ui ports = %v, want one on 127.0.0.1", ui.Ports)
+	}
+	if !c.Networks["readapi"].Internal {
+		t.Error("network readapi must be internal")
+	}
+	for _, n := range ui.Networks {
+		if n != "readapi" && n != "ui" {
+			t.Errorf("ui is on network %s; it needs only readapi, and ui to publish its port", n)
+		}
+	}
+	forbidWorkerSideOnUI(t, c)
+	if len(ui.Secrets) != 1 || !holds(ui, "ui_token") {
+		t.Errorf("ui secrets = %v, want only ui_token", ui.Secrets)
+	}
+	ns := c.Services["nightshift"]
+	for _, s := range []string{"ui_token", "readapi_url"} {
+		if !holds(ns, s) {
+			t.Errorf("nightshift does not hold %s", s)
+		}
+	}
+	if !slices.Contains(ns.Command, "nightshift-readapi") || !slices.Contains(ns.Networks, "readapi") {
+		t.Error("nightshift must bind the read API on nightshift-readapi, on the readapi network")
+	}
+
+}
+
+// TestUIProxyPassesOnlyGet checks the nginx file of the ui profile: GET and HEAD only, a CSP that
+// names only the page itself, the token read from a file, and no upstream but the read API.
+func TestUIProxyPassesOnlyGet(t *testing.T) {
+	t.Parallel()
+	conf, err := os.ReadFile("ui/nginx.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(conf)
+	for _, want := range []string{
+		`if ($request_method !~ ^(GET|HEAD)$) { return 405; }`,
+		`default-src 'self'`,
+		`include /tmp/ui-token.conf;`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ui/nginx.conf lacks %q", want)
+		}
+	}
+	for _, m := range regexp.MustCompile(`proxy_pass\s+(\S+);`).FindAllStringSubmatch(text, -1) {
+		if m[1] != "http://nightshift-readapi:8099" {
+			t.Errorf("ui/nginx.conf forwards to %s; only the read API is allowed", m[1])
+		}
+	}
+	if strings.Contains(text, "Bearer ") {
+		t.Error("ui/nginx.conf holds a token; start.sh writes it at run time")
+	}
+}
+
+// forbidWorkerSideOnUI fails when a service of the worker's side shares a network with the read API.
+func forbidWorkerSideOnUI(t *testing.T, c compose) {
+	t.Helper()
+	for _, name := range []string{"worker", "egress", "toolchain"} {
+		if w, ok := c.Services[name]; ok && (slices.Contains(w.Networks, "readapi") || slices.Contains(w.Networks, "ui")) {
+			t.Errorf("%s is on the UI's network: the worker side must not reach the read API", name)
+		}
+	}
+}

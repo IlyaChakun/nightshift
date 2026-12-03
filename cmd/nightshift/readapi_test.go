@@ -63,7 +63,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 	addr := freeAddr(t)
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(t.Context())
-	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr)
+	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr, "")
 	if ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", addr); err != nil {
 		t.Fatalf("the API listens without a token: %v", err)
 	} else {
@@ -72,7 +72,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 
 	uiSecret(t, dir, secretUIToken, testUIToken)
 	uiSecret(t, dir, secretReadAPIDB, "postgres://readapi_ro:x@127.0.0.1:1/book")
-	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr)
+	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr, "")
 	if got := readAPIStatus(t, "http://"+addr+"/api/v1/flow", ""); got != http.StatusUnauthorized {
 		t.Errorf("no token: %d, want 401", got)
 	}
@@ -83,6 +83,19 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 	wg.Wait()
 
 	// A non-loopback address keeps it shut.
-	startReadAPI(t.Context(), &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), "0.0.0.0:0")
+	startReadAPI(t.Context(), &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), "0.0.0.0:0", "")
 	wg.Wait()
+}
+
+func TestOnHostAddr(t *testing.T) {
+	one := func(ip string) func(context.Context, string) ([]net.IP, error) {
+		return func(context.Context, string) ([]net.IP, error) { return []net.IP{net.ParseIP(ip)}, nil }
+	}
+	got, err := onHostAddr(t.Context(), "127.0.0.1:8099", "nightshift-readapi", one("10.1.2.3"))
+	if err != nil || got != "10.1.2.3:8099" {
+		t.Fatalf("got %q, %v; want the private address on the same port", got, err)
+	}
+	if _, err := onHostAddr(t.Context(), "127.0.0.1:8099", "nightshift-readapi", one("8.8.8.8")); err == nil {
+		t.Fatal("a public address must be refused")
+	}
 }

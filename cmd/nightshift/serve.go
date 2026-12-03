@@ -55,6 +55,7 @@ const (
 	// The password Grafana logs in with as the dashboard role. Optional: without it the role
 	// keeps no login and the obs profile shows no book dashboards.
 	secretGrafanaPassword = "pg_grafana_password" //nolint:gosec // G101: the name of a secret file, not a credential
+	secretReadAPIPassword = "pg_readapi_password" //nolint:gosec // G101: the name of a secret file, not a credential
 )
 
 const defaultListen = "127.0.0.1:8080"
@@ -74,6 +75,7 @@ func serve(args []string, stderr io.Writer) int {
 	deployerURL := fs.String("deployer-url", "", "address of the deploy service; empty disables previews and holds configured releases")
 	doorHost := fs.String("remote-door-host", "", "bind the remote MCP door on this name's address (the tunnel's network) instead of loopback")
 	uiListen := fs.String("ui-listen", "", "loopback address of the read-only JSON API of the web UI; empty, or no ui_token secret, keeps it off")
+	uiHost := fs.String("ui-host", "", "bind the read API on this name's address (the UI proxy's network) instead of loopback, on the --ui-listen port")
 	jobLease := fs.Duration("job-lease", 0, "how long a job's lease lasts before a worker that stops sending heartbeats loses it; 0 keeps five minutes (the CI stack uses a short one)")
 	migrateOnly := fs.Bool("migrate-only", false, "apply migrations as the schema owner and exit")
 	if err := fs.Parse(args); err != nil {
@@ -87,7 +89,7 @@ func serve(args []string, stderr io.Writer) int {
 	if *migrateOnly {
 		err = migrate(ctx, sec)
 	} else {
-		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost, UIListen: *uiListen, JobLease: *jobLease})
+		err = runServe(ctx, log, *dir, sec, *listen, *jobsListen, conductorDirs{Repos: *repos, Artifacts: *artifacts, Roles: *rolesDir, Standards: *standardsDir, Lessons: *lessonsDir, DeployerURL: *deployerURL, DoorHost: *doorHost, UIListen: *uiListen, UIHost: *uiHost, JobLease: *jobLease})
 	}
 	if err != nil {
 		log.Error("serve failed", "error", err)
@@ -167,7 +169,7 @@ func runServe(ctx context.Context, log *slog.Logger, dir string, sec config.Secr
 	if err := startRemoteDoors(ctx, &wg, log, pool, inst, sec, ob, dirs.DoorHost); err != nil {
 		return err
 	}
-	startReadAPI(ctx, &wg, log, inst, sec, dirs.Roles, dirs.Standards, dirs.UIListen, known...)
+	startReadAPI(ctx, &wg, log, inst, sec, dirs.Roles, dirs.Standards, dirs.UIListen, dirs.UIHost, known...)
 	if err := startConductor(ctx, &wg, log, pool, inst, sec, dirs); err != nil {
 		return err
 	}
@@ -222,14 +224,22 @@ func migrate(ctx context.Context, sec config.Secrets) error {
 	if err := outbox.Migrate(ctx, db); err != nil {
 		return err
 	}
-	password, err := sec.Read(secretGrafanaPassword)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, config.ErrEmptySecret) {
-		return nil
+	for _, l := range []struct {
+		secret string
+		login  func(context.Context, *sql.DB, string) error
+	}{{secretGrafanaPassword, book.DashboardLogin}, {secretReadAPIPassword, book.ReadAPILogin}} {
+		password, err := sec.Read(l.secret)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, config.ErrEmptySecret) {
+			continue // that role keeps no login
+		}
+		if err != nil {
+			return err
+		}
+		if err := l.login(ctx, db, password); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
-	}
-	return book.DashboardLogin(ctx, db, password)
+	return nil
 }
 
 // chatRoutes builds one adapter per adapter name and routes its tenants to it.

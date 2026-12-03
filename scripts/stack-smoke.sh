@@ -33,14 +33,15 @@ check() { # check <name> <command>...: ok when the command exits 0
   else
     failed=$((failed + 1))
     echo "FAIL $name"
-    printf '     %s\n' "${out:0:800}" | head -n 12
+    printf '     %s\n' "$out" | tail -n 25 | cut -c1-300
   fi
 }
 
 cleanup() {
   if ((failed)); then
-    echo "--- logs of the stack ---"
-    compose logs --no-color --tail 40 nightshift worker twin 2>&1 | tail -n 120
+    echo "--- the stack ---"
+    docker ps -a --format 'table {{.Names}}\t{{.Status}}' 2>&1 | head -n 40
+    compose logs --no-color --tail 25 2>&1 | grep -v "Pulling\|Waiting\|Download\|Extracting" | tail -n 150
   fi
   if ((keep)); then
     echo "stack-smoke: left running, remove with: docker compose -p $project --profile ci -f deploy/docker-compose.yml -f deploy/docker-compose.ci.yml down -v"

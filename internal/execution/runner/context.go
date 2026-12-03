@@ -25,6 +25,8 @@ type Context struct {
 	SkillsDir  string   // contains .claude/skills/<set>-<name>/ for each selected skill
 	Skills     []string // ids, to be listed in the prompt
 	Dir        string   // the job's scratch directory; remove it when the job ends
+	// ProjectInstructions is true when at least one project instruction file went into SystemFile.
+	ProjectInstructions bool
 }
 
 // buildContext assembles the context of a job in a new temporary directory. Role
@@ -55,10 +57,16 @@ func (r *Runner) fill(c *Context, job jobsapi.Job, workspace string) error {
 		return err
 	}
 	b.WriteString(role)
-	project, err := projectInstructions(job.Instructions, workspace)
+	project, missing, err := projectInstructions(job.Instructions, workspace)
 	if err != nil {
 		return err
 	}
+	for _, p := range missing {
+		// project.yaml may list a file the job's commit does not have yet, as when a resumed
+		// task starts from an older commit (plan item N25, 2026-12-03): the job runs without it.
+		r.log().Warn("project instruction file skipped: it is not in this checkout", "path", p, "task", job.TaskID, "role", job.Role)
+	}
+	c.ProjectInstructions = len(missing) < len(job.Instructions)
 	b.WriteString(project)
 	b.WriteString(checklist(job.Checklist))
 	if b.Len() > 0 {
@@ -106,26 +114,34 @@ func (r *Runner) roleInstructions(role string) (string, error) {
 	return strings.TrimSpace(string(text)) + "\n\n", nil
 }
 
-// projectInstructions reads the project's own instruction files from the worktree.
-func projectInstructions(paths []string, workspace string) (string, error) {
+// projectInstructions reads the project's own instruction files from the worktree. A file the
+// worktree does not have is returned in missing and left out; any other failure, such as a path
+// that leaves the worktree, is an error.
+func projectInstructions(paths []string, workspace string) (text string, missing []string, err error) {
 	if len(paths) == 0 {
-		return "", nil
+		return "", nil, nil
 	}
 	root, err := os.OpenRoot(workspace)
 	if err != nil {
-		return "", fmt.Errorf("runner: %w", err)
+		return "", nil, fmt.Errorf("runner: %w", err)
 	}
 	defer func() { _ = root.Close() }()
 	var b strings.Builder
-	b.WriteString("# Project instructions\n\n")
 	for _, p := range paths {
-		text, err := readInRoot(root, p)
-		if err != nil {
-			return "", fmt.Errorf("runner: project instructions %s: %w", p, err)
+		body, err := readInRoot(root, p)
+		if errors.Is(err, os.ErrNotExist) {
+			missing = append(missing, p)
+			continue
 		}
-		fmt.Fprintf(&b, "## %s\n\n%s\n\n", p, strings.TrimSpace(text))
+		if err != nil {
+			return "", nil, fmt.Errorf("runner: project instructions %s: %w", p, err)
+		}
+		fmt.Fprintf(&b, "## %s\n\n%s\n\n", p, strings.TrimSpace(body))
 	}
-	return b.String(), nil
+	if b.Len() == 0 {
+		return "", missing, nil
+	}
+	return "# Project instructions\n\n" + b.String(), missing, nil
 }
 
 func checklist(items []string) string {

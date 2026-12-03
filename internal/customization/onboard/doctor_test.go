@@ -229,6 +229,34 @@ func TestDoctorWarnsAboutAStackWithoutItsFiles(t *testing.T) {
 	}
 }
 
+// Regression (Mac live check, 2026-12-03): a project with go.mod in api/ and tsconfig.json in
+// web/ got "none of go.mod is in the repository" although the runner checks both directories.
+// A stack two levels down, or only under node_modules, is still not found, as in the runner.
+func TestDoctorFindsAStackInATopLevelDirectory(t *testing.T) {
+	t.Parallel()
+	project := strings.Replace(validProject, "stack: [go]", "stack: [go, ts]", 1)
+	repo := fstest.MapFS{".nightshift/project.yaml": file(project), ".nightshift/blast-radius.yaml": file(blastRules), "mise.toml": file("x"),
+		"api/go.mod": file("module x\n"), "web/tsconfig.json": file("{}"), "node_modules/go.mod": file("module y\n")}
+	d := doctor(repo, "", "", "inbox")
+	d.Packs = stack.Packs{"go": {Name: "go", Detect: []string{"go.mod"}}, "ts": {Name: "ts", Detect: []string{"tsconfig.json"}}}
+	for _, name := range []string{"stack go", "stack ts"} {
+		if r, ok := byName(d.Run(), name); ok {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	// A detect_unless file in the same directory hands it to another pack, as in the runner.
+	d.Packs["ts"] = stack.Pack{Name: "ts", Detect: []string{"tsconfig.json"}, DetectUnless: []string{"deno.json"}}
+	repo["web/deno.json"] = file("{}")
+	if r, ok := byName(d.Run(), "stack ts"); !ok || r.Status != onboard.Warn {
+		t.Fatalf("a directory another pack covers: %+v", r)
+	}
+	delete(repo, "api/go.mod")
+	repo["services/api/go.mod"] = file("module x\n")
+	if r, ok := byName(d.Run(), "stack go"); !ok || r.Status != onboard.Warn {
+		t.Fatalf("a stack two levels down: %+v", r)
+	}
+}
+
 // Regression (a tenant repository went public, 2026-11-29): the doctor said nothing about
 // files that look personal.
 func TestDoctorWarnsAboutPersonalLookingFiles(t *testing.T) {

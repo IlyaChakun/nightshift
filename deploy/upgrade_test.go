@@ -5,7 +5,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -70,7 +72,14 @@ case "$*" in
 "inspect "*) echo "$NIGHTSHIFT_STABLE_HOME/releases/$(cat "$NIGHTSHIFT_STABLE_HOME/running")/deploy/docker-compose.yml" ;;
 *"task add"*) echo 'queued task #7 in example/app: x' ;;
 *"SELECT state"*) echo "$TASK_STATE" ;;
-*"eval journeys"*) echo "journey large-doc: task #8 in released: ok"; exit "${JOURNEYS_EXIT:-0}" ;;
+*"eval journeys"*)
+  if [ -n "$JOURNEYS_HANG" ]; then
+    sleep 60 & nap=$!
+    trap 'kill $nap; echo "journeys stopped" >>"$CALLS"; exit 143' TERM
+    echo "journeys started" >>"$CALLS"
+    wait $nap
+  fi
+  echo "journey large-doc: task #8 in released: ok"; exit "${JOURNEYS_EXIT:-0}" ;;
 esac
 `)
 	for _, args := range [][]string{
@@ -647,5 +656,47 @@ func TestTheJourneysRunBeforeTheTagAndStopItOnAFinding(t *testing.T) {
 	}
 	if strings.Contains(calls, "stable up") || strings.TrimSpace(r.git("tag")) != "" {
 		t.Errorf("a failed journey upgraded:\n%s", calls)
+	}
+}
+
+// Regression (Mac upgrade, 2026-12-03): a TERM during the journeys did nothing until they ended,
+// because bash runs a trap only after its foreground child exits. The script now stops the
+// journeys at once, and its cleanup still wakes the stable worker.
+func TestATermDuringTheJourneysStopsThemAtOnce(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(r.dir, "deploy/upgrade.sh"), "--check-only")                              //nolint:gosec // the script under test
+	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.bin, "PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.log, "JOURNEYS_HANG=1", //nolint:forbidigo // the stand-ins first
+		"DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
+		"NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		calls, _ := os.ReadFile(r.log)
+		if strings.Contains(string(calls), "journeys started") {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatalf("the journeys never started:\n%s", calls)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	start := time.Now()
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Wait()
+	calls, _ := os.ReadFile(r.log)
+	if took := time.Since(start); took > 20*time.Second {
+		t.Fatalf("the script ended %s after TERM", took)
+	}
+	if code := cmd.ProcessState.ExitCode(); code != 130 {
+		t.Errorf("exit code %d, want 130 (%v)", code, err)
+	}
+	if !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
+		t.Fatalf("exit %v; the journeys were not stopped or the stable worker not woken:\n%s", err, calls)
 	}
 }

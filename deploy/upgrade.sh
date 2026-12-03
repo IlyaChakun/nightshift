@@ -55,6 +55,19 @@ dev() {
 book() { "$1" exec -T postgres psql -U postgres -d book -tA -c "$2"; }
 stable_compose() { stable compose "$@"; }
 
+# child is a long step run in the background (journeys), so an interrupt reaches the trap at once.
+child=""
+stop_child() {
+  if [[ -n $child ]]; then
+    # The child is a subshell running dev(); its own child is docker compose, so stop that first.
+    # errexit holds in a trap too: a failed stop must not end it before `exit 130`.
+    pkill -TERM -P "$child" 2>/dev/null || true
+    kill -TERM "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+    child=""
+  fi
+}
+
 cleanup() {
   local status=$?
   trap '' INT TERM HUP # a second interrupt must not leave the stable worker stopped
@@ -328,8 +341,13 @@ sandbox_task() {
 journeys() {
   # The tag names this run, not only the commit: a second run on the same commit would ask for the
   # same change, and Lead cancels it as a duplicate of the first (2026-12-02, task 93).
-  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}-$(date -u +%m%d%H%M%S)" ||
-    die "the journeys on $tenant found defects (above); nothing was tagged"
+  # In the background and waited for: bash runs a trap only after a foreground child ends, so an
+  # interrupt during a journey of an hour or more did nothing until it ended (Mac upgrade,
+  # 2026-12-03). The trap stops the child; cleanup then stops the development stack it runs on.
+  dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}-$(date -u +%m%d%H%M%S)" &
+  child=$!
+  wait "$child" || die "the journeys on $tenant found defects (above); nothing was tagged"
+  child=""
 }
 
 # errors_in <compose function> <since>: error lines of every service. A worker that asks for a
@@ -479,7 +497,7 @@ main() {
   same_versions
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT
-  trap 'exit 130' INT TERM HUP
+  trap 'stop_child; exit 130' INT TERM HUP
   copy_config # before anything starts: the check tenant releases in quiet hours, on the development stack only
 
   check

@@ -1,0 +1,10 @@
+# An interrupt stops the journeys, and the doctor sees api/ and web/
+
+Plan: `docs/plan/journeys/README.md`, item J14; source: the Mac upgrade of 2026-12-03. Runs on the owner's Mac, with `deploy/upgrade.sh` of a commit that holds J14.
+
+1. Run `nightshift tenant doctor <tenant> --repo-dir <checkout>` on a tenant whose `go.mod` is in `api/` and `tsconfig.json` in `web/`, with `stack: [go, ts]`.
+2. Run `deploy/upgrade.sh --check-only`; once the step `upgrade: journeys` prints, press Ctrl-C.
+
+Expect: step 1 shows no "stack go" or "stack ts" warning. Step 2 ends within seconds, no `nightshift eval journeys` process stays in the development stack, the stable worker runs again (`scripts/stable.sh compose ps worker`), and no tag is made. Not proven on fakes: how the real `docker compose exec` client and the process in the container take the TERM; the cleanup's `dev stop` ends the process in any case.
+
+Status: pending

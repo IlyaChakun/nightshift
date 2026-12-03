@@ -33,6 +33,7 @@ type ActivityPage struct {
 	Events []ActivityEvent `json:"events"`
 	Next   string          `json:"next,omitempty"`
 	Last   int64           `json:"-"`
+	More   bool            `json:"-"` // the query hit its row limit, so an older page may exist
 }
 
 // ActivityEvent is one event in the timeline's words, masked.
@@ -51,7 +52,7 @@ type TaskRef struct {
 
 // next is the link to the page after this one: the same filters, before the last id.
 func (p ActivityPage) next(base string, q ActivityQuery) string {
-	if len(p.Events) < pageSize || p.Last == 0 {
+	if !p.More || p.Last == 0 {
 		return ""
 	}
 	v := url.Values{"before": {strconv.FormatInt(p.Last, 10)}}

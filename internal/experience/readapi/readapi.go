@@ -90,6 +90,7 @@ type TaskItem struct {
 type TaskDetail struct {
 	Task     TaskItem        `json:"task"`
 	PRURL    string          `json:"pr_url,omitempty"`
+	Outcome  string          `json:"outcome,omitempty"`
 	Spec     *SpecView       `json:"spec,omitempty"`
 	Totals   Totals          `json:"totals"`
 	Path     []PathStep      `json:"path"`

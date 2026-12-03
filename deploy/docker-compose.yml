@@ -21,7 +21,7 @@ services:
     restart: unless-stopped
 
   migrate:                                  # one shot as the schema owner; serve never holds this secret
-    build: { context: .., target: nightshift }
+    build: { context: .., target: nightshift, args: { VERSION: "${NIGHTSHIFT_VERSION:-dev}" } }
     <<: *hardened
     command: ["serve", "--migrate-only"]
     secrets: [pg_owner, pg_readapi_password]   # the second one gives readapi_ro its login
@@ -30,7 +30,7 @@ services:
     restart: "no"
 
   nightshift:
-    build: { context: .., target: nightshift }
+    build: { context: .., target: nightshift, args: { VERSION: "${NIGHTSHIFT_VERSION:-dev}" } }
     <<: *hardened
     command: ["serve", "--jobs-listen", ":8081", "--repos", "/repos", "--deployer-url", "http://deployer:8083",
       "--remote-door-host", "nightshift-door", "--ui-listen", "127.0.0.1:8099", "--ui-host", "nightshift-readapi"]   # the conductor runs only tenants with a GitHub credential; the remote door binds on the door network
@@ -233,7 +233,7 @@ services:
     restart: unless-stopped
 
   grafana-login:                            # obs profile: one shot that gives grafana_ro its login
-    build: { context: .., target: nightshift }
+    build: { context: .., target: nightshift, args: { VERSION: "${NIGHTSHIFT_VERSION:-dev}" } }
     <<: *hardened
     profiles: [obs]
     command: ["serve", "--migrate-only"]    # migrations are already applied; this sets the password

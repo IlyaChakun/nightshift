@@ -156,8 +156,13 @@ func (b *Book) Task(ctx context.Context, tenant string, id int64) (TaskDetail, e
 		d.Totals.Seconds = int64(tt.LastFinish.Time.Sub(tt.FirstStart.Time).Seconds())
 	}
 	for _, e := range entries {
-		d.Timeline = append(d.Timeline, TimelineEntry{At: e.At, Who: who(e.Who), What: e.What, Full: e.Full})
+		what, keep := tidy(e.What)
+		if !keep {
+			continue
+		}
+		d.Timeline = append(d.Timeline, TimelineEntry{At: e.At, Who: who(e.Who), What: what, Full: e.Full})
 	}
+	d.Outcome = outcomeOf(d.Task.State, events)
 	return d, nil
 }
 
@@ -198,4 +203,37 @@ func (b *Book) specView(raw json.RawMessage) *SpecView {
 		v.Criteria = append(v.Criteria, b.Mask.String(fmt.Sprintf("Given %s, when %s, then %s.", c.Given, c.When, c.Then)))
 	}
 	return v
+}
+
+// outcomeOf says where the task stands and why, from the last move's cause, so the top of the task
+// page answers "why is it stopped" without the log. Empty while the task simply runs.
+func outcomeOf(state string, events []bookdb.BookEvent) string {
+	switch state {
+	case "escalated", "canceled", "rejected", "released", "rolled_back":
+	default:
+		return ""
+	}
+	for _, e := range slices.Backward(events) {
+		if e.Kind != "task.moved" {
+			continue
+		}
+		var p struct {
+			From  string `json:"from"`
+			To    string `json:"to"`
+			Event string `json:"event"`
+		}
+		if json.Unmarshal(e.Payload, &p) != nil || p.To != state {
+			return ""
+		}
+		w := strings.NewReplacer("_", " ").Replace
+		out := "It is " + w(state)
+		if p.From != "" {
+			out += " after " + w(p.From)
+		}
+		if p.Event != "" {
+			out += ", cause: " + w(p.Event)
+		}
+		return out + "."
+	}
+	return ""
 }

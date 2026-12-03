@@ -35,12 +35,12 @@ USAGE
 
 # compose <tag> <args>...: docker compose on one release, with this instance's config.
 compose() {
-  local dir=$state/releases/$1 files
+  local tag=$1 dir=$state/releases/$1 files
   shift
   files=(-f "$dir/deploy/docker-compose.yml")
   # A release with the shared subscription lock mounts it (ADR 0036).
   if [[ -f $dir/deploy/docker-compose.sublease.yml ]]; then files+=(-f "$dir/deploy/docker-compose.sublease.yml"); fi
-  NIGHTSHIFT_CONFIG=$state/config NIGHTSHIFT_OFFSITE=$state/offsite \
+  NIGHTSHIFT_VERSION=$tag NIGHTSHIFT_CONFIG=$state/config NIGHTSHIFT_OFFSITE=$state/offsite \
     docker compose -p "$project" --env-file "$state/env" "${files[@]}" \
     --profile obs --profile deploy "$@"
 }

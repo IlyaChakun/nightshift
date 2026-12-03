@@ -72,15 +72,19 @@ export function Activity() {
         {events.map((e, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: events have no id on screen; the list only grows at the end
           <li key={`${e.at}-${e.who}-${i}`}>
-            <span className="muted">{when(e.at)}</span> <strong>{e.who}</strong> {e.what}
-            {e.task && (
-              <>
-                {" "}
+            {e.task && e.task.id !== events[i - 1]?.task?.id && (
+              <Text as="div" weight="medium">
                 <Link to="/t/$tenant/tasks/$task" params={{ tenant, task: String(e.task.id) }}>
                   #{e.task.id} {e.task.title}
                 </Link>
-              </>
+              </Text>
             )}
+            {!e.task && events[i - 1]?.task && (
+              <Text as="div" weight="medium" className="muted">
+                Not about a task
+              </Text>
+            )}
+            <span className="muted">{when(e.at)}</span> <strong>{e.who}</strong> {e.what}
           </li>
         ))}
       </ul>

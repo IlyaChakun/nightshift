@@ -14,7 +14,7 @@
     }
   ],
   "digest": {
-    "text": "Morning digest",
+    "text": "*Morning digest*\n---\n• Needs you (2)\n• Pull request https://example.test/example/app/pull/12 waits",
     "at": "2026-12-01T10:00:00Z"
   }
 }

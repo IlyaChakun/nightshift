@@ -344,6 +344,8 @@ export interface components {
         };
         TaskDetail: {
             task: components["schemas"]["TaskItem"];
+            /** @description why a stopped or finished task is where it is, from its last move; absent while it runs */
+            outcome?: string;
             /** @description the pull request on the code host, when the task has one */
             pr_url?: string;
             /** @description Lead's latest spec, absent before one exists */
@@ -387,6 +389,8 @@ export interface components {
                 jobs: number;
                 /** @description in the last 24 hours */
                 cost_usd: number;
+                /** @description part of cost_usd run on a subscription: an API-price estimate */
+                estimated_usd: number;
                 /**
                  * Format: date-time
                  * @description when a job of the tenant last started or finished; absent when none did

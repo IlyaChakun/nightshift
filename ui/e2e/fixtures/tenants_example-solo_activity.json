@@ -10,6 +10,15 @@
       }
     },
     {
+      "at": "2026-12-01T09:30:00Z",
+      "who": "builder",
+      "what": "job 4 done",
+      "task": {
+        "id": 7,
+        "title": "Add a health page"
+      }
+    },
+    {
       "at": "2026-12-01T09:00:00Z",
       "who": "owner",
       "what": "idea: add a health page"

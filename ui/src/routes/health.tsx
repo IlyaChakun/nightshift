@@ -1,4 +1,4 @@
-import { Badge, Flex, Heading, Text } from "@radix-ui/themes";
+import { Flex, Heading, Text } from "@radix-ui/themes";
 import { useParams } from "@tanstack/react-router";
 import { $api } from "../api";
 import { ago } from "../format";
@@ -20,22 +20,25 @@ export function Health() {
       {isPending && <Text>Loading…</Text>}
       {error && <Text color="red">The health could not be read.</Text>}
       <ul className="timeline">
-        {data?.signals.map((s) => (
-          <li key={s.name}>
-            <strong>{s.name}</strong>{" "}
-            {s.recorded ? (
-              <>
-                {s.text}
-                {s.at && <span className="muted"> · {ago(s.at)}</span>}
-              </>
-            ) : (
-              <Badge color="gray" highContrast>
-                not recorded
-              </Badge>
-            )}
-          </li>
-        ))}
+        {data?.signals
+          .filter((s) => s.recorded)
+          .map((s) => (
+            <li key={s.name}>
+              <strong>{s.name}</strong> {s.text}
+              {s.at && <span className="muted"> · {ago(s.at)}</span>}
+            </li>
+          ))}
       </ul>
+      {data?.signals.some((s) => !s.recorded) && (
+        <Text size="2" className="muted">
+          Not recorded yet:{" "}
+          {data.signals
+            .filter((s) => !s.recorded)
+            .map((s) => s.name)
+            .join(", ")}
+          .
+        </Text>
+      )}
     </Flex>
   );
 }

@@ -53,6 +53,7 @@ func (fake) Task(_ context.Context, tenant string, id int64) (readapi.TaskDetail
 	}
 	return readapi.TaskDetail{
 		Task:     readapi.TaskItem{ID: 7, Title: "Add a health page", State: "building", Repo: "example/app", PR: 12, Updated: at},
+		Outcome:  "It is released after merging, cause: merged.",
 		PRURL:    "https://example.test/example/app/pull/12",
 		Spec:     &readapi.SpecView{Title: "Health page", Goal: "A health page.", Criteria: []string{"Given the app runs, when /health is read, then it says ok."}},
 		Totals:   readapi.Totals{Runs: 3, CostUSD: 1.25, Seconds: 540},
@@ -64,7 +65,7 @@ func (fake) Task(_ context.Context, tenant string, id int64) (readapi.TaskDetail
 func (fake) Instance(context.Context) (readapi.Instance, error) {
 	last := at
 	return readapi.Instance{Version: "v0.1.0", Tenants: []readapi.InstanceTenant{
-		{Name: "example-solo", Waiting: 1, Running: 1, TasksCreated: 3, Jobs: 9, CostUSD: 4.5, LastActivity: &last},
+		{Name: "example-solo", Waiting: 1, Running: 1, TasksCreated: 3, Jobs: 9, CostUSD: 4.5, EstimatedUSD: 4.5, LastActivity: &last},
 		{Name: "example-team"},
 	}}, nil
 }
@@ -111,6 +112,7 @@ func (fake) Activity(_ context.Context, tenant string, _ readapi.ActivityQuery) 
 	}
 	return readapi.ActivityPage{Events: []readapi.ActivityEvent{
 		{At: at, Who: "lead", What: "spec ready", Task: &readapi.TaskRef{ID: 7, Title: "Add a health page"}},
+		{At: at.Add(-30 * time.Minute), Who: "builder", What: "job 4 done", Task: &readapi.TaskRef{ID: 7, Title: "Add a health page"}},
 		{At: at.Add(-time.Hour), Who: "owner", What: "idea: add a health page"},
 	}}, nil
 }
@@ -121,7 +123,7 @@ func (fake) Decisions(_ context.Context, tenant string, _ time.Time) (readapi.De
 	}
 	return readapi.DecisionsView{
 		Decisions: []readapi.DecisionLine{{At: at, Task: readapi.TaskRef{ID: 7, Title: "Add a health page"}, Who: "owner", What: "approve", From: "spec", To: "queued", Link: "https://example.test/example/app/pull/12"}},
-		Digest:    &readapi.DigestView{Text: "Morning digest", At: at},
+		Digest:    &readapi.DigestView{Text: "*Morning digest*\n---\n• Needs you (2)\n• Pull request https://example.test/example/app/pull/12 waits", At: at},
 	}, nil
 }
 

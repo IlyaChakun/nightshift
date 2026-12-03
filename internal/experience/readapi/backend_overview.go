@@ -89,7 +89,7 @@ func (b *Book) Instance(ctx context.Context) (Instance, error) {
 		if err != nil {
 			return Instance{}, err
 		}
-		row := InstanceTenant{Name: name, Waiting: len(o.Waiting), Running: len(o.Running), TasksCreated: o.Day.TasksCreated, Jobs: o.Day.Jobs, CostUSD: o.Day.CostUSD}
+		row := InstanceTenant{Name: name, Waiting: len(o.Waiting), Running: len(o.Running), TasksCreated: o.Day.TasksCreated, Jobs: o.Day.Jobs, CostUSD: o.Day.CostUSD, EstimatedUSD: o.Day.EstimatedUSD}
 		last, err := bookdb.New(b.Pool).LastJobActivity(ctx, name)
 		if err != nil {
 			return Instance{}, fmt.Errorf("readapi: instance: %w", err)

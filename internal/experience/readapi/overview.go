@@ -133,5 +133,6 @@ type InstanceTenant struct {
 	TasksCreated int64      `json:"tasks_created"`
 	Jobs         int64      `json:"jobs"`
 	CostUSD      float64    `json:"cost_usd"`
+	EstimatedUSD float64    `json:"estimated_usd"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
 }

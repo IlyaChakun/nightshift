@@ -8,6 +8,7 @@
     "updated": "2026-12-01T10:00:00Z"
   },
   "pr_url": "https://example.test/example/app/pull/12",
+  "outcome": "It is released after merging, cause: merged.",
   "spec": {
     "title": "Health page",
     "goal": "A health page.",

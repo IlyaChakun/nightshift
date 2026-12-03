@@ -35,10 +35,12 @@ LIMIT @max_rows;
 
 -- ListEventsPage is one page of a tenant's events, newest first, keyset on id: before is the
 -- last id of the previous page (0 for the first), task 0 means any task, no patterns any kind.
+-- quiet leaves out a worker's inner steps and the context handed to a job.
 -- name: ListEventsPage :many
 SELECT * FROM book.events
 WHERE tenant = @tenant AND (@before::bigint = 0 OR id < @before) AND (@task::bigint = 0 OR task_id = @task)
   AND (coalesce(cardinality(@patterns::text[]), 0) = 0 OR kind LIKE ANY(@patterns::text[]))
+  AND (NOT @quiet::boolean OR (kind NOT LIKE 'worker.%' AND kind NOT LIKE 'context.%'))
 ORDER BY id DESC
 LIMIT @max_rows;
 

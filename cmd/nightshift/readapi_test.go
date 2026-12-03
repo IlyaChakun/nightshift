@@ -63,7 +63,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 	addr := freeAddr(t)
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(t.Context())
-	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), addr)
+	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr)
 	if ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", addr); err != nil {
 		t.Fatalf("the API listens without a token: %v", err)
 	} else {
@@ -72,7 +72,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 
 	uiSecret(t, dir, secretUIToken, testUIToken)
 	uiSecret(t, dir, secretReadAPIDB, "postgres://readapi_ro:x@127.0.0.1:1/book")
-	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), addr)
+	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr)
 	if got := readAPIStatus(t, "http://"+addr+"/api/v1/flow", ""); got != http.StatusUnauthorized {
 		t.Errorf("no token: %d, want 401", got)
 	}
@@ -83,6 +83,6 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 	wg.Wait()
 
 	// A non-loopback address keeps it shut.
-	startReadAPI(t.Context(), &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), "0.0.0.0:0")
+	startReadAPI(t.Context(), &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), "0.0.0.0:0")
 	wg.Wait()
 }

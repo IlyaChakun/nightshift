@@ -332,3 +332,54 @@ func TestBookActivityDecisionsAndSpend(t *testing.T) {
 	e.checkSpend(t, ro)
 	e.checkDecision(t)
 }
+
+// T3: rules count the findings of each card in 30 days, rules without a card are listed apart, the
+// tools say read or decision and which tenant switched one off, and each role says what it reaches.
+func TestBookRulesAndTools(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	ro := readOnlyPool(t, db)
+	task, err := bookdb.New(svc).CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range []string{"go.style", "go.style", "ci.failed"} {
+		if _, err := svc.Exec(ctx, `INSERT INTO book.findings (tenant, task_id, rule_id, category, severity, layer_caught, message) VALUES ('example-solo', $1, $2, 'style', 'warn', 'L1', 'm')`, task.ID, rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	solo := config.Tenant{Name: "example-solo"}
+	solo.MCP.ToolsOff = []string{"approve"}
+	b := &readapi.Book{Pool: ro, Roles: os.DirFS("../../../roles"), Standards: os.DirFS("../../../standards"), Mask: mask.NewMasker(),
+		Config: map[string]config.Tenant{"example-solo": solo}}
+	r, err := b.Rules(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var style *readapi.RuleCard
+	for i, s := range r.Stacks {
+		for j, c := range s.Cards {
+			if c.ID == "go.style" {
+				style = &r.Stacks[i].Cards[j]
+			}
+		}
+	}
+	if style == nil || style.Findings != 2 || len(r.Other) != 1 || r.Other[0].Rule != "ci.failed" || r.Other[0].Findings != 1 {
+		t.Errorf("rules %+v", r)
+	}
+	tl, err := b.Tools(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, tool := range tl.Tools {
+		kinds[tool.Name] = tool.Kind
+		if (tool.Name == "approve") != (len(tool.Off) == 1) {
+			t.Errorf("tool %+v: off for the wrong tenants", tool)
+		}
+	}
+	if kinds["status"] != "read" || kinds["approve"] != "decision" || len(tl.Tools) != 16 || len(tl.Roles) < 3 {
+		t.Errorf("tools %+v", tl)
+	}
+}

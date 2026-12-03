@@ -1,0 +1,26 @@
+{
+  "tools": [
+    {
+      "name": "status",
+      "kind": "read",
+      "off": []
+    },
+    {
+      "name": "approve",
+      "kind": "decision",
+      "off": [
+        "example-solo"
+      ]
+    }
+  ],
+  "roles": [
+    {
+      "name": "lead",
+      "repository": "worktree",
+      "skills": [
+        "own/grilling"
+      ]
+    }
+  ]
+}
+

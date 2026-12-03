@@ -1,0 +1,24 @@
+{
+  "days": 30,
+  "stacks": [
+    {
+      "stack": "go",
+      "cards": [
+        {
+          "id": "go.style",
+          "title": "Go follows style.md",
+          "enforcement": "guidance",
+          "severity": "warn",
+          "findings": 3
+        }
+      ]
+    }
+  ],
+  "other": [
+    {
+      "rule": "ci.failed",
+      "findings": 2
+    }
+  ]
+}
+

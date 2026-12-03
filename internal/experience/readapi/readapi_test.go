@@ -125,6 +125,17 @@ func (fake) Spend(_ context.Context, _ time.Time, days int) (readapi.Spend, erro
 	}, nil
 }
 
+func (fake) Rules(context.Context) (readapi.Rules, error) {
+	return readapi.Rules{Days: 30, Stacks: []readapi.RuleStack{{Stack: "go", Cards: []readapi.RuleCard{{ID: "go.style", Title: "Go follows style.md", Enforcement: "guidance", Severity: "warn", Findings: 3}}}}, Other: []readapi.RuleCount{{Rule: "ci.failed", Findings: 2}}}, nil
+}
+
+func (fake) Tools(context.Context) (readapi.Tools, error) {
+	return readapi.Tools{
+		Tools: []readapi.Tool{{Name: "status", Kind: "read", Off: []string{}}, {Name: "approve", Kind: "decision", Off: []string{"example-solo"}}},
+		Roles: []readapi.RoleReach{{Name: "lead", Repository: "worktree", Skills: []string{"own/grilling"}}},
+	}, nil
+}
+
 func handler(t *testing.T) http.Handler {
 	t.Helper()
 	h, err := readapi.New(fake{}, token)
@@ -269,6 +280,7 @@ var schemaOf = map[string]string{
 	"/api/v1/tenants/example-solo/overview": "Overview", "/api/v1/tenants/example-solo/health": "Health",
 	"/api/v1/tenants/example-solo/memory": "Memory", "/api/v1/tenants/example-solo/search?q=health": "SearchResult",
 	"/api/v1/tenants/example-solo/activity": "Activity", "/api/v1/tenants/example-solo/decisions": "Decisions", "/api/v1/spend": "Spend",
+	"/api/v1/rules": "Rules", "/api/v1/tools": "Tools",
 }
 
 // TestResponsesMatchContractAndFixtures validates every response against the contract and keeps

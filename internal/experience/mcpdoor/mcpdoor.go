@@ -14,6 +14,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
+	"github.com/ilyachakun/nightshift/internal/experience/mcpdoor/toolset"
 	"github.com/ilyachakun/nightshift/internal/observability/summary"
 )
 
@@ -38,37 +39,28 @@ type Backend interface {
 	Memory(ctx context.Context) ([]doors.Fact, error)
 }
 
-// Tool names.
+// Tool names, as in package toolset.
 const (
-	ToolTaskAdd = "task_add"
-	ToolStatus  = "status"
-	ToolInbox   = "inbox"
-	ToolReply   = "reply"
-	ToolApprove = "approve"
-	// The other buttons of a spec card.
-	ToolEdit   = "edit"
-	ToolReject = "reject"
-	// Decisions on a task that stopped: the buttons of its Decision needed card.
-	ToolContinue = "continue"
-	ToolRevisit  = "revisit"
-	ToolCancel   = "cancel"
-	// Read tools: they show what the book holds and change nothing.
-	ToolTimeline = "task_timeline"
-	ToolDigest   = "digest"
-	ToolCounters = "counters"
-	ToolRecent   = "recent"
-	ToolSearch   = "search"
-	ToolMemory   = "memory"
+	ToolTaskAdd  = toolset.TaskAdd
+	ToolStatus   = toolset.Status
+	ToolInbox    = toolset.Inbox
+	ToolReply    = toolset.Reply
+	ToolApprove  = toolset.Approve
+	ToolEdit     = toolset.Edit
+	ToolReject   = toolset.Reject
+	ToolContinue = toolset.Continue
+	ToolRevisit  = toolset.Revisit
+	ToolCancel   = toolset.Cancel
+	ToolTimeline = toolset.Timeline
+	ToolDigest   = toolset.Digest
+	ToolCounters = toolset.Counters
+	ToolRecent   = toolset.Recent
+	ToolSearch   = toolset.Search
+	ToolMemory   = toolset.Memory
 )
 
 // Tools lists every tool name, as `mcp.tools_off` in tenant.yaml may name them.
-func Tools() []string {
-	return []string{
-		ToolTaskAdd, ToolStatus, ToolInbox, ToolReply, ToolApprove, ToolEdit, ToolReject,
-		ToolContinue, ToolRevisit, ToolCancel, ToolTimeline, ToolDigest, ToolCounters, ToolRecent,
-		ToolSearch, ToolMemory,
-	}
-}
+func Tools() []string { return toolset.All() }
 
 // Instructions tell a client's model how the tools fit together. MCP clients may pass them to
 // the model with the tool list; the inbox description repeats the one rule that matters most.

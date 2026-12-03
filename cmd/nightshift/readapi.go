@@ -31,7 +31,7 @@ const (
 // startReadAPI serves the read-only JSON API of the web UI (ADR 0034, 0035) on a loopback
 // address. It stays off without --ui-listen or without the ui_token secret, and a failure shuts
 // only the API, never the factory.
-func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, rolesDir, listen string, known ...string) {
+func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, rolesDir, standardsDir, listen string, known ...string) {
 	if listen == "" {
 		return
 	}
@@ -49,7 +49,7 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		if url, err = sec.Read(secretReadAPIDB); err == nil {
 			if pool, err = pgxpool.New(ctx, url); err == nil {
 				b := &readapi.Book{
-					Pool: pool, Version: version, CodeHostURL: cmp.Or(inst.CodeHost.GitURL, config.DefaultGitURL), Config: inst.Tenants, Roles: os.DirFS(rolesDir), Mask: mask.NewMasker(append(slices.Clone(known), url)...),
+					Pool: pool, Version: version, CodeHostURL: cmp.Or(inst.CodeHost.GitURL, config.DefaultGitURL), Config: inst.Tenants, Roles: os.DirFS(rolesDir), Standards: os.DirFS(standardsDir), Mask: mask.NewMasker(append(slices.Clone(known), url)...),
 					DoorOpen: func(tenant string) bool { return inst.Tenants[tenant].MCP.Remote.Listen != "" },
 				}
 				h, err = readapi.New(b, strings.TrimSpace(raw))

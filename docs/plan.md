@@ -6,10 +6,6 @@ The owner's one-page plan: each phase, its state and folder. "Done" criteria: `d
 
 Phases 0–4 are closed in code; phase 6 leftovers run beside phase 5 (decision 16). Open owner decisions: `docs/decisions.md`.
 
-## Focus until market-brain ships its first product code
-
-Owner, 2026-12-02: no new phase, stream or design section; the items in [`plan/focus.md`](plan/focus.md) stay frozen.
-
 ## Phases
 
 | Phase | State | Work, status and Done criterion |
@@ -38,6 +34,7 @@ Cross-phase owner requests:
 | Journeys before upgrades | open | [`plan/journeys/README.md`](plan/journeys/README.md) |
 | Memory and planned steps | open | [`plan/knowledge/README.md`](plan/knowledge/README.md) |
 | CI and test speed (ADR 0032) | open | [`plan/ci-health/README.md`](plan/ci-health/README.md) |
+| Read-only web UI (ADR 0034) | open | [`plan/ui/README.md`](plan/ui/README.md) |
 | Live checks owed by merged work | open | [`plan/live-checks.md`](plan/live-checks.md) |
 
 ## How the plan is kept

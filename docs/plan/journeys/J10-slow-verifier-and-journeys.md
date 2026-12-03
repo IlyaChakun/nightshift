@@ -2,7 +2,7 @@
 
 State: proposed
 
-Source: the Mac upgrade of 2026-12-02 (commit c4d114e), by the Mac thread's account, not read here: Verifier took 4 to 6 minutes per task and each journey 7 to 13 minutes from idea to rest. Allowed by `focus.md` as a defect of a real run: the upgrade keeps the stable worker paused for the whole journey step, so the factory takes no task meanwhile.
+Source: the Mac upgrade of 2026-12-02 (commit c4d114e), by the Mac thread's account, not read here: Verifier took 4 to 6 minutes per task and each journey 7 to 13 minutes from idea to rest. A defect of a real run: the upgrade keeps the stable worker paused for the whole journey step, so the factory takes no task meanwhile.
 
 ## What to do
 

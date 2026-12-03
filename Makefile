@@ -59,6 +59,7 @@ lint:
 # A random shuffle order finds tests that depend on each other; the seed is printed to reproduce.
 test:
 	seed=$$(date +%s); echo "test shuffle seed: $$seed"; $(GO) test -race -count=1 -shuffle=$$seed ./...
+	$(GO) test -tags twins -count=1 -run '^TestTwin' ./cmd/nightshift
 
 # compose-local against a real Docker engine: starts containers, so it is not part of verify (CI runs it).
 engine-test:

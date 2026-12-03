@@ -2,6 +2,7 @@ version: "2"
 
 run:
   timeout: 5m
+  build-tags: [twins] # the twin command and its test are linted too
 
 # Rules live in tools first (design section 9, docs/design/05-assurance.md: enforcement tool > rubric > guidance).
 # standards/industry/go/style.md is the page for tenants: it describes their template

@@ -58,23 +58,29 @@ type PR struct {
 	State     string // open or closed
 	Merged    bool
 	MergedBy  string // login of the person who merged, empty when unknown
+	mergeSHA  string // the commit a real merge wrote
 	Labels    []string
 	Reviewers []string
 }
 
 type status struct{ Context, State, Description string }
 
-// Server is the twin. Create it with New and read its URL.
+// Server is the twin. Create it with New (a test) or NewServer (a process) and read its URL.
 type Server struct {
 	URL   string
 	Token string
+
+	// GitRoot, when set, is a folder of bare repositories at <owner>/<repo>.git that the twin
+	// serves over Git smart HTTP at /<owner>/<repo>.git. Heads then come from those
+	// repositories, and a merge or PushHead writes real commits in them (see Seed).
+	GitRoot string
 
 	// HeadOf, when set, tells the twin where a branch really points, as GitHub knows it from
 	// the pushed commits. Without it the head is the one the twin made up.
 	HeadOf func(repo, branch string) string
 
 	mu           sync.Mutex
-	srv          *httptest.Server
+	handler      http.Handler
 	prs          map[string]*PR // "repo#n"
 	next         int
 	checks       map[string][]Check // "repo@sha"
@@ -91,9 +97,19 @@ type Server struct {
 	defaultBr    map[string]string       // repo -> default branch
 }
 
-// New starts a twin that wants the bearer token.
+// New starts a twin on a test server that wants the bearer token.
 func New(t *testing.T, token string) *Server {
 	t.Helper()
+	s := NewServer(token)
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	s.URL = srv.URL
+	return s
+}
+
+// NewServer makes a twin that is not listening yet: serve Handler. It wants the bearer token on
+// the REST routes and the same token as the password of basic authentication on Git routes.
+func NewServer(token string) *Server {
 	s := &Server{Token: token, prs: map[string]*PR{}, checks: map[string][]Check{}, statuses: map[string][]status{}, reviews: map[string][]Review{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /repos/{owner}/{repo}/pulls", s.open)
@@ -112,11 +128,12 @@ func New(t *testing.T, token string) *Server {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs/{id}/jobs", s.runJobs)
 	mux.HandleFunc("GET /repos/{owner}/{repo}", s.repoDoc)
 	mux.HandleFunc("POST /graphql", s.graphql)
-	s.srv = httptest.NewServer(s.auth(mux))
-	t.Cleanup(s.srv.Close)
-	s.URL = s.srv.URL
+	s.handler = s.route(s.auth(mux))
 	return s
 }
+
+// Handler serves the REST subset and, with GitRoot, Git smart HTTP.
+func (s *Server) Handler() http.Handler { return s.handler }
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +180,9 @@ func (s *Server) head(p *PR) string {
 			return h
 		}
 	}
+	if h := s.branchHead(p.Repo, p.Head); h != "" {
+		return h
+	}
 	return p.HeadSHA
 }
 
@@ -171,6 +191,9 @@ func (s *Server) head(p *PR) string {
 func mergeSHA(p *PR) string {
 	if !p.Merged {
 		return ""
+	}
+	if p.mergeSHA != "" {
+		return p.mergeSHA
 	}
 	return sha(p.Head + "merge")
 }
@@ -265,8 +288,11 @@ func (s *Server) merge(w http.ResponseWriter, r *http.Request) {
 	case p.Merged || in.SHA != s.head(p):
 		reply(w, http.StatusConflict, map[string]string{"message": "Head branch was modified. Review and try the merge again."})
 	default:
-		p.Merged, p.State = true, "closed"
-		reply(w, http.StatusOK, map[string]any{"sha": sha(p.Head + "merge"), "merged": true})
+		if err := s.markMerged(p, ""); err != nil {
+			reply(w, http.StatusMethodNotAllowed, map[string]string{"message": "Pull Request is not mergeable: " + err.Error()})
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"sha": mergeSHA(p), "merged": true})
 	}
 }
 
@@ -590,7 +616,9 @@ func (s *Server) Merge(repo string, n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p, ok := s.prs[key(repo, n)]; ok {
-		p.Merged, p.State = true, "closed"
+		if s.markMerged(p, "") != nil { // scripted by a test: the merge happens even when Git cannot do it
+			p.Merged, p.State = true, "closed"
+		}
 	}
 }
 
@@ -599,7 +627,9 @@ func (s *Server) MergeAs(repo string, n int, login string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p, ok := s.prs[key(repo, n)]; ok {
-		p.Merged, p.State, p.MergedBy = true, "closed", login
+		if s.markMerged(p, login) != nil {
+			p.Merged, p.State, p.MergedBy = true, "closed", login
+		}
 	}
 }
 
@@ -619,6 +649,9 @@ func (s *Server) PushHead(repo string, n int, seed string) string {
 	p, ok := s.prs[key(repo, n)]
 	if !ok {
 		return ""
+	}
+	if h := s.commitOn(p.Repo, p.Head, seed); h != "" {
+		return h
 	}
 	p.HeadSHA = sha(p.Head + seed)
 	return p.HeadSHA

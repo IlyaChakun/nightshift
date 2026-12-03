@@ -230,6 +230,59 @@ a04_artifacts() {
 }
 check "A04: the second attempt kept its files in its own directory" a04_artifacts
 
+# Refused book writes (A03a, A03b, A06a). A CHECK constraint on book.events, added through the
+# schema owner, refuses one kind of event; the conductor's tick fails with that constraint's
+# name in its log, which proves the write was tried. Dropping it lets the next tick recover.
+sql() { compose exec -T postgres psql -U postgres -d book -At -c "$1"; }
+refuse_events() { sql "ALTER TABLE book.events ADD CONSTRAINT $1 CHECK (kind <> '$2')"; }
+allow_events() { sql "ALTER TABLE book.events DROP CONSTRAINT $1"; }
+# wait_refused <constraint>: the service's log names the constraint (a conductor tick hit it).
+wait_refused() {
+  local i out
+  for ((i = 0; i < 90; i += 3)); do
+    out=$(compose logs --no-color nightshift 2>&1) || true
+    [[ $out == *"$1"* ]] && return 0
+    sleep 3
+  done
+  echo "$out" | tail -n 15
+  return 1
+}
+# expect <sql> <want> <what>: the query returns exactly the wanted text.
+expect() {
+  local got
+  got=$(sql "$1") || return 1
+  echo "$3: got '$got', want '$2'"
+  [[ $got == "$2" ]]
+}
+
+echo "stack-smoke: A03a, a refused Builder-return record"
+scenario=a03a.yaml
+check "A03a: the worker restarts on the fault scenario" use_scenario a03a.yaml
+check "A03a: the write of builder.returned is refused" refuse_events fixture_no_return builder.returned
+check "A03a: the fault task is added" fault_task "A03a refuse the return record"
+task_id=$(cat "$added")
+check "A03a: the conductor tries the write and fails" wait_refused fixture_no_return
+check "A03a: the Builder job stays unconsumed and nothing is counted" expect "SELECT (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder' AND consumed_at IS NOT NULL) || '/' || (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'builder.returned')" "0/0" "consumed jobs / returns"
+check "A03a: the write is allowed again" allow_events fixture_no_return
+check "A03a: the task is released after recovery" wait_state released 300
+check "A03a: the return was counted once and Builder ran twice" expect "SELECT (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'builder.returned') || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder')" "1/2" "returns / builder jobs"
+
+echo "stack-smoke: A03b and A06a, a refused review move"
+scenario=a03b.yaml
+check "A03b: the worker restarts on the fault scenario" use_scenario a03b.yaml
+check "A03b: the write of review.raised is refused" refuse_events fixture_no_raise review.raised
+check "A03b: the fault task is added" fault_task "A03b refuse the review move"
+task_id=$(cat "$added")
+check "A03b: the conductor tries the verdict and fails" wait_refused fixture_no_raise
+finding="SELECT count(*) FROM book.findings f JOIN book.jobs j ON j.id = f.job_id WHERE f.task_id = $task_id AND j.role = 'verifier' AND f.rule_id = 'a06a.demo' AND f.path = 'docs/guides/a03b-fault-1.md' AND f.start_line = 1 AND f.end_line = 2 AND f.fingerprint = 'f:a06a-demo' AND f.severity = 'block'"
+check "A03b: the failed move leaves the task in review with the verdict unconsumed and no risk recorded" expect "SELECT (SELECT state FROM book.tasks WHERE id = $task_id) || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'verifier' AND consumed_at IS NOT NULL) || '/' || (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'review.raised')" "review/0/0" "state / consumed verdicts / risk events"
+check "A06a: the finding is one row with its fields right after job completion" expect "$finding" 1 "finding rows"
+check "A03b: the write is allowed again" allow_events fixture_no_raise
+check "A03b: the task is released after recovery" wait_state released 300
+check "A03b: the risk was recorded once and the verdict consumed once" expect "SELECT (SELECT count(*) FROM book.events WHERE task_id = $task_id AND kind = 'review.raised') || '/' || (SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'verifier' AND consumed_at IS NOT NULL)" "1/2" "risk events / consumed verifier jobs"
+check "A06a: after dispatch the finding is still one row with the same fields" expect "$finding" 1 "finding rows"
+check "A06a: the next Builder job carries the finding" expect "SELECT count(*) FROM book.jobs WHERE task_id = $task_id AND role = 'builder' AND payload::text LIKE '%a06a.demo%'" 1 "builder jobs with the finding"
+
 rm -f "$added"
 echo "stack-smoke: $total checks, $failed failed"
 ((failed == 0))

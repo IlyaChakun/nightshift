@@ -21,7 +21,18 @@ Chosen option: "a JSON read API and a standalone React app", because the owner a
 
 - **Read only.** The API answers `GET` and nothing else; every other method gets 405. Approve, cancel, reply and settings stay in Slack, the terminal and the MCP door, so a decision has one path and one set of checks.
 - **Same read models as the doors.** Timelines are masked, search and memory go through the one reader as reader `door`, and nothing returns a transcript, a token, a secret or a raw row. Prompts are the role files in the image.
-- **Contract first.** One OpenAPI file in `schemas/` describes every response. Go tests validate each response against it and write the fixtures that the app's Playwright tests load; the app's types are generated from the file.
+- **What matters, not every field** (owner, 2026-12-03). Each screen answers one question, which is its heading. Lists show title, state, age and cost; a long text opens on a click. Events are shown in the timeline's plain words, never as payload JSON; ids, hashes, leases and trace ids are not shown.
+- **The contract lives in code, not in a document.** `schemas/readapi.yaml` (OpenAPI 3.1) is the only list of routes and fields, and `ui/` the only list of screens; no design text repeats them. Five checks in CI keep the two sides true:
+
+| Check | Fails when |
+|---|---|
+| Routes | the router and the contract's paths differ, either way |
+| Responses | a handler returns a field or type the contract does not describe |
+| Fixtures | the JSON the Go tests produce differs from the checked-in fixtures the app's tests load |
+| Types | the app's types differ from those generated from the contract |
+| Screens | a screen fails its type check or its Playwright test on the fixtures; each test asserts the screen's question and that no id or JSON is shown |
+
+- **First screens**, at the time of this decision: Overview (what needs me, is the factory healthy), Tasks, Task (what happened and why), Activity (the event log in plain words, paged), Spend (where tokens and money go), Memory, Agents (roles, models, prompts), Tenants. Later screens are added in `ui/` with their test, without a design change.
 - **Local only.** The `nightshift` API binds only on an internal compose network and requires a bearer token of at least 32 characters. The `ui` container serves the built app, proxies `/api/` with the token, and publishes `127.0.0.1` only. No new egress host, no account, no login page. Reaching it from outside the machine is not in scope.
 - **Opt in.** The `ui` compose profile starts the app; the base stack does not change.
 

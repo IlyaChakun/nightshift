@@ -6,7 +6,7 @@
 
 ### Control panel: the Home tab of the Slack app
 
-The factory's Slack Home tab is the panel where the owner acts (phone and desktop, same Socket Mode, no port, login or new service; Block Kit, up to 100 blocks, refreshed on open and on important events). The read-only web UI below only shows.
+The factory's Slack Home tab is the panel where the owner acts (phone and desktop, same Socket Mode, no port, login or new service; Block Kit, up to 100 blocks, refreshed on open and on important events). The read-only web UI only shows.
 
 | Panel block | What is visible and what can be done |
 |---|---|
@@ -22,23 +22,7 @@ The factory's Slack Home tab is the panel where the owner acts (phone and deskto
 
 ### Read-only web UI
 
-A standalone React app (TypeScript) in the `ui` compose profile shows what the factory does; it changes nothing (ADR 0034). It reads a JSON API in `nightshift` that answers only `GET`, described by one OpenAPI file in `schemas/`.
-
-| Screen | What it shows |
-|---|---|
-| Overview | every tenant with its open tasks, cards waiting for the owner, 24-hour counters, CI health and Lead's numbers |
-| Tasks | open and recent tasks of all tenants, with state, repository and pull request |
-| Task | one task's masked timeline: moves, jobs with time, tokens and cost, the spec, why a run stopped |
-| Activity | the event log in the timeline's plain words, paged and filtered by tenant, task and kind group |
-| Spend | jobs by role, model and tenant: time, tokens, cost, limit hits |
-| Memory | the memory page and search of each tenant, as the door reader sees them |
-| Agents | each role's harness, model and prompt file as the running image has it |
-| Tenants | each tenant's repositories, doors, profile and review policy, without secrets |
-
-- **What matters, not every field.** Each screen answers one question; lists show title, state, age and cost, and a text opens on a click. Ids, hashes, leases and payload JSON are not shown. Details: `docs/research/read-only-ui.md`.
-- **The same read models as the doors.** Masked timelines, the one reader as reader `door`, no transcript, token, secret or raw row; Activity words events as the timeline does, through the same masker.
-- **Local only.** The API binds on an internal compose network and needs a bearer token (`ui_token`, at least 32 characters) that the `ui` container's proxy adds; the app is published on `127.0.0.1` only.
-- **Not shown.** Plan, status and live checks live in the repository: the app links to them.
+A standalone React app in the `ui` compose profile shows what the factory does and changes nothing. It reads a `GET`-only JSON API in `nightshift`; the rules (read only, the doors' masked read models, local only, each screen answers one question) are ADR 0034. The routes and fields exist only in the contract `schemas/readapi.yaml`, and the screens only in `ui/`; tests keep both true, so this section does not list them.
 
 ### Other ways to talk to the factory
 

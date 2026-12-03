@@ -254,7 +254,7 @@ test("Tenants shows how each tenant works and links to its repository once", asy
   await expect(page.getByRole("heading", { name: "example-solo" })).toBeVisible();
   await expect(page.getByText("merges itself")).toBeVisible();
   await expect(page.getByText("MCP door open")).toBeVisible();
-  await expect(page.getByRole("link", { name: "open on GitHub" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "open repository" })).toHaveAttribute(
     "href",
     "https://github.com/example/app",
   );

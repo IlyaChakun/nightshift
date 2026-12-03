@@ -56,7 +56,7 @@ export function Tenants() {
               <li key={r}>
                 <strong>{r}</strong>{" "}
                 <a href={repoUrl(r)} target="_blank" rel="noreferrer noopener">
-                  open on GitHub
+                  open repository
                 </a>
               </li>
             ))}

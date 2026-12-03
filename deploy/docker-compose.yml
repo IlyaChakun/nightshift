@@ -24,7 +24,7 @@ services:
     build: { context: .., target: nightshift }
     <<: *hardened
     command: ["serve", "--migrate-only"]
-    secrets: [pg_owner]
+    secrets: [pg_owner, pg_readapi_password]   # the second one gives readapi_ro its login
     networks: [core]
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"
@@ -33,8 +33,8 @@ services:
     build: { context: .., target: nightshift }
     <<: *hardened
     command: ["serve", "--jobs-listen", ":8081", "--repos", "/repos", "--deployer-url", "http://deployer:8083",
-      "--remote-door-host", "nightshift-door"]   # the conductor runs only tenants with a GitHub credential; the remote door binds on the door network
-    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token]
+      "--remote-door-host", "nightshift-door", "--ui-listen", "127.0.0.1:8099", "--ui-host", "nightshift-readapi"]   # the conductor runs only tenants with a GitHub credential; the remote door binds on the door network
+    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, readapi_url]
     volumes: ["${NIGHTSHIFT_CONFIG:-./config}:/etc/nightshift:ro", "artifacts:/artifacts:ro", "repos:/repos",
               "./secrets/tenants:/run/secrets/tenants:ro"]   # optional per-tenant tokens, tenants/<name>/github_token
     environment:
@@ -45,6 +45,7 @@ services:
       internet: {}
       deploy: {}
       door: { aliases: [nightshift-door] }  # the remote door binds this name's address; only the tunnel shares the network
+      readapi: { aliases: [nightshift-readapi] }   # the read API binds this name's address; only the ui profile's proxy shares the network
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
@@ -218,6 +219,17 @@ services:
     depends_on: [nightshift]
     restart: unless-stopped
 
+  ui:                                       # ui profile: the read-only web UI on 127.0.0.1:3100 (ADR 0035)
+    build: { context: .., target: ui }
+    <<: *hardened
+    profiles: [ui]
+    user: "10001"                           # reads ui_token, as nightshift does
+    secrets: [ui_token]
+    ports: ["127.0.0.1:3100:8080"]          # from the local machine only
+    networks: [readapi, ui]                 # ui, because a port cannot be published from an internal network; the proxy forwards only GET and HEAD to nightshift
+    depends_on: [nightshift]
+    restart: unless-stopped
+
   grafana-login:                            # obs profile: one shot that gives grafana_ro its login
     build: { context: .., target: nightshift }
     <<: *hardened
@@ -269,7 +281,8 @@ networks:
     internal: true
     ipam: { config: [{ subnet: "${NIGHTSHIFT_PREVIEW_SUBNET:-10.231.254.0/24}" }] }   # the only private range egress-preview allows; outside Docker's default pools (172.17.0.0/16 to 172.31.0.0/16, 192.168.0.0/16)
   door: { internal: true }                  # nightshift's remote door and the tunnel only
-  ui: {}                                    # only to publish Grafana on 127.0.0.1
+  readapi: { internal: true }               # nightshift's read API and the ui profile's proxy only
+  ui: {}                                    # only to publish Grafana and the web UI on 127.0.0.1
   internet: {}
 
 secrets:                                    # deploy/init-secrets.sh creates them; mode 0400, not in git
@@ -279,6 +292,9 @@ secrets:                                    # deploy/init-secrets.sh creates the
   pg_backup_password: { file: ./secrets/pg_backup_password }
   pg_owner: { file: ./secrets/pg_owner }               # postgres://book_owner:<password>@postgres:5432/book
   pg_nightshift: { file: ./secrets/pg_nightshift }     # postgres://nightshift:<password>@postgres:5432/book
+  pg_readapi_password: { file: ./secrets/pg_readapi_password }   # role readapi_ro, SELECT only; migrate sets its login
+  readapi_url: { file: ./secrets/readapi_url }         # postgres://readapi_ro:<password>@postgres:5432/book
+  ui_token: { file: ./secrets/ui_token }               # bearer token of the read API; the ui proxy adds it
   pg_grafana_password: { file: ./secrets/pg_grafana_password }   # role grafana_ro; obs profile only
   grafana_admin_password: { file: ./secrets/grafana_admin_password }   # Grafana user admin; obs profile only
   chat_bot_token: { file: ./secrets/chat_bot_token }

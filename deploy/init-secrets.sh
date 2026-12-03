@@ -36,6 +36,10 @@ put pg_nightshift_password "$pg_uid" "$service_pw"
 put pg_backup_password "$pg_uid" "$(rand)"   # backup runs as root and reads it too
 put pg_owner "$ns_uid" "postgres://book_owner:$owner_pw@postgres:5432/book?sslmode=disable"
 put pg_nightshift "$ns_uid" "postgres://nightshift:$service_pw@postgres:5432/book?sslmode=disable"
+readapi_pw=$(keep pg_readapi_password)
+put pg_readapi_password "$ns_uid" "$readapi_pw"   # migrate sets it on readapi_ro, the web UI's SELECT-only role
+put readapi_url "$ns_uid" "postgres://readapi_ro:$readapi_pw@postgres:5432/book?sslmode=disable"
+put ui_token "$ns_uid" "$(rand)"   # bearer token of the read API; the ui profile's proxy adds it, 48 characters
 put pg_grafana_password "$ns_uid" "$(rand)"   # migrate sets it on grafana_ro; lgtm (root) reads it too
 put grafana_admin_password 0 "$(rand)"   # Grafana user admin; lgtm runs as root
 if [ ! -e "$dir/worker_token" ]; then

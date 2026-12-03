@@ -154,3 +154,13 @@ fail  example-solo chat: the owner's chat id or the channels are missing
 Each line starts with `ok` or `fail`. A `fail` line is followed by a `fix:` line that names the
 doc section to read. The last line is `N checks, M failed`. The exit code is non-zero when any
 check fails. For a single project use `nightshift tenant doctor` (see Connect a project).
+
+## The web UI
+
+A read-only view of the factory in a browser: tenants, tasks with their flow, activity, decisions, spend, health, memory, rules, agents and tools ([ADR 0034](../adr/0034-read-only-web-ui.md), [ADR 0035](../adr/0035-read-ui-technical-decisions.md)). It reads only; answer cards in chat, the terminal or the door.
+
+1. `sudo deploy/init-secrets.sh` (an upgrade does it) adds `ui_token`, `pg_readapi_password` and `readapi_url`. The next start of `migrate` gives the SELECT-only role `readapi_ro` its login.
+2. Start it: in `deploy/`, `docker compose --profile ui up -d ui` (stable: `scripts/stable.sh compose --profile ui up -d ui`), then open <http://127.0.0.1:3100>. The port is open on this machine only.
+3. If the page shows an error, `docker compose logs nightshift | grep "read API"` says why the API stayed shut (a missing secret, no login yet for the role). `docker compose logs ui` shows the proxy.
+
+The proxy adds the token to `/api/` requests and forwards only `GET` and `HEAD`; the browser never holds the token. Stop it with `docker compose stop ui`. Rotate `ui_token` as in [Rotate secrets](backup-and-secrets.md#rotate-secrets), then restart `nightshift` and `ui`.

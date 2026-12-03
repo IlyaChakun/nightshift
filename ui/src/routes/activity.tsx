@@ -79,6 +79,11 @@ export function Activity() {
                 </Link>
               </Text>
             )}
+            {!e.task && events[i - 1]?.task && (
+              <Text as="div" weight="medium" className="muted">
+                Not about a task
+              </Text>
+            )}
             <span className="muted">{when(e.at)}</span> <strong>{e.who}</strong> {e.what}
           </li>
         ))}

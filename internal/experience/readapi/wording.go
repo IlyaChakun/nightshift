@@ -2,6 +2,7 @@ package readapi
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -26,7 +27,12 @@ func tidy(what string) (string, bool) {
 	if m := payloadStart.FindStringSubmatch(what); m != nil {
 		words := strings.NewReplacer(".", " ", "_", " ").Replace(m[1])
 		if q := sayingOf.FindStringSubmatch(what); q != nil && q[1] != "" {
-			return words + ": " + q[1], true
+			// The clip may have cut the string: unescape it when it is whole, else keep it as is.
+			text := q[1]
+			if u, err := strconv.Unquote(`"` + text + `"`); err == nil {
+				text = u
+			}
+			return words + ": " + text, true
 		}
 		return words, true
 	}

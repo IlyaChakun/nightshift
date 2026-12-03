@@ -17,6 +17,7 @@ func TestTidyDropsWorkerNoiseAndRawPayloads(t *testing.T) {
 		`lead.spec {"goal": "x"}`:                   {"lead spec", true},
 		`task_created {"text": "hi"}`:               {"task created: hi", true},
 		`lead.question {"text": "Which page?"}`:     {"lead question: Which page?", true},
+		`lead.reply {"text": "a\nb \"q\""}`:         {"lead reply: a\nb \"q\"", true},
 		"idea -> grilling (lead_started)":           {"idea -> grilling (lead_started)", true},
 		"job 7 queued on claude-sub":                {"job 7 queued on claude-sub", true},
 		"workers are great":                         {"workers are great", true},

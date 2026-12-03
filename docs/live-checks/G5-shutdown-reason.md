@@ -6,5 +6,5 @@ Run on a real stack: start a Builder job on a synthetic task, then stop the work
 
 The unit test `TestShutdownKeepsTheReasonOfAFailedJob` covers the logic on a fake jobs API only.
 
-Where: stack
-Status: passed 2026-11-28 on c3ce144 (V3): `docker compose stop worker` took 52 s and exited 0; job 72 ended `failed`/`error` with the reason "runner: harness: claude: context canceled" (`~/nightshift-evals/2026-11-28/V3-G5-stop.txt`).
+Where: ci
+Status: passed 2026-12-03 in CI (job `stack`, checks G5, PR #602): on the compose stack with the fake harness a 40 s Builder turn was stopped with `docker compose stop worker`; the stop returned, the container exited 0 (not 137), and the timeline shows `worker.job.error` with the reason and `job N error`. The task then escalates (`job_failed`) for a person; that is the current behaviour, not part of this check. Not covered in CI: a real agent and git process in the stop (the 52 s below). Mac pass: 2026-11-28 on c3ce144 (V3): `docker compose stop worker` took 52 s and exited 0; job 72 ended `failed`/`error` with the reason "runner: harness: claude: context canceled" (`~/nightshift-evals/2026-11-28/V3-G5-stop.txt`).

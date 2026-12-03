@@ -1,0 +1,6 @@
+{
+  "status": "done",
+  "summary": "Adds the a04 fault guide.",
+  "changed_files": ["docs/guides/a04-fault.md"],
+  "tests": { "added": [], "runs": [{ "command": "true", "passed": true }] }
+}

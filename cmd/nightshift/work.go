@@ -50,6 +50,7 @@ func work(args []string, stderr io.Writer) int {
 	toolchainURL := fs.String("toolchain-url", "", "install service for project toolchains (ADR 0010); empty runs mise in this container")
 	stall := fs.Duration("stall-after", 30*time.Minute, "stop an agent run with no output for this long; 0 switches it off (a role or tenant may override)")
 	repeat := fs.Int("repeat-limit", 6, "stop an agent run that makes the same tool call this many times in a row; 0 switches it off")
+	heartbeat := fs.Duration("heartbeat", 0, "how often a running job extends its lease; 0 means 30 s (the CI stack uses a shorter one with a short lease)")
 	scenario := fs.String("fake-scenario", "", "scenario file for the fake harness (tests and demos)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -76,8 +77,8 @@ func work(args []string, stderr io.Writer) int {
 	r := &runner.Runner{
 		Stacks: packs,
 		Env:    env, AgentUID: *agentUID, AgentGID: *agentGID, AgentHome: agentHome(*agentUID),
-		Jobs:      &jobsapi.Client{BaseURL: *url, WorkerToken: token},
-		WorkerID:  *id,
+		Jobs:     &jobsapi.Client{BaseURL: *url, WorkerToken: token},
+		WorkerID: *id, Heartbeat: *heartbeat,
 		Git:       &gitops.Git{Dir: *repos, UID: uint32(*agentUID), GID: uint32(*agentGID), MirrorGID: uint32(*mirrorGID)}, //nolint:gosec // a uid and gid fit in 32 bits
 		SharedTmp: "/tmp",                                                                                                  // the worker's tmpfs (deploy/docker-compose.yml); the agent's files there go after each job
 		WorkDir:   *workDir, ArtifactDir: *artifacts, RolesDir: *rolesDir, SkillsDir: *skillsDir, StandardsDir: jobsapi.StandardsDir,

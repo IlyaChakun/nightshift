@@ -17,8 +17,9 @@ project=nightshift-ci
 keep=0
 [[ ${1:-} == --keep ]] && keep=1
 preview_subnet=${NIGHTSHIFT_CI_PREVIEW_SUBNET:-10.231.251.0/24}
+scenario=scenario.yaml # the file of deploy/ci/scenario the worker replays; a fault check switches it
 compose() {
-  NIGHTSHIFT_PREVIEW_SUBNET=$preview_subnet docker compose -p "$project" --profile ci \
+  NIGHTSHIFT_CI_SCENARIO=$scenario NIGHTSHIFT_PREVIEW_SUBNET=$preview_subnet docker compose -p "$project" --profile ci \
     -f "$repo/deploy/docker-compose.yml" -f "$repo/deploy/docker-compose.ci.yml" "$@"
 }
 
@@ -145,5 +146,90 @@ outcome_count() {
 }
 check "K3: one active outcome per ended task" outcome_count
 
+
+# Faults. Each runs its own scenario (the fake Builder takes 40 s, so there is time to break
+# something) and its own task; the worker is recreated for it, so it replays the file from step 0.
+added=$(mktemp)
+use_scenario() { scenario=$1 compose up -d --wait worker; }
+# fault_task <title>: adds the task and sets task_id (a check's subshell cannot, so a file carries it).
+fault_task() {
+  local out
+  out=$(door task add example-ci "$1") || { echo "$out"; return 1; }
+  sed -n 's/^queued task #\([0-9][0-9]*\) .*/\1/p' <<<"$out" >"$added"
+  [[ -s $added ]]
+}
+# wait_text <regex> <seconds>: the task's timeline has a line that matches.
+wait_text() {
+  local re=$1 limit=$2 i out
+  for ((i = 0; i < limit; i += 2)); do
+    out=$(door status --task "$task_id" 2>&1) || true
+    [[ $out =~ $re ]] && return 0
+    sleep 2
+  done
+  echo "$out" | tail -n 12
+  return 1
+}
+
+echo "stack-smoke: G5, the worker stops while a job runs"
+scenario=g5.yaml
+check "G5: the worker restarts on the fault scenario" use_scenario g5.yaml
+check "G5: the fault task is added" fault_task "G5 stop the worker mid-job"
+task_id=$(cat "$added")
+check "G5: the Builder job runs" wait_text 'job [0-9]+ running, attempt' 120
+stop_worker() {
+  local t0=$SECONDS
+  compose stop worker || return 1
+  echo "stop took $((SECONDS - t0)) s"
+}
+check "G5: docker compose stop worker returns" stop_worker
+worker_exit() {
+  local code
+  code=$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -aq worker)") || return 1
+  echo "exit code $code"
+  [[ $code == 0 ]]
+}
+check "G5: the worker exited 0, not 137" worker_exit
+check "G5: the job ended as an error and its events hold the reason" wait_text 'worker\.job\.error \{"error": "[^"]+"\}[^"]*job [0-9]+ error' 30
+# A worker that is stopped mid-job fails the job, and the task escalates for a person (job_failed);
+# the check does not wait for `released`. The worker must come back and take the next task.
+check "G5: the worker starts again" use_scenario g5.yaml
+
+echo "stack-smoke: A04, the service is down for longer than a lease"
+scenario=a04.yaml
+check "A04: the worker restarts on the fault scenario" use_scenario a04.yaml
+check "A04: the fault task is added" fault_task "A04 lose the lease mid-job"
+task_id=$(cat "$added")
+check "A04: the Builder job runs" wait_text 'job [0-9]+ running, attempt' 120
+check "A04: the service is killed" compose kill nightshift
+worker_lost_lease() {
+  local i out
+  for ((i = 0; i < 60; i += 3)); do
+    out=$(compose logs --no-color worker 2>&1) || true
+    [[ $out == *"lease ran out without a heartbeat"* || $out == *"lease lost"* ]] && return 0
+    sleep 3
+  done
+  echo "$out" | tail -n 15
+  return 1
+}
+check "A04: the worker logs the lost lease and stops the turn" worker_lost_lease
+check "A04: the service starts again" compose up -d --wait nightshift
+check "A04: the task is released" wait_state released 300
+a04_attempts() {
+  local n
+  n=$(compose exec -T postgres psql -U postgres -d book -At -c "SELECT max(attempt) FROM book.jobs WHERE task_id = $task_id AND role = 'builder'") || return 1
+  echo "builder attempts: $n"
+  ((n >= 2))
+}
+check "A04: the requeued job ran as a second attempt" a04_attempts
+a04_artifacts() {
+  local job out
+  job=$(compose exec -T postgres psql -U postgres -d book -At -c "SELECT id FROM book.jobs WHERE task_id = $task_id AND role = 'builder' ORDER BY id LIMIT 1") || return 1
+  out=$(compose exec -T nightshift sh -c "ls -d /artifacts/$job/*/ && ls /artifacts/$job/*/") || return 1
+  echo "attempt directories and files of job $job: $(echo $out)"
+  [[ $(compose exec -T nightshift sh -c "ls -d /artifacts/$job/*/ | wc -l") == 1 && $out == *patch* ]]
+}
+check "A04: the second attempt kept its files in its own directory" a04_artifacts
+
+rm -f "$added"
 echo "stack-smoke: $total checks, $failed failed"
 ((failed == 0))

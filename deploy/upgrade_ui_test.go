@@ -78,3 +78,29 @@ func TestAUIThatDoesNotAnswerIsRolledBack(t *testing.T) {
 		t.Fatalf("%v: %s\n%s", err, out, calls)
 	}
 }
+
+// A core file moved into ui/ is still a core change (review of B2: git diff follows renames).
+func TestAUIOnlyUpdateSeesAFileMovedIntoTheUI(t *testing.T) {
+	t.Parallel()
+	r := uiRepo(t, "internal/core.go", "ui/keep")
+	r.git("tag", "-f", "old-tag", "HEAD")
+	r.git("mv", "internal/core.go", "ui/core.go")
+	r.git("-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "move")
+	r.git("fetch", "-q", "origin")
+	out, calls, err := r.run("--ui-only")
+	if err == nil || !strings.Contains(out, "internal/core.go") || strings.Contains(calls, "stable ui") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}
+
+// A commit older than the running release is refused, so older screens never come back.
+func TestAUIOnlyUpdateRefusesAnOlderCommit(t *testing.T) {
+	t.Parallel()
+	r := uiRepo(t, "ui/src/app.tsx")
+	r.git("tag", "-f", "old-tag", "HEAD")
+	older := strings.TrimSpace(r.git("rev-parse", "HEAD~1"))
+	out, calls, err := r.run("--ui-only", older)
+	if err == nil || !strings.Contains(out, "does not follow the running release") || strings.Contains(calls, "stable ui") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}

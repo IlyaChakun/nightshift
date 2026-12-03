@@ -160,12 +160,17 @@ func TestARunningUIFollowsTheRelease(t *testing.T) {
 	t.Parallel()
 	for running, want := range map[string]bool{"1": true, "": false} {
 		r := newStableRepo(t, true)
+		write(t, r.state, "ui", "old\n")
 		out, calls, err := r.up("UI_RUNNING=" + running)
 		if err != nil {
 			t.Fatalf("%v: %s\n%s", err, out, calls)
 		}
 		if got := strings.Contains(calls, "--no-deps ui"); got != want {
 			t.Errorf("ui running %q: restarted %v, want %v:\n%s", running, got, want, calls)
+		}
+		// Without a running UI no older UI tag stays recorded for a later rollback to pick.
+		if _, err := os.Stat(filepath.Join(r.state, "ui")); (err == nil) != want {
+			t.Errorf("ui running %q: ui tag recorded %v", running, err == nil)
 		}
 	}
 }

@@ -161,8 +161,11 @@ up() {
   compose "$tag" exec -T nightshift nightshift doctor
   compose "$tag" exec -T worker nightshift doctor --worker
   # A running web UI follows the release, so it never shows an older API's screens.
+  # A UI that does not start is named, not rolled back with the release: it only reads.
   if [[ -n $ui_running ]]; then
     (ui "$tag") || echo "stable: the ui of $tag did not start; retry: scripts/stable.sh ui $tag" >&2
+  else
+    rm -f "$state/ui" # no UI runs from an older tag; a UI started later is the release's own
   fi
   echo "stable: $tag is running"
 }

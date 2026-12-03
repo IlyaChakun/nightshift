@@ -493,7 +493,10 @@ ui_only() {
   local running base changed other tag previous i
   running=$(stable current)
   base=$(git -C "$repo" rev-parse -q --verify "refs/tags/$running^{commit}") || die "no tag $running in this checkout"
-  changed=$(git -C "$repo" diff --name-only "$base" "$commit")
+  # An older commit would put older screens back under a newer tag.
+  git -C "$repo" merge-base --is-ancestor "$base" "$commit" || die "$commit does not follow the running release $running"
+  # --no-renames: a file moved into ui/ shows its old path too, so it cannot hide a core change.
+  changed=$(git -C "$repo" diff --no-renames --name-only "$base" "$commit")
   [[ -n $changed ]] || die "$commit holds no change against $running"
   other=$(printf '%s\n' "$changed" | grep -vE "$ui_paths" || true)
   [[ -z $other ]] || die "$commit changes more than the web UI against $running; run deploy/upgrade.sh:

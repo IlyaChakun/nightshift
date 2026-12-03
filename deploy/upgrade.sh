@@ -582,6 +582,11 @@ main() {
   git -C "$repo" fetch -q origin main || die "cannot fetch origin"
   commit=$(git -C "$repo" rev-parse -q --verify "${1:-$ref}^{commit}") || die "no commit ${1:-$ref}"
   git -C "$repo" merge-base --is-ancestor "$commit" origin/main || die "$commit is not on main"
+  # This script and scripts/stable.sh run from this checkout, not from the commit: an older checkout
+  # lacks their fixes for the release it builds (2026-12-04, a checkout at c3a871d built 5164b44
+  # without its version, so the UI showed "dev").
+  git -C "$repo" merge-base --is-ancestor "$commit" HEAD ||
+    die "this checkout ($(git -C "$repo" rev-parse --short HEAD)) is older than ${commit:0:7}; update it first: git -C $repo pull --ff-only"
   if ((uionly)); then
     work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
     trap 'rm -rf "$work"' EXIT

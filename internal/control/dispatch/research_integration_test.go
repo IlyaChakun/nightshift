@@ -174,3 +174,20 @@ func TestManyDependenciesKeepTheAskToLead(t *testing.T) {
 		t.Fatalf("the ask was cut: %s", p)
 	}
 }
+
+// Review of #590: work kept from an earlier red round is dropped too, so the round after Lead's
+// record does not start from it.
+func TestADependencyWithoutARecordDropsEarlierKeptWork(t *testing.T) {
+	r := researchRig(t)
+	r.finish(r.patchFor("feature.txt", "x\n"), red("verify failed"))
+	r.advance() // back to Builder, with the work kept
+	if r.countEvents("builder.kept") == 0 {
+		t.Fatal("the red round kept no work; the test proves nothing")
+	}
+	r.advance() // the next Builder job runs
+	r.finish(r.patchFor("go.mod", "module x\n"), noRecord("github.com/example/flags"))
+	r.advance()
+	if flow.State(r.task.State) != flow.Grilling || r.countEvents("builder.kept_cleared") == 0 {
+		t.Fatalf("task in %s, kept work cleared %d times", r.task.State, r.countEvents("builder.kept_cleared"))
+	}
+}

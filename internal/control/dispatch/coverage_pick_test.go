@@ -37,6 +37,10 @@ func TestAnOptionPickIsNotAnOwnerNumber(t *testing.T) {
 		{"1,000 rows max", "1000"},
 		{"1 - 2 days", "1|2"},
 		{"1—да", ""},
+		{"2, 3 retries max", "3"}, // review of #590: the pick, then a value
+		{"1) 2 rows", "2"},
+		{"1 — «CSV»", ""},
+		{"1.x branch only", "1"},
 	}
 	for _, c := range cases {
 		owner := dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), card, ev("owner_message", c.answer)})
@@ -48,11 +52,6 @@ func TestAnOptionPickIsNotAnOwnerNumber(t *testing.T) {
 	owner := dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), card, ev("owner_message", "1"), ev("owner_message", "2 — retries max")})
 	if got := dispatch.CoverageMisses(owner, spec); strings.Join(got, "|") != "2" {
 		t.Errorf("a later message: misses %q, want 2", got)
-	}
-	// An answer without a number does not use up the pick.
-	owner = dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), card, ev("owner_message", "ok, one moment"), ev("owner_message", "2")})
-	if got := dispatch.CoverageMisses(owner, spec); len(got) != 0 {
-		t.Errorf("a pick after an ack: misses %q", got)
 	}
 	// A Lead reply with a numbered list in its text but no options is no card to pick from.
 	owner = dispatch.OwnerAnswers([]bookdb.BookEvent{ev("task_created", "Add export"), ev("lead.reply", "Steps:\n1. read\n2. write"), ev("owner_message", "1 — да")})

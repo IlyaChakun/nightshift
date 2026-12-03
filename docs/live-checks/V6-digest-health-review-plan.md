@@ -18,4 +18,5 @@ Run 2026-11-29 on 0b58ea2, by the coordinator's account: Plan and the health lin
 
 Run 2026-11-29 09:41 UTC on 5c33066 (`factory-stable-2026-11-29.2`), by the Mac thread's account (`~/nightshift-evals/2026-11-29/digest3-checks.txt` on the Mac, not read here): outbox rows 112 and 113 sent; the health line and Plan are correct. The same limit holds: sandbox pull requests reverted before `pr.reverted` existed still show as unreviewed.
 
+Where: outside
 Status: passed 2026-11-29. The health line and Plan are correct, and the owner said the digest reads well (13:44 UTC).

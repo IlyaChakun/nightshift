@@ -14,4 +14,5 @@ Expect: no case gets worse. A case that got worse is fixed or the change is reve
 
 Both commits fail the same seven cases: correction-updates-spec-and-memory, problem-reproduced, problem-expected-behaviour, hidden-scenarios-not-on-production, protected-paths-for-the-owner, dependency-records-per-ecosystem, merge-choice-changes. They are known gaps of the real Lead, not regressions.
 
+Where: model
 Status: passed 2026-12-03 on 02b6283, no case worse than on 309d0f4 (the Mac thread's account, raw replies on the Mac, not read from here)

@@ -11,4 +11,5 @@ On the stable instance with two tenants (the sandbox `example-solo` and a second
 
 Not covered: one uid for both tenants (plan M3b), toolchain data the agent can write (plan M3c), and agent processes that outlive a job or files in the toolchain service's `/tmp` (plan M3e); a job can still read another tenant's HOME while it runs.
 
+Where: stack
 Status: pending

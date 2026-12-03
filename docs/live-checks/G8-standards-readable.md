@@ -6,4 +6,5 @@ Run on a real stack with the `claude` harness: queue a Builder job on a syntheti
 
 The unit tests `TestAgentCanReadTheStandards` (runner, fake harness) and `TestChecklistPathsAreInTheWorker` (repository files and the Dockerfile) cover the logic only.
 
+Where: model
 Status: pending

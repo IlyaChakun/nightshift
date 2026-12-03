@@ -9,4 +9,5 @@ On the owner's Mac, on a stable tag that contains C11:
 
 Run on tag .5: Step 1 passed 2026-11-29 on `factory-stable-2026-11-29.5` (7acf2e5), by the Mac thread's account, raw results `~/nightshift-evals/2026-11-29/live-checks-29.5.txt` (not read from here). Not run: step 2.
 
+Where: model
 Status: pending

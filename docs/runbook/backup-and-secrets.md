@@ -57,7 +57,7 @@ It prints one line per check and ends with `N checks, M failed`:
   proxy, and a host outside the allowlist, a private address, a direct connection and Postgres are all
   refused. Each "refused" check has a control that proves the tool works, so a broken container cannot pass.
 
-Run it after changes to `deploy/` or the worker image, and note the date and result in
+CI runs it too (job `stack` of `verify.yml`) when `deploy/`, the Dockerfile, the runner or the drill change. Run it locally after such changes, and note the date and result in
 `docs/status.md`. `--keep` leaves the project running for a look; remove it with
 `docker compose -p nightshift-drill -f deploy/docker-compose.yml down -v`.
 

@@ -7,4 +7,5 @@ Plan: `docs/plan/phase-5/N24-builder-keeps-returned-work.md`; source: market-bra
 
 Expect: the next round's base is the returned round's base, its worktree holds the returned files at the start, and its pull request carries both rounds' changes; a push records `builder.kept_cleared`. Not proven on fakes: the worker's real checkout and a real harness continuing from the files.
 
+Where: model
 Status: pending

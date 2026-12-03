@@ -12,4 +12,5 @@ Expect: the numbers equal the hand calculation to the second; a repository with 
 
 Signals read: none yet.
 
+Where: outside
 Status: pending

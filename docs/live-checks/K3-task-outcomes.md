@@ -8,4 +8,5 @@ Plan: `docs/plan/knowledge/README.md`, item K3; design section 13. Runs on the o
 
 Expect: one active outcome per ended task; the chat answer lists `[task_outcome]` with `task:1037`. Not proven on fakes: real event payloads of old tasks, and how long the backfill takes.
 
+Where: stack
 Status: pending

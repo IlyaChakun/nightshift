@@ -15,4 +15,5 @@ Failed run, 2026-11-28 on bc5f84e (task #1007, `V4-A-1007.txt`): acceptance job 
 
 Run, 2026-11-28 (by the Mac thread's account; evidence `~/nightshift-evals/2026-11-28/V4-A-1010.txt` and `V4-B-1011.txt` on the Mac, not read by the thread that recorded it): the acceptance screenshots reached the evidence card in the V4 runs (tasks #1010 and #1011).
 
+Where: model
 Status: passed 2026-11-28 in V4 (tasks #1010, #1011)

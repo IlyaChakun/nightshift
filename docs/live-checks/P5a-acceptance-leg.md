@@ -8,4 +8,5 @@ Known risk to check first: the preview listens on the host's 127.0.0.1, and the 
 
 Result so far: the `pass` path passed in MVP validation V4 on 2026-11-28 (tasks #1010, #1011, `V4-acceptance-screenshots.md`, by the Mac thread's account). Not run: a failing scenario that sends the task to `building`.
 
+Where: model
 Status: pending

@@ -7,4 +7,5 @@ Plan item: [C15a](../plan/tenants/C15-work-instance.md). Source: this PR.
 
 Needs an organization's API key, which only its owner can give.
 
+Where: outside
 Status: pending

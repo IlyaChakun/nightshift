@@ -8,4 +8,5 @@ Plan: `docs/plan/phase-5/README.md`, item N24; source: market-brain task 1045 (2
 
 Expect: no `lead.rejected` for the option number; the spec lists an ADR in `adr_paths` that Lead returned in `documents` (no task gives Builder the ADR), and its "Considered Options" names the package as the manifest does; if Builder's patch still adds a package no ADR names, the next event is `research.requested` with the package name, not a `builder.returned`; every Lead reply that passes the chat rules leaves one "basis paths checked" line. Not proven on fakes: whether a real Lead names packages exactly, and the real check's finding on a real manifest.
 
+Where: model
 Status: pending

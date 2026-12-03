@@ -14,4 +14,5 @@ Expected:
 
 `TestTheCheckTenantMayReleaseInQuietHoursOnTheDevelopmentStackOnly` covers eleven schedule forms and a symlinked `deploy/config` on stand-ins.
 
+Where: stack
 Status: pending

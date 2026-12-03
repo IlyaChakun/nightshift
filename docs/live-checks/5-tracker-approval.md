@@ -4,4 +4,5 @@ Use a test project on a real tracker. Open a synthetic idea in chat and let Lead
 
 PostgreSQL and the tracker twin cover the approval boundary and both return events. A real tracker adapter and a test project are required.
 
+Where: outside
 Status: pending

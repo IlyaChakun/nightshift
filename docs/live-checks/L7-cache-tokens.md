@@ -12,4 +12,5 @@ Run the `smoke` evals for `builder` and `verifier` (`evals/selection.yaml`): the
 
 The stub-binary tests cover the parsing and the environment. The real CLI, the stable book and the variable's effect need the Mac.
 
+Where: model
 Status: pending

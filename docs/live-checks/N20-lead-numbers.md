@@ -9,4 +9,5 @@ Expect: the line reads `Lead: 6 specs, 1 clean, 3 edits, 2 revisits, 19 of 28 jo
 
 Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): `nightshift status` and `counters` agree with each other (12 specs, 5 clean, 4 edits, 2 revisits, 32 of 52 jobs sent back), but neither takes an end time, so the window of step 1 could not be set and the research table was not compared; fix: plan item N20b.
 
+Where: stack
 Status: pending

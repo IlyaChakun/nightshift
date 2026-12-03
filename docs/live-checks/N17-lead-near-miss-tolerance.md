@@ -8,4 +8,5 @@ Plan: `docs/plan/phase-5/README.md`, item N17; source: the live market-brain run
 
 Expect: no coverage send-back for "15" or "1030" when the owner names "PR #15" or "задача #1030", nor for "AC-4", "вариант 1", "фазу 1" or "разделу 1.2"; no `lead.rejected` for `understood` or for a text up to 75 words; at most one `lead.rejected` per owner message for a text over 75 words, and the next reply reaches the thread; no "Не получилось ответить" card; an `understood` over 25 words shows cut with "…". A spec card shows each `source_quote` as the owner wrote it. Not proven on fakes: whether a real Builder or Verifier result ever needs the schema repair (the worker log shows none either way), how often a real Lead lands between 60 and 75 words, and the Slack rendering of a cut line.
 
+Where: outside
 Status: pending

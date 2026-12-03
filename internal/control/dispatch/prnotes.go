@@ -3,6 +3,8 @@ package dispatch
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
@@ -40,10 +42,12 @@ func (c *Conductor) tellPROpened(ctx context.Context, task bookdb.BookTask) {
 // the task, and return its error, so the line is not lost; the key makes a repeat send nothing.
 func (c *Conductor) tellMerged(ctx context.Context, task bookdb.BookTask) error {
 	n := prNumber(task)
+	ru := c.russian(ctx, task)
 	text := fmt.Sprintf("Done: pull request #%d is merged.", n)
-	if c.russian(ctx, task) {
+	if ru {
 		text = fmt.Sprintf("Готово: pull request #%d смержен.", n)
 	}
+	text += c.ciCredit(ctx, task, ru)
 	return c.threadNote(ctx, task, text, fmt.Sprintf("merged:%d:%d", task.ID, n))
 }
 
@@ -58,4 +62,40 @@ func (c *Conductor) threadNote(ctx context.Context, task bookdb.BookTask, text, 
 		return fmt.Errorf("conductor: thread note: %w", err)
 	}
 	return nil
+}
+
+// maxCreditedChecks bounds the check names the done line lists.
+const maxCreditedChecks = 6
+
+// ciCredit says which checks of the merged head passed, so the owner reads that the code host's CI
+// ran what Builder's worker cannot (a compose stack, a browser). Builder's report is written
+// before CI starts and says "not run" for those; this line sets the check runs beside it. The names
+// are the code host's text, never a tenant's. Best effort: no read, no line.
+func (c *Conductor) ciCredit(ctx context.Context, task bookdb.BookTask, ru bool) string {
+	if c.Forge == nil || !task.HeadSha.Valid {
+		return ""
+	}
+	res, err := c.Forge.CI(ctx, task.Repo, task.HeadSha.String)
+	if err != nil || res.State != codehost.CISuccess || len(res.Passed) == 0 {
+		return ""
+	}
+	names := slices.Clone(res.Passed)
+	slices.Sort(names)
+	names = slices.Compact(names)
+	more := 0
+	if len(names) > maxCreditedChecks {
+		more = len(names) - maxCreditedChecks
+		names = names[:maxCreditedChecks]
+	}
+	list := strings.Join(names, ", ")
+	if ru {
+		if more > 0 {
+			list += fmt.Sprintf(" и ещё %d", more)
+		}
+		return " CI прошёл на этом коммите: " + list + "."
+	}
+	if more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	return " CI passed on the merged head: " + list + "."
 }

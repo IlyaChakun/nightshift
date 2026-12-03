@@ -8,4 +8,6 @@ Scope: a CI job that starts `deploy/docker-compose.yml` with the `fake` harness 
 
 Done when: the job fails on a branch that reverts #474, #477 or #483 and passes on `main`; its run time is measured and recorded here.
 
+Built so far (J15 step 3): job `stack` of `verify.yml` runs `make drill` on path changes; first run on #594: `make drill` 22 of 22 passed, job 3 min 9 s (check-run times 12:38:56 to 12:42:05 UTC, 2026-12-03). Not built: the task through a preview to `released`, the three probes as the agent uid beyond the drill's, the worker killed mid-job, the nightly run.
+
 Priority: first of the code items in this folder. It would have caught defects 2, 4, 5, 6, 7 and 10 of the timeline before the Mac (estimate).

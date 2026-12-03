@@ -13,4 +13,5 @@ On the owner's Mac, with a new repository that has only a README and the factory
 7. On a sandbox repository whose Actions cannot start (a spending limit at 0, or Actions off): one task reaches checks, the owner gets one "CI did not start" card, the task stays in `checks` with no second Builder job; after the fix and a re-run it moves to `review`.
 8. A pull request opened by a login that is neither the owner, an approver nor a bot gets no health task.
 
+Where: outside
 Status: pending

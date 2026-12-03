@@ -9,4 +9,5 @@ Plan: `docs/plan/knowledge/README.md`, item K4; design section 13 and the remote
 
 Expect: step 1 lists `task_outcome` of `task:1037` with a quote and `unverified: false`; step 2 the market-brain memory page as `/ns memory` shows it; step 3 no market-brain row; step 4 one row per call with actor `mcp-remote:<owner>` and the words. Not proven on fakes: how claude.ai shows the hits, and real outcome text through the masker.
 
+Where: outside
 Status: pending

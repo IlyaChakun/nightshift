@@ -26,8 +26,8 @@ func threadRig(t *testing.T, lang string) *rig {
 // leaves merging, each once however often the conductor looks.
 func TestTheTaskThreadHearsOfThePullRequestAndTheMerge(t *testing.T) {
 	for lang, want := range map[string][2]string{
-		"en": {"Builder opened pull request #1", "Done: pull request #1 is merged."},
-		"ru": {"Builder открыл pull request #1", "Готово: pull request #1 смержен."},
+		"en": {"Builder opened pull request #1", "Done: pull request #1 is merged. CI passed on the merged head: test."},
+		"ru": {"Builder открыл pull request #1", "Готово: pull request #1 смержен. CI прошёл на этом коммите: test."},
 	} {
 		t.Run(lang, func(t *testing.T) {
 			r := threadRig(t, lang)
@@ -72,5 +72,27 @@ func TestATeamMergeTellsTheThreadToo(t *testing.T) {
 	}
 	if merged := r.cardsKeyed("merged:%"); len(merged) != 1 {
 		t.Fatalf("done lines %+v, want one", merged)
+	}
+}
+
+// J15 step 2: Builder's worker has no Docker, so its report says what it did not run; the done line
+// names the checks that CI ran green on the head (sorted, at most six), and a skipped or
+// not-green check is not credited.
+func TestTheDoneLineCreditsTheChecksThatPassed(t *testing.T) {
+	r := threadRig(t, "en")
+	r.withGate(config.Review{Mode: "all"}, "solo")
+	r.toReady()
+	var checks []codefake.Check
+	for _, name := range []string{"h", "g", "f", "e", "d", "c", "b", "a"} {
+		checks = append(checks, codefake.Check{Name: name, Status: "completed", Conclusion: "success"})
+	}
+	checks = append(checks, codefake.Check{Name: "optional", Status: "completed", Conclusion: "skipped"})
+	r.twin.SetChecks("example/app", r.task.HeadSha.String, checks...)
+	r.advance()
+	r.advance()
+	merged := r.cardsKeyed("merged:%")
+	want := "Done: pull request #1 is merged. CI passed on the merged head: a, b, c, d, e, f and 2 more."
+	if len(merged) != 1 || merged[0].Text != want {
+		t.Fatalf("done lines %+v, want one %q", merged, want)
 	}
 }

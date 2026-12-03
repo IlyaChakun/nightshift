@@ -10,4 +10,5 @@ Plan: `docs/plan/knowledge/README.md`, items K2a and K2b; ADR 0031. Runs on the 
 
 Expect: one `plan.cards` event on the task, one Lead job (two at most, after one soft send-back), and a spec card that says "From plan card" and carries every card criterion. In step 4 the card says "Starts without Approve", has no buttons, and Builder starts with no click. Not proven on fakes: how a real Lead follows card mode, and how real cards parse.
 
+Where: model
 Status: pending

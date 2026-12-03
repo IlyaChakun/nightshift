@@ -10,4 +10,5 @@ Expect: the first Lead card asks both things at once (the main question with opt
 
 Run 2026-12-03, by the Mac thread's account on `factory-stable-2026-12-03` (02b6283), not read from here (no evidence path reported): step 1 passed (task #1048). Step 2 failed: Lead left the build-vs-buy ADR to Builder as a task, and its replies went back softly for the planned ADR path in `adr_paths` and for the owner's option answer "1" read as an uncovered number; fix: the PR after this record.
 
+Where: model
 Status: pending

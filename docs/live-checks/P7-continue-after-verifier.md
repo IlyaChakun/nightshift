@@ -10,4 +10,5 @@ Runs on the owner's Mac stable instance, on a tag that holds P7, on `example-sol
 
 Not proven on fakes: that a real Verifier reads the later message as the request, and that the preview comes up again after its teardown.
 
+Where: model
 Status: pending

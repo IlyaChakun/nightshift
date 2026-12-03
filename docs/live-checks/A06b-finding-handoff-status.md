@@ -1,5 +1,6 @@
 # Verify finding status across a Builder handoff
 
+Where: stack
 Status: pending
 
 Source: [A06b](../plan/phase-5/A06b-finding-handoff-status.md) and [audit #337](https://github.com/IlyaChakun/nightshift/pull/337).

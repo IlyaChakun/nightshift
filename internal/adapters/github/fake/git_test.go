@@ -2,7 +2,9 @@ package fake_test
 
 import (
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,7 +14,7 @@ import (
 func TestGitRoutesNeedBasicTokenAndAKnownRepository(t *testing.T) {
 	s := fake.New(t, "tok")
 	s.GitRoot = t.TempDir()
-	if err := s.Seed("example/app", "trunk"); err != nil {
+	if err := s.Seed("example/app", "trunk", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -57,7 +59,7 @@ func TestSeedKeepsAnExistingBranch(t *testing.T) {
 	root := t.TempDir()
 	first := fake.NewServer("tok")
 	first.GitRoot = root
-	if err := first.Seed("example/app", "main"); err != nil {
+	if err := first.Seed("example/app", "main", ""); err != nil {
 		t.Fatal(err)
 	}
 	req := func() string {
@@ -78,10 +80,29 @@ func TestSeedKeepsAnExistingBranch(t *testing.T) {
 	before := req()
 	second := fake.NewServer("tok")
 	second.GitRoot = root
-	if err := second.Seed("example/app", "main"); err != nil {
+	if err := second.Seed("example/app", "main", ""); err != nil {
 		t.Fatal(err)
 	}
 	if after := req(); after != before {
 		t.Fatalf("main moved from %s to %s on a second Seed", before, after)
+	}
+}
+
+func TestSeedFromAFolder(t *testing.T) {
+	from := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(from, ".nightshift"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(from, ".nightshift", "project.yaml"), []byte("name: app\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := fake.NewServer("tok")
+	s.GitRoot = t.TempDir()
+	if err := s.Seed("example/app", "main", from); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(t.Context(), "git", "-C", s.GitRoot+"/example/app.git", "show", "main:.nightshift/project.yaml").Output() //nolint:gosec // G204: fixed arguments in a test
+	if err != nil || string(out) != "name: app\n" {
+		t.Fatalf("the seeded file: %q, %v", out, err)
 	}
 }

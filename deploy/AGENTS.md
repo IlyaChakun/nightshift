@@ -7,6 +7,7 @@ The compose stack of one instance, its egress allowlists, backups and the upgrad
 | Path | What |
 |---|---|
 | `docker-compose.yml` | every service, network and secret; profiles `deploy` (the deployer), `obs` (Grafana) and `tunnel` (ngrok for the remote door) |
+| `docker-compose.ci.yml`, `ci/` | the CI stack (profile `ci`): a twin as the code host, a synthetic tenant, the fake harness; `make smoke` runs it (ADR 0033) |
 | `egress-acl.yaml` | the worker's HTTPS allowlist (`egress`) |
 | `egress-preview-acl.yaml` | the worker's plain http, previews only (`egress-preview`, ADR 0028) |
 | `egress-install-acl.yaml`, `egress-ci-acl.yaml` | tool hosts for `toolchain`; hosts for the CI runner |

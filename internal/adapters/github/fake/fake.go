@@ -75,6 +75,10 @@ type Server struct {
 	// repositories, and a merge or PushHead writes real commits in them (see Seed).
 	GitRoot string
 
+	// AutoCI, when set, names a check that every commit without scripted checks passes at once,
+	// as a repository whose CI always succeeds. The process twin sets it (nobody scripts it).
+	AutoCI string
+
 	// HeadOf, when set, tells the twin where a branch really points, as GitHub knows it from
 	// the pushed commits. Without it the head is the one the twin made up.
 	HeadOf func(repo, branch string) string
@@ -365,7 +369,7 @@ func (s *Server) checkRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runs := []map[string]any{}
-	for i, c := range s.checks[r.PathValue("owner")+"/"+r.PathValue("repo")+"@"+r.PathValue("sha")] {
+	for i, c := range s.checksOn(r.PathValue("owner") + "/" + r.PathValue("repo") + "@" + r.PathValue("sha")) {
 		if c.Waiting {
 			continue
 		}
@@ -375,6 +379,15 @@ func (s *Server) checkRuns(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	reply(w, http.StatusOK, map[string]any{"total_count": len(runs), "check_runs": pageOf(r, runs)})
+}
+
+// checksOn are the scripted checks of "repo@sha", or the one automatic check; the caller holds
+// the lock.
+func (s *Server) checksOn(key string) []Check {
+	if list, ok := s.checks[key]; ok || s.AutoCI == "" {
+		return list
+	}
+	return []Check{{Name: s.AutoCI, Status: "completed", Conclusion: "success"}}
 }
 
 // ForbidChecks makes the twin answer as GitHub does to a fine-grained token: no check runs,
@@ -420,7 +433,7 @@ func (s *Server) workflowRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	runs := []map[string]any{}
 	ids := map[string]int{}
-	for i, c := range s.checks[r.PathValue("owner")+"/"+r.PathValue("repo")+"@"+r.URL.Query().Get("head_sha")] {
+	for i, c := range s.checksOn(r.PathValue("owner") + "/" + r.PathValue("repo") + "@" + r.URL.Query().Get("head_sha")) {
 		if _, ok := ids[c.Name]; !ok {
 			ids[c.Name] = len(ids) + 1
 		}

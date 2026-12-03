@@ -1,0 +1,4 @@
+levels:
+  low:
+    paths: ["docs/guides/**"]
+    max_diff_lines: 80

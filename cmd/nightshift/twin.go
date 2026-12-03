@@ -41,17 +41,19 @@ func twinGitHub(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	root := fs.String("root", "/twin", "folder of the bare repositories")
 	repos := fs.String("repos", "", "comma-separated owner/name repositories to create with one commit")
 	branch := fs.String("branch", "main", "default branch of the created repositories")
+	seed := fs.String("seed", "", "folder whose files are the first commit of every created repository; empty makes a README")
+	ci := fs.String("ci-check", "ci", "name of the check every commit passes at once; empty reports no check")
 	token := fs.String("token", "twin-token", "the token the twin accepts (a synthetic value, never a real credential)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
 	srv := fake.NewServer(*token)
-	srv.GitRoot = *root
+	srv.GitRoot, srv.AutoCI = *root, *ci
 	for repo := range strings.SplitSeq(*repos, ",") {
 		if repo = strings.TrimSpace(repo); repo == "" {
 			continue
 		}
-		if err := srv.Seed(repo, *branch); err != nil {
+		if err := srv.Seed(repo, *branch, *seed); err != nil {
 			_, _ = fmt.Fprintln(stderr, "nightshift twin github:", err)
 			return exitFailure
 		}

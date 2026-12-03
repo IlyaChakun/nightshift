@@ -1,0 +1,32 @@
+# The CI stack: the base compose file with the code host replaced by a twin (ADR 0033), a tenant
+# whose chat and tracker live in memory, and the worker on the `fake` harness. Nothing leaves the
+# machine and no model is called. scripts/stack-smoke.sh starts it:
+#   docker compose --profile ci -f docker-compose.yml -f docker-compose.ci.yml up -d
+# It needs github_token to hold `twin-token`, the token the twin accepts (the script checks).
+services:
+  twin:                                     # nightshift twin github: REST and Git over HTTP, built with -tags twins
+    profiles: [ci]
+    build: { context: .., target: twins }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    command: ["twin", "github", "--listen", ":8080", "--root", "/twin", "--repos", "example/app",
+      "--seed", "/seed/app", "--token", "twin-token", "--ci-check", "ci"]
+    volumes: ["twin:/twin", "./ci/seed:/seed:ro"]
+    networks: [core]                        # the service reaches it as http://twin:8080 (ci/config/instance.yaml)
+    healthcheck: { test: ["CMD", "git", "ls-remote", "http://x-access-token:twin-token@localhost:8080/example/app.git"], interval: 3s, retries: 20 }
+    restart: "no"
+
+  nightshift:
+    volumes: ["./ci/config:/etc/nightshift:ro"]   # replaces ${NIGHTSHIFT_CONFIG}: the twin as code host, one synthetic tenant
+    depends_on:
+      twin: { condition: service_healthy }
+
+  worker:
+    command: ["work", "--jobs-url", "http://nightshift:8081", "--secrets", "/run/worker-secrets",
+      "--agent-uid", "20001", "--agent-gid", "20001", "--toolchain-url", "http://toolchain:8082",
+      "--fake-scenario", "/ci/scenario/scenario.yaml"]
+    volumes: ["./ci/scenario:/ci/scenario:ro"]
+
+volumes: { twin: {} }

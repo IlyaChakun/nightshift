@@ -1,0 +1,16 @@
+# Synthetic tenant of the CI stack: solo, review off, chat in memory, one repository on the twin.
+name: example-ci
+governance: solo
+data_classification: internal
+repos: [github.com/example/app]
+people: { owner: { chat: U0OWNER, github: example-owner }, approvers: [owner] }
+chat: { adapter: fake, channels: { planning: planning, support: support, deployments: deployments } }
+tracker: { adapter: fake }
+docs: { adapter: git, path: docs/ }
+providers: { lead: [fake], builder: [fake], verifier: [fake], cheap: [fake] }
+capacity: { tasks: 1, previews: 1 }
+resources: { cpus: 2, memory: 2g }
+budget: { weight: 1, task: { iterations: 12, tokens: 2000000, hours: 8 } }
+review: { mode: "off", actions: { low: auto, medium: auto, high: auto, critical: review_design_and_pr } }
+schedule: { timezone: Etc/UTC, releases_in_quiet_hours: true }
+language: { artifacts: en, chat: en }

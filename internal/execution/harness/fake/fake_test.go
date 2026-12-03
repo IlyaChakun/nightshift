@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/ilyachakun/nightshift/internal/execution/harness"
@@ -109,5 +110,41 @@ func TestLoadErrors(t *testing.T) {
 		if _, err := Load(path); err == nil {
 			t.Errorf("Load(%s) succeeded, want an error", filepath.Base(path))
 		}
+	}
+}
+
+// The worker runs the harness as root without the power to write into another user's directory,
+// and git as the agent user: with an agent user the patch is written as that user. Only root can
+// run the test.
+func TestPatchIsWrittenAsTheAgentUser(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to become another user")
+	}
+	t.Parallel()
+	f, err := Load(happyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.AgentUID, f.AgentGID = 20001, 20001
+	workspace := t.TempDir()
+	if err := os.Chown(workspace, 20001, 20001); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{workspace, filepath.Dir(workspace)} { // the agent must reach the workspace
+		if err := os.Chmod(d, 0o755); err != nil { //nolint:gosec // a checkout's usual mode
+			t.Fatal(err)
+		}
+	}
+	for _, role := range []string{"lead", "builder"} {
+		if _, err := f.Run(t.Context(), harness.RunRequest{Role: harness.RoleConfig{Name: role}, Workspace: workspace}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, err := os.Stat(filepath.Join(workspace, PatchFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := file.Sys().(*syscall.Stat_t); p.Uid != 20001 || p.Gid != 20001 {
+		t.Fatalf("the patch belongs to %d:%d, want 20001:20001", p.Uid, p.Gid)
 	}
 }

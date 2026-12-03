@@ -19,6 +19,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/control/deploy"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
+	"github.com/ilyachakun/nightshift/internal/control/mask"
 	"github.com/ilyachakun/nightshift/internal/control/outbox"
 	"github.com/ilyachakun/nightshift/internal/control/routing"
 	"github.com/ilyachakun/nightshift/internal/control/train"
@@ -33,7 +34,7 @@ import (
 const maxL1Returns = 2
 
 // maxCIDetail bounds what a failing CI run adds to the finding Builder reads.
-const maxCIDetail = 6000
+const maxCIDetail = 8000
 
 // Event kinds the conductor writes besides task.moved.
 const (
@@ -255,7 +256,8 @@ func (c *Conductor) checks(ctx context.Context, t config.Tenant, task bookdb.Boo
 		})
 	case codehost.CIFailure:
 		msg := "CI failed: " + strings.Join(res.Failing, ", ")
-		if d := strings.TrimSpace(res.Detail); d != "" {
+		// A job log may print a value the code host did not know to hide.
+		if d := strings.TrimSpace(mask.NewMasker().String(res.Detail)); d != "" {
 			if r := []rune(d); len(r) > maxCIDetail {
 				d = string(r[:maxCIDetail]) + "…"
 			}

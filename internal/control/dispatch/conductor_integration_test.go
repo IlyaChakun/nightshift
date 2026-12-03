@@ -242,6 +242,7 @@ func TestBuilderPatchBecomesAPullRequestAndCIDecides(t *testing.T) {
 	r.twin.SetChecks("example/app", first, fake.Check{
 		Name: "test", Status: "completed", Conclusion: "failure",
 		Summary: "1 test failed", Annotations: []string{"TestExport: want header row"},
+		Log: "--- FAIL: TestImport (0.00s)\n    import_test.go:9: token ghp_" + strings.Repeat("a", 36) + "\n##[error]Process completed with exit code 1.\n",
 	})
 	r.advance()
 	var round jobsapi.Job
@@ -253,8 +254,12 @@ func TestBuilderPatchBecomesAPullRequestAndCIDecides(t *testing.T) {
 	}
 	// What the failing check reports reaches Builder, and the round starts from the pushed head,
 	// so Builder sees its own earlier patch.
-	if !strings.Contains(round.Prompt, "TestExport: want header row") || !strings.Contains(round.Prompt, "1 test failed") {
+	if !strings.Contains(round.Prompt, "TestExport: want header row") || !strings.Contains(round.Prompt, "1 test failed") ||
+		!strings.Contains(round.Prompt, "--- FAIL: TestImport") {
 		t.Fatalf("the CI detail did not reach Builder: %s", round.Prompt)
+	}
+	if strings.Contains(round.Prompt, "ghp_"+strings.Repeat("a", 36)) {
+		t.Fatalf("a token from the job log reached Builder: %s", round.Prompt)
 	}
 	if round.BaseSHA != first {
 		t.Fatalf("the return round starts from %s, not from the pushed head %s", round.BaseSHA, first)

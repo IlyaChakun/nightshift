@@ -200,7 +200,8 @@ func TestApplyWritesTheFilesAndRemovesThePatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws := t.TempDir()
-	if out, err := exec.CommandContext(t.Context(), "git", "-C", ws, "init", "-q") //nolint:gosec // a temp directory of this test.CombinedOutput(); err != nil {
+	initCmd := exec.CommandContext(t.Context(), "git", "-C", ws, "init", "-q") //nolint:gosec // a temp directory of this test
+	if out, err := initCmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
 	}
 	if _, err := f.Run(t.Context(), harness.RunRequest{Role: harness.RoleConfig{Name: "builder"}, Workspace: ws}); err != nil {

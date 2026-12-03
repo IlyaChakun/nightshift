@@ -51,7 +51,7 @@ jobs:
           [ "$EVENT" = push ] && range=$BEFORE
           if [ -z "$range" ] || ! git cat-file -e "$range^{commit}" 2>/dev/null; then
             stack=true # a new branch or a history the runner cannot see: run it
-          elif git diff --name-only --no-renames "$range" HEAD | grep -qE '^(deploy/|Dockerfile|\.dockerignore|scripts/drill\.sh|internal/execution/(runner|harness)/|internal/adapters/deploy/|\.github/workflows/verify\.yml)'; then
+          elif git diff --name-only --no-renames "$range" HEAD | grep -qE '^(deploy/|Dockerfile|\.dockerignore|scripts/(drill|stack-smoke)\.sh|internal/adapters/github/|cmd/nightshift/twin|internal/execution/(runner|harness)/|internal/adapters/deploy/|\.github/workflows/verify\.yml)'; then
             stack=true
           fi
           echo "stack=$stack" >> "$GITHUB_OUTPUT"
@@ -224,6 +224,9 @@ jobs:
       - run: docker version && docker compose version
       - run: sudo deploy/init-secrets.sh
       - run: make drill
+      # The code host of the next job is a twin that accepts this token (ADR 0033); the file keeps its owner and mode.
+      - run: sudo sh -c 'printf twin-token > deploy/secrets/github_token'
+      - run: make smoke
 
   ci-ok:
     needs: [changes, lint, test, checks, engine, stack]

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/ilyachakun/nightshift/internal/execution/harness"
@@ -109,5 +110,38 @@ func TestLoadErrors(t *testing.T) {
 		if _, err := Load(path); err == nil {
 			t.Errorf("Load(%s) succeeded, want an error", filepath.Base(path))
 		}
+	}
+}
+
+// The worker runs the harness as root and git as the agent user, so the patch file must belong to
+// the workspace's owner. Only root can give a file away: elsewhere the test checks the plain case.
+func TestPatchBelongsToTheWorkspaceOwner(t *testing.T) {
+	t.Parallel()
+	f, err := Load(happyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := t.TempDir()
+	if os.Geteuid() == 0 {
+		if err := os.Chown(workspace, 20001, 20001); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.Run(t.Context(), harness.RunRequest{Role: harness.RoleConfig{Name: "lead"}, Workspace: workspace}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Run(t.Context(), harness.RunRequest{Role: harness.RoleConfig{Name: "builder"}, Workspace: workspace}); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Stat(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Stat(filepath.Join(workspace, PatchFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, p := dir.Sys().(*syscall.Stat_t), file.Sys().(*syscall.Stat_t); d.Uid != p.Uid || d.Gid != p.Gid {
+		t.Fatalf("the patch belongs to %d:%d, the workspace to %d:%d", p.Uid, p.Gid, d.Uid, d.Gid)
 	}
 }

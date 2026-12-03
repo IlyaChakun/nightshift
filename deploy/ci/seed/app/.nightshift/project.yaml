@@ -1,0 +1,10 @@
+name: example-ci
+stack: [go]
+instructions: [README.md]
+protected: []
+verify: "true"
+tests: { ci: github-actions, external: null }
+capabilities:
+  merge_train: true
+blast_radius: .nightshift/blast-radius.yaml
+docs: { adr: docs/adr, prd: docs/prd }

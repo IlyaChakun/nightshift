@@ -10,7 +10,7 @@ MISE_PATHS := $(shell mise bin-paths 2>/dev/null | tr '\n' ':')
 export PATH := $(MISE_PATHS)$(PATH)
 endif
 
-.PHONY: verify tools sql-lint docker-lint fmt gen-check generate lint test engine-test vuln secrets docs ci-lint repo-check drill
+.PHONY: verify tools sql-lint docker-lint fmt gen-check generate lint test engine-test vuln secrets docs ci-lint repo-check drill smoke
 
 ## verify: everything that must be green before a PR leaves draft
 verify: tools fmt gen-check repo-check sql-lint docker-lint lint test vuln secrets docs ci-lint
@@ -91,3 +91,7 @@ repo-check:
 ## drill: the live Done checks of phases 1 and 2 on a throwaway compose project (needs Docker; not part of verify)
 drill:
 	./scripts/drill.sh
+
+## smoke: one task through the compose stack with a twin as the code host and the fake harness (needs Docker; not part of verify)
+smoke:
+	./scripts/stack-smoke.sh

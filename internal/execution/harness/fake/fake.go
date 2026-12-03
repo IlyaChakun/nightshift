@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 
 	"go.yaml.in/yaml/v3"
 
@@ -155,6 +156,17 @@ func (h *Harness) copyPatch(rel, workspace string) error {
 	defer func() { _ = root.Close() }()
 	if err := root.WriteFile(PatchFile, raw, 0o600); err != nil {
 		return fmt.Errorf("fake: write patch: %w", err)
+	}
+	// The worker runs the harness as root but git as the agent user: the file belongs to whoever
+	// owns the workspace, or git cannot read it (found by the CI stack, ADR 0033).
+	st, err := root.Stat(".")
+	if err != nil {
+		return fmt.Errorf("fake: stat workspace: %w", err)
+	}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		if err := root.Chown(PatchFile, int(sys.Uid), int(sys.Gid)); err != nil {
+			return fmt.Errorf("fake: give the patch to the workspace owner: %w", err)
+		}
 	}
 	return nil
 }

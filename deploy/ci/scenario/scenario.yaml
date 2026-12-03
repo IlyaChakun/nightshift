@@ -1,0 +1,6 @@
+# What the fake harness replays in the CI stack (deploy/docker-compose.ci.yml). A task from the
+# door CLI goes straight to Builder, which adds one guide; Verifier passes it.
+given: { tenant: example-ci }
+steps:
+  - agent: { role: builder, patch: ci-smoke.patch, result: builder-done.json }
+  - agent: { role: verifier, result: { verdict: pass, summary: "The guide is there." } }

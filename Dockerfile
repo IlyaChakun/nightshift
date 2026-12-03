@@ -9,6 +9,12 @@ COPY schemas ./schemas
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/nightshift ./cmd/nightshift
 
+# The same source with the tag `twins`, which adds `nightshift twin github` (ADR 0033). Only the
+# compose profile `ci` builds it; no other stage copies this binary.
+FROM build AS build-twins
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -tags twins -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/nightshift ./cmd/nightshift
+
 # nightshift keeps the repository mirrors and applies patches with git, so it needs a base with
 # git. It owns /repos; /artifacts belongs to the worker's runner (root), and its group lets
 # nightshift read what is written there. A new volume takes this ownership from the image.
@@ -28,6 +34,17 @@ COPY lessons /lessons
 USER 10001
 ENTRYPOINT ["/usr/local/bin/nightshift"]
 CMD ["serve"]
+
+# The code host's twin for the CI stack: Git smart HTTP over bare repositories needs only git.
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS twins
+RUN apk add --no-cache git \
+    && adduser -D -H -u 10002 twin \
+    && mkdir -p /twin \
+    && chown 10002 /twin
+COPY --from=build-twins /out/nightshift /usr/local/bin/nightshift
+USER 10002
+ENTRYPOINT ["/usr/local/bin/nightshift"]
+CMD ["twin", "github"]
 
 # The deploy service (design section 17): the only container that holds the Docker socket. It
 # checks out a revision with git and runs `docker compose` against the engine. Root, because the

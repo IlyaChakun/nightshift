@@ -133,10 +133,13 @@ func gitEnv() []string {
 }
 
 // git runs git in a repository and returns its trimmed output.
-func git(dir, stdin string, args ...string) (string, error) {
+func git(dir, stdin string, args ...string) (string, error) { return gitWith(dir, nil, stdin, args...) }
+
+// gitWith is git with more environment variables.
+func gitWith(dir string, env []string, stdin string, args ...string) (string, error) {
 	cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // G204: fixed git subcommands in a twin
 	cmd.Stdin = strings.NewReader(stdin)
-	cmd.Env = append(gitEnv(), "GIT_AUTHOR_NAME=twin", "GIT_AUTHOR_EMAIL=twin@example.test", "GIT_COMMITTER_NAME=twin", "GIT_COMMITTER_EMAIL=twin@example.test")
+	cmd.Env = append(append(gitEnv(), env...), "GIT_AUTHOR_NAME=twin", "GIT_AUTHOR_EMAIL=twin@example.test", "GIT_COMMITTER_NAME=twin", "GIT_COMMITTER_EMAIL=twin@example.test")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -146,9 +149,10 @@ func git(dir, stdin string, args ...string) (string, error) {
 }
 
 // Seed creates the bare repository owner/name under GitRoot with one commit on branch and makes
-// the repository document name that branch as its default. A repository that already has the
-// branch is left as it is.
-func (s *Server) Seed(repo, branch string) error {
+// the repository document name that branch as its default. The commit holds the files of the
+// folder from, or a README when from is empty. A repository that already has the branch is left
+// as it is.
+func (s *Server) Seed(repo, branch, from string) error {
 	owner, name, found := strings.Cut(repo, "/")
 	if s.GitRoot == "" || !found || !nameRe.MatchString(owner) || !nameRe.MatchString(name) || !nameRe.MatchString(branch) {
 		return fmt.Errorf("fake: cannot seed %q on %q with GitRoot %q", repo, branch, s.GitRoot)
@@ -164,11 +168,7 @@ func (s *Server) Seed(repo, branch string) error {
 	if _, err := git(d, "", "init", "--bare", "--quiet", "--initial-branch="+branch); err != nil {
 		return err
 	}
-	blob, err := git(d, "# "+repo+"\n", "hash-object", "-w", "--stdin")
-	if err != nil {
-		return err
-	}
-	tree, err := git(d, "100644 blob "+blob+"\tREADME.md\n", "mktree")
+	tree, err := seedTree(d, repo, from)
 	if err != nil {
 		return err
 	}
@@ -196,6 +196,28 @@ func branches(dir string) map[string]string {
 		}
 	}
 	return list
+}
+
+// seedTree writes the tree of the first commit: the folder's files, or a README.
+func seedTree(d, repo, from string) (string, error) {
+	if from == "" {
+		blob, err := git(d, "# "+repo+"\n", "hash-object", "-w", "--stdin")
+		if err != nil {
+			return "", err
+		}
+		return git(d, "100644 blob "+blob+"\tREADME.md\n", "mktree")
+	}
+	abs, err := filepath.Abs(from)
+	if err != nil {
+		return "", err
+	}
+	idx := filepath.Join(d, "seed.index")
+	defer os.Remove(idx) //nolint:errcheck // a leftover scratch index is harmless
+	env := []string{"GIT_INDEX_FILE=" + idx}
+	if _, err := gitWith(d, env, "", "--work-tree="+abs, "add", "--all"); err != nil {
+		return "", err
+	}
+	return gitWith(d, env, "", "write-tree")
 }
 
 // branchHead is where a branch of the bare repository points ("" without one).

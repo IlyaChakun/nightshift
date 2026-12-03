@@ -79,12 +79,14 @@ services:
     shm_size: 1gb                           # Chromium for Playwright
     user: "0"
     command: ["work", "--jobs-url", "http://nightshift:8081", "--secrets", "/run/worker-secrets",
-      "--agent-uid", "20001", "--agent-gid", "20001", "--toolchain-url", "http://toolchain:8082"]
+      "--agent-uid", "20001", "--agent-gid", "20001", "--toolchain-url", "http://toolchain:8082",
+      "--sub-lease", "/run/nightshift/sublease"]
     secrets:                                # jobs API token and harness credentials; no GitHub, chat or tracker token
       # Mounted under a root-only directory of the image: Docker Desktop shows a mounted file as
       # owned by whoever reads it, so the file mode alone does not keep the agent out.
       - { source: worker_token, target: /run/worker-secrets/worker_token }
       - { source: harness, target: /run/worker-secrets/harness }
+    # --sub-lease takes effect only where docker-compose.sublease.yml mounts the shared lock directory.
     volumes: ["work:/work", "artifacts:/artifacts", "agent-home:/home/agent", "repos:/repos:ro"]
     networks: [jobs]                        # no direct way out
     environment:

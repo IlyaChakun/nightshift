@@ -378,3 +378,27 @@ func TestEveryIdeaAndTheAnswerNameWhoMerges(t *testing.T) {
 		}
 	}
 }
+
+// Time a job waits for another stack's subscription session extends the deadline (ADR 0036): a
+// 90-minute wait moves an hour's timeout to 2.5 hours.
+func TestAWaitForTheOtherStacksSessionExtendsTheTimeout(t *testing.T) {
+	t.Parallel()
+	var begin time.Time
+	f := newFactory(func(f *factory) {
+		if len(f.h.Jobs) == 0 {
+			begin = f.now
+			f.h.Jobs = []journey.Job{{ID: 1, Role: "lead", State: "running", Created: f.now}}
+			f.h.Events = append(f.h.Events, journey.Event{At: f.now, Kind: journey.LeaseWaiting})
+		}
+		if f.now.Sub(begin) >= 90*time.Minute && f.h.Events[len(f.h.Events)-1].Kind == journey.LeaseWaiting {
+			f.h.Events = append(f.h.Events, journey.Event{At: f.now, Kind: journey.LeaseWaited})
+		}
+	})
+	res, err := f.runner().Run(t.Context(), "t", journeyrun.Journeys()[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res[0].Findings) != 1 || res[0].Findings[0].Rule != "timeout" || f.now.Sub(begin) < 150*time.Minute {
+		t.Fatalf("got %+v after %s", res, f.now.Sub(begin))
+	}
+}

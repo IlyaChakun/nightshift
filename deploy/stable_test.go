@@ -188,3 +188,29 @@ func TestAUIThatFailsAfterASwitchIsNamed(t *testing.T) {
 		t.Error("the tag of a UI that did not start was recorded")
 	}
 }
+
+// A release with the shared subscription lock creates its external volume before it starts and
+// mounts it through docker-compose.sublease.yml (ADR 0036).
+func TestAReleaseWithTheLockMountsTheSharedVolume(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	write(t, r.dir, "deploy/docker-compose.sublease.yml", "services: {}\n")
+	for _, args := range [][]string{
+		{"add", "."},
+		{"-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "-m", "lease"},
+		{"tag", "-f", "new"},
+	} {
+		if out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", r.dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments in a temporary repository
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	out, calls, err := r.up()
+	if err != nil {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+	create, up := at(calls, "docker volume create nightshift-sublease"), at(calls, "up -d --remove-orphans")
+	lease := filepath.Join(r.state, "releases/new/deploy/docker-compose.sublease.yml")
+	if create < 0 || up < create || !strings.Contains(calls, "-f "+lease+" --profile obs --profile deploy up -d") {
+		t.Fatalf("want the volume created, then up with the lock file:\n%s", calls)
+	}
+}

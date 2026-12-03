@@ -30,6 +30,55 @@ type Event struct {
 	Text  string // the payload, to tell repeats of the same failure apart
 }
 
+// LeaseWaiting and LeaseWaited start and end a job's wait for the subscription lock another
+// stack held (runner.LeaseWaitingKind and LeaseWaitedKind, prefixed by the jobs API; ADR 0036).
+const (
+	LeaseWaiting = "worker.lease.waiting"
+	LeaseWaited  = "worker.lease.waited"
+	turnStarted  = "worker.turn.started"
+	jobError     = "worker.job.error"
+)
+
+// LeaseWait is how much of the span from..until the task's jobs spent waiting for another stack's
+// subscription session; a wait still open counts up to until. Time on another stack's session is
+// not the task's, so the bounds leave it out.
+func (h History) LeaseWait(from, until time.Time) time.Duration {
+	var d time.Duration
+	var open time.Time
+	add := func(start, end time.Time) {
+		start, end = later(start, from), earlier(end, until)
+		if end.After(start) {
+			d += end.Sub(start)
+		}
+	}
+	for _, e := range h.Events {
+		switch e.Kind {
+		case LeaseWaiting:
+			if open.IsZero() {
+				open = e.At
+			}
+		case LeaseWaited, turnStarted, jobError:
+			// A job that started its turn or failed is no longer waiting, even if its end of the
+			// wait was never written (a crash, a lost event).
+			if !open.IsZero() {
+				add(open, e.At)
+				open = time.Time{}
+			}
+		}
+	}
+	if !open.IsZero() {
+		add(open, until)
+	}
+	return d
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
 // Job is one agent job of the task.
 type Job struct {
 	ID       int64
@@ -154,10 +203,15 @@ func toPR(h History, now time.Time, l Limits) []Finding {
 		return nil
 	}
 	opened := h.prAt(approved)
+	end := opened
+	if end.IsZero() {
+		end = now
+	}
+	bound := l.ToPR + h.LeaseWait(approved, end) // time on another stack's session is not the task's
 	switch {
-	case opened.IsZero() && now.Sub(approved) > l.ToPR:
+	case opened.IsZero() && now.Sub(approved) > bound:
 		return []Finding{{RuleToPR, fmt.Sprintf("no pull request %s after approval; the task is in %s", round(now.Sub(approved)), h.State)}}
-	case !opened.IsZero() && opened.Sub(approved) > l.ToPR:
+	case !opened.IsZero() && opened.Sub(approved) > bound:
 		return []Finding{{RuleToPR, fmt.Sprintf("the pull request came %s after approval", round(opened.Sub(approved)))}}
 	}
 	return nil
@@ -232,10 +286,14 @@ func failure(kind string) bool {
 func unanswered(h History, now time.Time, l Limits) []Finding {
 	var out []Finding
 	for _, e := range h.Events {
-		if e.Kind != "owner_message" || now.Sub(e.At) <= l.Answer {
+		if e.Kind != "owner_message" {
 			continue
 		}
-		if !h.answered(e.At, e.At.Add(l.Answer)) {
+		bound := l.Answer + h.LeaseWait(e.At, now)
+		if now.Sub(e.At) <= bound {
+			continue
+		}
+		if !h.answered(e.At, e.At.Add(bound)) {
 			out = append(out, Finding{RuleUnanswered, fmt.Sprintf("the owner's message of %s got no reply within %s: %s", e.At.UTC().Format("15:04"), round(l.Answer), clip(e.Text))})
 		}
 	}

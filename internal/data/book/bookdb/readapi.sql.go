@@ -134,8 +134,9 @@ const listEventsPage = `-- name: ListEventsPage :many
 SELECT id, tenant, task_id, kind, actor, payload, trace_id, created_at, job_id FROM book.events
 WHERE tenant = $1 AND ($2::bigint = 0 OR id < $2) AND ($3::bigint = 0 OR task_id = $3)
   AND (coalesce(cardinality($4::text[]), 0) = 0 OR kind LIKE ANY($4::text[]))
+  AND (NOT $5::boolean OR (kind NOT LIKE 'worker.%' AND kind NOT LIKE 'context.%'))
 ORDER BY id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListEventsPageParams struct {
@@ -143,17 +144,20 @@ type ListEventsPageParams struct {
 	Before   int64
 	Task     int64
 	Patterns []string
+	Quiet    bool
 	MaxRows  int32
 }
 
 // ListEventsPage is one page of a tenant's events, newest first, keyset on id: before is the
 // last id of the previous page (0 for the first), task 0 means any task, no patterns any kind.
+// quiet leaves out a worker's inner steps and the context handed to a job.
 func (q *Queries) ListEventsPage(ctx context.Context, arg ListEventsPageParams) ([]BookEvent, error) {
 	rows, err := q.db.Query(ctx, listEventsPage,
 		arg.Tenant,
 		arg.Before,
 		arg.Task,
 		arg.Patterns,
+		arg.Quiet,
 		arg.MaxRows,
 	)
 	if err != nil {

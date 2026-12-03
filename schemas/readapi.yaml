@@ -291,6 +291,7 @@ components:
       required: [task, totals, path, timeline]
       properties:
         task: { $ref: "#/components/schemas/TaskItem" }
+        outcome: { type: string, description: "why a stopped or finished task is where it is, from its last move; absent while it runs" }
         pr_url: { type: string, description: "the pull request on the code host, when the task has one" }
         spec:
           type: object
@@ -341,7 +342,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [name, waiting, running, tasks_created, jobs, cost_usd]
+            required: [name, waiting, running, tasks_created, jobs, cost_usd, estimated_usd]
             properties:
               name: { type: string }
               waiting: { type: integer, description: "cards that wait for the owner" }
@@ -349,6 +350,7 @@ components:
               tasks_created: { type: integer, description: "in the last 24 hours" }
               jobs: { type: integer, description: "agent runs in the last 24 hours" }
               cost_usd: { type: number, description: "in the last 24 hours" }
+              estimated_usd: { type: number, description: "part of cost_usd run on a subscription: an API-price estimate" }
               last_activity: { type: string, format: date-time, description: "when a job of the tenant last started or finished; absent when none did" }
     Overview:
       type: object

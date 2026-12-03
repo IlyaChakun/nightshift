@@ -141,6 +141,13 @@ test("Decisions shows who decided what, with the pull request and the digest", a
   await page.goto("/t/example-solo/decisions");
   await expect(page.getByRole("heading", { name: "Decisions" })).toBeVisible();
   await expect(page.getByText("Morning digest")).toBeVisible();
+  await expect(page.getByText("*Morning digest*")).toHaveCount(0);
+  await expect(page.getByText("Snapshot from")).toBeVisible();
+  await expect(page.getByRole("link", { name: "example.test" })).toHaveAttribute(
+    "href",
+    "https://example.test/example/app/pull/12",
+  );
+  await expect(page.getByRole("listitem").filter({ hasText: "Needs you (2)" })).toBeVisible();
   await expect(page.getByText("approve: spec → queued")).toBeVisible();
   await expect(page.getByRole("link", { name: "pull request" })).toHaveAttribute(
     "href",
@@ -326,4 +333,31 @@ test("Spend asks for the selected tenant unless all tenants is switched on", asy
   await expect(page).toHaveURL(/all=true/);
   await expect.poll(() => queries.some((q) => q.includes("tenant=example-solo"))).toBe(true);
   await expect.poll(() => queries.some((q) => !q.includes("tenant="))).toBe(true);
+});
+
+test("times read in 24 hours with the zone named", async ({ page }) => {
+  await serveFixtures(page);
+  await page.goto("/t/example-solo/activity");
+  await expect(page.getByText(/\b\d{2}:\d{2}\b/).first()).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/\b(AM|PM)\b/);
+});
+
+test("Activity names a task once for its consecutive rows", async ({ page }) => {
+  await serveFixtures(page);
+  await page.goto("/t/example-solo/activity");
+  await expect(page.getByRole("link", { name: "#7 Add a health page" })).toHaveCount(1);
+  await expect(page.getByText("job 4 done")).toBeVisible();
+});
+
+test("Task says where it stands and how it ended", async ({ page }) => {
+  await serveFixtures(page);
+  await page.goto("/t/example-solo/tasks/7");
+  await expect(page.getByRole("status")).toContainText("It is released after merging");
+  await expect(page.getByText("Now:")).toBeVisible();
+});
+
+test("Health lists what is not recorded in one line", async ({ page }) => {
+  await serveFixtures(page);
+  await page.goto("/t/example-solo/health");
+  await expect(page.getByText("Not recorded yet: Code host: last contact.")).toBeVisible();
 });

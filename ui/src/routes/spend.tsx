@@ -99,7 +99,7 @@ function Breakdown({ title, first, lines }: { title: string; first: string; line
         <Table.Body>
           {lines.map((l) => (
             <Table.Row key={l.name}>
-              <Table.RowHeaderCell>{l.name}</Table.RowHeaderCell>
+              <Table.RowHeaderCell>{l.name === "unknown" ? "no model reported" : l.name}</Table.RowHeaderCell>
               <Table.Cell justify="end">{usd(l.cost_usd)}</Table.Cell>
               <Table.Cell justify="end">{l.tokens.toLocaleString()}</Table.Cell>
               <Table.Cell justify="end">{l.jobs}</Table.Cell>

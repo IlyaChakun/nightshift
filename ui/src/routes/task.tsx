@@ -1,4 +1,4 @@
-import { Flex, Heading, Text } from "@radix-ui/themes";
+import { Callout, Flex, Heading, Text } from "@radix-ui/themes";
 import { Link, useParams } from "@tanstack/react-router";
 import { $api } from "../api";
 import { FlowGraph } from "../components/FlowGraph";
@@ -45,6 +45,12 @@ export function Task() {
         </Text>
       </Flex>
 
+      {data.outcome && (
+        <Callout.Root color={t.state === "escalated" ? "amber" : "gray"} role="status">
+          <Callout.Text>{data.outcome}</Callout.Text>
+        </Callout.Root>
+      )}
+
       {data.spec && (
         <section aria-labelledby="spec">
           <Heading as="h2" id="spec" size="4" mb="2">
@@ -65,6 +71,9 @@ export function Task() {
         <Heading as="h2" id="flow" size="4" mb="2">
           Where it is in the flow
         </Heading>
+        <Text as="p" size="2" mb="2">
+          Now: <strong>{words(t.state)}</strong>
+        </Text>
         <FlowGraph path={data.path.map((p) => p.state)} current={t.state} />
         <ol className="path">
           {data.path.map((p) => (

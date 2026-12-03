@@ -13,13 +13,15 @@ export function ago(iso: string, now = Date.now()): string {
   return "just now";
 }
 
-/** A time in the browser's zone, to the minute. */
+/** A time in the browser's zone, 24-hour, with the zone named, so it reads like the digest. */
 export function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
+  return new Date(iso).toLocaleString("en-GB", {
     day: "numeric",
+    month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
+    timeZoneName: "short",
   });
 }
 

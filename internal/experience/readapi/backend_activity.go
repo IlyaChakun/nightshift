@@ -25,7 +25,7 @@ func (b *Book) Activity(ctx context.Context, tenant string, q ActivityQuery) (Ac
 	}
 	qs := bookdb.New(b.Pool)
 	rows, err := qs.ListEventsPage(ctx, bookdb.ListEventsPageParams{
-		Tenant: tenant, Before: q.Before, Task: q.Task, Patterns: groups()[q.Group], MaxRows: pageSize,
+		Tenant: tenant, Before: q.Before, Task: q.Task, Patterns: groups()[q.Group], Quiet: true, MaxRows: pageSize,
 	})
 	if err != nil {
 		return ActivityPage{}, fmt.Errorf("readapi: activity: %w", err)
@@ -46,19 +46,23 @@ func (b *Book) Activity(ctx context.Context, tenant string, q ActivityQuery) (Ac
 			titles[t.ID] = b.Mask.String(t.Title)
 		}
 	}
-	page := ActivityPage{Events: []ActivityEvent{}}
+	page := ActivityPage{Events: []ActivityEvent{}, More: len(rows) == pageSize}
 	for _, e := range rows {
+		page.Last = e.ID // a dropped row still moves the page on
 		// One event at a time, so the line is worded and masked exactly as the timeline does.
 		lines := summary.BuildMaskedTimeline([]bookdb.BookEvent{e}, nil, b.Mask.String)
 		if len(lines) == 0 {
 			continue
 		}
-		ev := ActivityEvent{At: e.CreatedAt.Time, Who: who(lines[0].Who), What: lines[0].What}
+		what, keep := tidy(lines[0].What)
+		if !keep {
+			continue
+		}
+		ev := ActivityEvent{At: e.CreatedAt.Time, Who: who(lines[0].Who), What: what}
 		if t, ok := titles[e.TaskID.Int64]; ok && e.TaskID.Valid {
 			ev.Task = &TaskRef{ID: e.TaskID.Int64, Title: t}
 		}
 		page.Events = append(page.Events, ev)
-		page.Last = e.ID
 	}
 	return page, nil
 }
@@ -90,7 +94,7 @@ func (b *Book) Decisions(ctx context.Context, tenant string, since time.Time) (D
 	}
 	switch dg, err := summary.LatestDigest(ctx, b.Pool, tenant); {
 	case err == nil:
-		v.Digest = &DigestView{Text: b.Mask.String(dg.Text), At: dg.At}
+		v.Digest = &DigestView{Text: noDoorIDs(b.Mask.String(dg.Text)), At: dg.At}
 	case !errors.Is(err, summary.ErrNoDigest):
 		return DecisionsView{}, err
 	}

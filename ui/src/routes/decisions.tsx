@@ -2,6 +2,7 @@ import { Card, Flex, Heading, Text } from "@radix-ui/themes";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { $api } from "../api";
 import { Days } from "../components/Days";
+import { Digest } from "../components/Digest";
 import { when, words } from "../format";
 
 export function Decisions() {
@@ -28,11 +29,9 @@ export function Decisions() {
       {data?.digest && (
         <Card>
           <Text size="1" className="muted">
-            Last digest, {when(data.digest.at)}
+            Snapshot from {when(data.digest.at)}. What waits for you now is on Overview.
           </Text>
-          <Text as="p" className="digest">
-            {data.digest.text}
-          </Text>
+          <Digest text={data.digest.text} />
         </Card>
       )}
       {data && data.decisions.length === 0 && <Text className="muted">No decisions in this period.</Text>}

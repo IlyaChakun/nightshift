@@ -35,9 +35,9 @@ USAGE
 
 # compose <tag> <args>...: docker compose on one release, with this instance's config.
 compose() {
-  local dir=$state/releases/$1
+  local tag=$1 dir=$state/releases/$1
   shift
-  NIGHTSHIFT_CONFIG=$state/config NIGHTSHIFT_OFFSITE=$state/offsite \
+  NIGHTSHIFT_VERSION=$tag NIGHTSHIFT_CONFIG=$state/config NIGHTSHIFT_OFFSITE=$state/offsite \
     docker compose -p "$project" --env-file "$state/env" -f "$dir/deploy/docker-compose.yml" \
     --profile obs --profile deploy "$@"
 }

@@ -253,7 +253,7 @@ func (e activityEnv) pageAll(t *testing.T) int {
 				t.Fatalf("task not named: %+v", ev)
 			}
 		}
-		if p.Last == 0 || len(p.Events) < 50 {
+		if p.Last == 0 || !p.More {
 			return total
 		}
 		before = p.Last
@@ -339,6 +339,7 @@ func TestBookActivityDecisionsAndSpend(t *testing.T) {
 			Subscription: map[string]bool{"claude-sub": true}, Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}}}
 	e.add(t, 120, "owner_message")
 	e.add(t, 5, "job.stage")
+	e.add(t, 120, "worker.turn.started") // the newest rows are worker steps: dropped, but paging must go on past them
 	// 125 events existed when the first page was read; the 7 later ones are newer than its first id.
 	if total := e.pageAll(t); total != 125 {
 		t.Errorf("paged %d events, want exactly the 125 that existed (no gap, no repeat)", total)

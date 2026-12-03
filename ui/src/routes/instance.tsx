@@ -46,7 +46,9 @@ export function Instance() {
             <Table.ColumnHeaderCell>Running</Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Tasks, 24 h</Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Runs, 24 h</Table.ColumnHeaderCell>
-            <Table.ColumnHeaderCell>Cost, 24 h</Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell>
+              {data.tenants.some((t) => t.estimated_usd > 0) ? "Cost at API prices, 24 h" : "Cost, 24 h"}
+            </Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Last activity</Table.ColumnHeaderCell>
           </Table.Row>
         </Table.Header>

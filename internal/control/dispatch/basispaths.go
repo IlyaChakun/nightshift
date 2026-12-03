@@ -60,7 +60,8 @@ func repoPath(entry string) (string, bool) {
 }
 
 // namedPaths lists, once each and in order, the repository paths a Lead reply names as checked
-// (`basis.checked`) or as the spec's records (`adr_paths`, `prd_path`).
+// (`basis.checked`) or as the spec's records (`adr_paths`). `prd_path` is not one: it names where
+// the PRD would live, and the role says the file need not exist (roles/lead.md).
 func namedPaths(raw json.RawMessage) []string {
 	var r struct {
 		Basis *struct {
@@ -68,7 +69,6 @@ func namedPaths(raw json.RawMessage) []string {
 		} `json:"basis"`
 		Spec *struct {
 			ADRPaths []string `json:"adr_paths"`
-			PRDPath  string   `json:"prd_path"`
 		} `json:"spec"`
 	}
 	if json.Unmarshal(raw, &r) != nil {
@@ -80,7 +80,6 @@ func namedPaths(raw json.RawMessage) []string {
 	}
 	if r.Spec != nil {
 		entries = append(entries, r.Spec.ADRPaths...)
-		entries = append(entries, r.Spec.PRDPath)
 	}
 	var out []string
 	for _, e := range entries {
@@ -143,20 +142,53 @@ func (c *Conductor) basisPathsStep(ctx context.Context, task bookdb.BookTask, jo
 			missing = append(missing, p)
 		}
 	}
+	var events []bookdb.BookEvent
+	if len(missing) > 0 {
+		if events, err = bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true}); err != nil {
+			return "", false, fmt.Errorf("conductor: %w", err)
+		}
+		planned := plannedPaths(job.Result, events)
+		missing = slices.DeleteFunc(missing, func(p string) bool { return slices.Contains(planned, p) })
+	}
 	list := strings.Join(missing, ", ")
 	// A line per run: a check that finds nothing prints nothing else, and a missing line would mean it never ran.
 	c.log().InfoContext(ctx, "basis paths checked", "task", task.ID, "named", len(named), "missing", len(missing), "paths", list)
 	if len(missing) == 0 {
 		return "", false, nil
 	}
-	events, err := bookdb.New(c.Pool).ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
-	if err != nil {
-		return "", false, fmt.Errorf("conductor: %w", err)
-	}
 	if pathRejectionsAfterOwner(events, job.ID) < 1 {
 		return "", true, c.sendBackSoft(ctx, task, job, fmt.Errorf("these paths are not in the repository at its base commit: %s. Name in `basis.checked` only files you opened, say in `inferred` or in the text what you could not open, and list in `adr_paths` only records that exist or that you return in `documents`", list), true)
 	}
 	return "\n\nNot found in the repository: " + list + ".", false, nil
+}
+
+// plannedPaths are the files the task plans to add, which need not exist yet: the `prd_path` of the
+// reply's spec and of the task's latest earlier spec, not of every spec it ever had. A Lead that names its planned PRD among the files
+// it checked is not citing a file that is not there (journey owner-question, 2026-12-02: every Lead
+// turn went back once for the PRD path the spec itself planned).
+func plannedPaths(raw json.RawMessage, events []bookdb.BookEvent) []string {
+	var out []string
+	add := func(spec json.RawMessage) {
+		var s struct {
+			PRDPath string `json:"prd_path"`
+		}
+		if json.Unmarshal(spec, &s) != nil {
+			return
+		}
+		if p, ok := repoPath(s.PRDPath); ok && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	var r struct {
+		Spec json.RawMessage `json:"spec"`
+	}
+	if json.Unmarshal(raw, &r) == nil && r.Spec != nil {
+		add(r.Spec)
+	}
+	if spec := earlierSpec(events); spec != nil {
+		add(spec)
+	}
+	return out
 }
 
 // pathRejectionsAfterOwner counts the basis-path send-backs since the owner's last message,

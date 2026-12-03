@@ -115,13 +115,18 @@ func git(dir, stdin string, args ...string) (string, error) {
 }
 
 // Seed creates the bare repository owner/name under GitRoot with one commit on branch and makes
-// the repository document name that branch as its default.
+// the repository document name that branch as its default. A repository that already has the
+// branch is left as it is.
 func (s *Server) Seed(repo, branch string) error {
 	owner, name, found := strings.Cut(repo, "/")
 	if s.GitRoot == "" || !found || !nameRe.MatchString(owner) || !nameRe.MatchString(name) || !nameRe.MatchString(branch) {
 		return fmt.Errorf("fake: cannot seed %q on %q with GitRoot %q", repo, branch, s.GitRoot)
 	}
 	d := filepath.Join(s.GitRoot, owner, name+".git")
+	if s.branchHead(repo, branch) != "" { // a restart on the same root keeps the work already there
+		s.SetDefaultBranch(repo, branch)
+		return nil
+	}
 	if err := os.MkdirAll(d, 0o750); err != nil {
 		return err
 	}

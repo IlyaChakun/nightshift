@@ -2,6 +2,8 @@ package fake_test
 
 import (
 	"net/http"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/ilyachakun/nightshift/internal/adapters/github/fake"
@@ -47,5 +49,39 @@ func TestGitRoutesNeedBasicTokenAndAKnownRepository(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("repo doc: %d", resp.StatusCode)
+	}
+}
+
+// A restart of the twin on the same root seeds again and must keep the history.
+func TestSeedKeepsAnExistingBranch(t *testing.T) {
+	root := t.TempDir()
+	first := fake.NewServer("tok")
+	first.GitRoot = root
+	if err := first.Seed("example/app", "main"); err != nil {
+		t.Fatal(err)
+	}
+	req := func() string {
+		out, err := exec.CommandContext(t.Context(), "git", "-C", root+"/example/app.git", "rev-parse", "main").Output() //nolint:gosec // G204: fixed arguments in a test
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run := func(args ...string) string {
+		out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", root + "/example/app.git", "-c", "user.name=t", "-c", "user.email=t@example.test"}, args...)...).Output() //nolint:gosec // G204: fixed arguments in a test
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run("update-ref", "refs/heads/main", run("commit-tree", "main^{tree}", "-p", "main", "-m", "work")) // main moves on
+	before := req()
+	second := fake.NewServer("tok")
+	second.GitRoot = root
+	if err := second.Seed("example/app", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if after := req(); after != before {
+		t.Fatalf("main moved from %s to %s on a second Seed", before, after)
 	}
 }

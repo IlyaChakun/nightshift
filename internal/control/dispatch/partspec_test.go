@@ -50,10 +50,10 @@ func TestIntentText(t *testing.T) {
 			t.Errorf("intentText(%q, %q) = %q, want %q", tc.goal, tc.request, got, tc.want)
 		}
 	}
-	if got := prBody("", "Adds it.\n"); got != "Adds it." {
+	if got := prBody("", "Adds it.\n", ""); got != "Adds it." {
 		t.Errorf("no intent: %q", got)
 	}
-	if got := prBody("Intent: x", ""); got != "Intent: x" {
+	if got := prBody("Intent: x", "", ""); got != "Intent: x" {
 		t.Errorf("no summary: %q", got)
 	}
 }

@@ -6,7 +6,7 @@ Done when: on the owner's Mac, `docker compose --profile ui up -d` serves the ap
 
 ## Status
 
-- Last done: W9 first part (owner validation, 2026-12-03): the landing page `/` lists every tenant (`GET /api/v1/overview`), headings and tab titles name the tenant, a quiet tenant says where the work is, worker events show their role instead of "owner", Tenants links open the repository, Health separates the shared worker from the tenant. W1 to W8 built and live on the owner's Mac. Not run on the owner's stack: merged, live check pending (`docs/live-checks/W9-ui-validation-fixes.md`).
+- Last done: W9 first part (owner validation, 2026-12-03): the landing page `/` lists every tenant (`GET /api/v1/overview`), headings and tab titles name the tenant, a quiet tenant says where the work is, worker events show their role instead of "owner", Tenants links open the repository, Health separates the shared worker from the tenant. W8 live check passed for Overview, one task and Tenants (`docs/live-checks/W8-read-only-ui.md`); the other eight screens ran on fixtures only (`docs/live-checks/W8b-ui-other-screens.md`). W9 is merged, live check pending (`docs/live-checks/W9-ui-validation-fixes.md`).
 - Next: W9 second part (cost labelled as an API-price estimate, Spend per tenant, task page links and totals, readable Activity, running version), then the proposed items in this folder.
 - Open: none for the owner.
 

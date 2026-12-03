@@ -74,14 +74,18 @@ check "the twin holds the seeded repository" twin_has rev-parse --verify main
 echo "stack-smoke: one task"
 door() { compose exec -T nightshift nightshift "$@"; }
 task_id=
+# check runs its command in a subshell, so the task number is read from a file it leaves.
+added=$(mktemp)
 add_task() {
   local out
   out=$(door task add example-ci "Add a CI smoke guide") || { echo "$out"; return 1; }
   echo "$out"
-  task_id=$(sed -n 's/^queued task #\([0-9][0-9]*\) .*/\1/p' <<<"$out")
-  [[ -n $task_id ]]
+  sed -n 's/^queued task #\([0-9][0-9]*\) .*/\1/p' <<<"$out" >"$added"
+  [[ -s $added ]]
 }
 check "the door CLI adds a task" add_task
+task_id=$(cat "$added")
+rm -f "$added"
 
 # wait_state <state> <seconds>: the task's timeline says it moved to the state.
 wait_state() {

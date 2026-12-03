@@ -88,6 +88,7 @@ func work(args []string, stderr io.Writer) int {
 		// The worker's defaults; a role's limits and a tenant's budget.run go over them (ADR 0019).
 		Supervise: supervise.Policy{StallAfter: *stall, RepeatLimit: *repeat},
 	}
+	r.Drain = drainOnSignal(ctx, log)
 	if *toolchainURL != "" {
 		r.Installer = toolchain.Client{URL: *toolchainURL, Token: strings.TrimSpace(token)}
 	}
@@ -102,6 +103,24 @@ func work(args []string, stderr io.Writer) int {
 		return exitFailure
 	}
 	return exitOK
+}
+
+// drainOnSignal closes the returned channel on SIGUSR1: the worker finishes its job and claims no
+// more (runner.Runner.Drain). The goroutine ends with ctx.
+func drainOnSignal(ctx context.Context, log *slog.Logger) <-chan struct{} {
+	usr1 := make(chan os.Signal, 1)
+	signal.Notify(usr1, syscall.SIGUSR1)
+	drain := make(chan struct{})
+	go func() {
+		defer signal.Stop(usr1)
+		select {
+		case <-usr1:
+			log.InfoContext(ctx, "worker draining: the running job finishes, no new job is claimed")
+			close(drain)
+		case <-ctx.Done():
+		}
+	}()
+	return drain
 }
 
 // harnessFor maps a job's harness to an adapter. Roles keep the same explicit tool list

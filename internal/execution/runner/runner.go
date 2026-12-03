@@ -82,6 +82,24 @@ type Runner struct {
 	Wait      time.Duration
 	Heartbeat time.Duration // zero means 30 seconds
 	Log       *slog.Logger
+	// Drain, once closed, lets the running job finish and stops claiming new ones; the loop then
+	// logs DrainedMsg and waits for ctx. An upgrade drains the old worker before the new one
+	// starts, so no job is cut off (ADR 0036). Nil never drains.
+	Drain <-chan struct{}
+}
+
+// DrainedMsg is the log message of a drained worker: no job runs and none will be claimed.
+// scripts/stable.sh waits for it.
+const DrainedMsg = "worker drained"
+
+// draining reports whether Drain is closed.
+func (r *Runner) draining() bool {
+	select {
+	case <-r.Drain:
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *Runner) log() *slog.Logger {
@@ -91,11 +109,16 @@ func (r *Runner) log() *slog.Logger {
 	return slog.Default()
 }
 
-// Loop runs jobs until ctx ends. A failure of one job never stops the loop; a failure of
+// Loop runs jobs until ctx ends or Drain closes. A failure of one job never stops the loop; a failure of
 // the jobs API is retried after a pause.
 func (r *Runner) Loop(ctx context.Context) error {
 	r.sweep(ctx)
 	for ctx.Err() == nil {
+		if r.draining() {
+			r.log().InfoContext(ctx, DrainedMsg, "worker", r.WorkerID)
+			<-ctx.Done()
+			return nil
+		}
 		ran, err := r.RunOne(ctx)
 		if err != nil {
 			r.log().ErrorContext(ctx, "runner", "error", err)
@@ -103,6 +126,7 @@ func (r *Runner) Loop(ctx context.Context) error {
 		if err != nil || !ran {
 			select {
 			case <-ctx.Done():
+			case <-r.Drain:
 			case <-time.After(pause(err)):
 			}
 		}
@@ -157,8 +181,11 @@ const DeliverTimeout = 30 * time.Second
 
 // RunOne claims a job and runs it. It reports false when no job arrived.
 func (r *Runner) RunOne(ctx context.Context) (bool, error) {
-	claim, err := r.Jobs.Claim(ctx, r.WorkerID, r.Wait)
+	claim, err := r.claim(ctx)
 	if err != nil {
+		if r.draining() && ctx.Err() == nil {
+			return false, nil // the drain ended the wait for a job
+		}
 		return false, fmt.Errorf("runner: claim: %w", err)
 	}
 	if claim.JobID == "" {
@@ -178,6 +205,23 @@ func (r *Runner) RunOne(ctx context.Context) (bool, error) {
 		return true, fmt.Errorf("runner: complete job %s: %w", claim.JobID, err)
 	}
 	return true, nil
+}
+
+// claim waits for a job; a drain ends the wait, so a drained worker takes no job that arrives
+// during it. The job itself runs on ctx, which the drain does not end.
+func (r *Runner) claim(ctx context.Context) (jobsapi.ClaimResponse, error) {
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-r.Drain:
+			cancel()
+		case <-stop:
+		}
+	}()
+	return r.Jobs.Claim(cctx, r.WorkerID, r.Wait)
 }
 
 // execute never fails: whatever goes wrong becomes an "error" completion and its reason event,

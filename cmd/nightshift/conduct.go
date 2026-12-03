@@ -72,7 +72,7 @@ func startConductor(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, p
 	if d.Repos == "" {
 		return nil
 	}
-	access, err := githubAccessFor(sec, inst.Tenants)
+	access, err := githubAccessFor(sec, inst.Tenants, inst.CodeHost)
 	if err != nil {
 		return err
 	}
@@ -122,7 +122,7 @@ func startConductor(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, p
 			Pool: pool, Mover: &flow.Mover{Pool: pool}, Roles: roles, Git: git, Forge: forge,
 			Router:       &routing.Router{Pool: pool, Providers: inst.Providers, CreditPools: inst.Pools, Chains: t.Providers, MaxWait: maxWait(t)},
 			ChatLanguage: t.Language.Chat, Fallback: t.OnLimit.Fallback, Run: t.Budget.Run, RoleRuns: t.Roles,
-			Remote: func(repo string) string { return "https://github.com/" + repo + ".git" },
+			Remote: inst.CodeHost.Remote,
 			Auth:   access.git, ArtifactDir: d.Artifacts,
 			Identity:  trustedgit.Identity{Name: "nightshift", Email: "nightshift@users.noreply.github.com"},
 			Validator: val, Roll: rollDice, Standards: os.DirFS(d.Standards), Outbox: d.Outbox, Log: log,

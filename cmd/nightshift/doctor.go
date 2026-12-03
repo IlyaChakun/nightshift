@@ -72,7 +72,7 @@ func serviceChecks(dir string, sec config.Secrets) ([]onboard.Check, func()) {
 	if loadErr != nil {
 		return checks, closeBook
 	}
-	access, accessErr := githubAccessFor(sec, inst.Tenants)
+	access, accessErr := githubAccessFor(sec, inst.Tenants, inst.CodeHost)
 	checks = append(checks, onboard.Check{Name: "code host credential", Fix: "docs/setup.md section 5", Run: func(context.Context) (string, error) {
 		return codeHostCredential(access, accessErr, inst.Tenants)
 	}})

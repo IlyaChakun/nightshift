@@ -26,12 +26,22 @@
         "embedder": { "type": "string", "minLength": 1, "description": "Name of the provider that makes embeddings. Unset: no embeddings and no extra egress." }
       }
     },
+    "code_host": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the code host lives. Unset: github.com. One forge serves every tenant of the instance. https is required, except for a single-label host (a compose service name on an internal network), so a token never travels in clear text to the internet.",
+      "properties": {
+        "api_url": { "$ref": "#/$defs/forgeURL", "description": "Base URL of the REST API, default https://api.github.com." },
+        "git_url": { "$ref": "#/$defs/forgeURL", "description": "Base URL of Git remotes (<git_url>/<owner>/<repo>.git), default https://github.com." }
+      }
+    },
     "registry_mirrors": {
       "type": "object",
       "additionalProperties": { "type": "string", "format": "uri" }
     }
   },
   "$defs": {
+    "forgeURL": { "type": "string", "pattern": "^(https://[a-z0-9.-]+(:[0-9]+)?|http://[a-z0-9-]+(:[0-9]+)?)(/[A-Za-z0-9._~/-]*)?$" },
     "host": { "type": "string", "pattern": "^(\\*\\.)?[a-z0-9.-]+\\.[a-z]{2,}$" }
   }
 }

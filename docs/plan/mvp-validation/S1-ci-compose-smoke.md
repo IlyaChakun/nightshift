@@ -22,6 +22,6 @@ Read from the code on `main` be62f20: the code host's twin (`internal/adapters/g
 - **S1d. Previews.** `compose-local` from the CI stack with `egress-preview`. Targets: `P6a`, `P6d`, `V2`.
 - Not in CI by design: `V1-*` and `J13`, `J14` (they run `deploy/upgrade.sh` on the Mac's development stack); `C14` and `J12` need real toolchain installs through the egress allowlist.
 
-S1a-1 built (the twin as a process): `fake.NewServer`, `GitRoot` with Git smart HTTP, real merge and push commits, and `nightshift twin github` in a `-tags twins` build; `make test` runs its T6 test (`TestTwinGitHubServesTheServicesClients`). Git is served with `git upload-pack|receive-pack --stateless-rpc`, so the twin image needs only `git`, not `git-http-backend` (Alpine's package split was not checked). S1a-2 (`code_host` keys) is next.
+S1a-1 built (the twin as a process): `fake.NewServer`, `GitRoot` with Git smart HTTP, real merge and push commits, and `nightshift twin github` in a `-tags twins` build; `make test` runs its T6 test (`TestTwinGitHubServesTheServicesClients`). Git is served with `git upload-pack|receive-pack --stateless-rpc`, so the twin image needs only `git`, not `git-http-backend` (Alpine's package split was not checked). S1a-2 built: `code_host.api_url`/`git_url` in `instance.yaml` reach the forge client, the App, the conductor's remotes and `tenant init --config`; token path only. S1b is next.
 
 Each PR moves its targets to `Where: ci` only after the job ran them green; the count in [`live-checks.md`](../live-checks.md) follows.

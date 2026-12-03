@@ -172,3 +172,46 @@ func TestMonthlyPoolsDistinguishZeroFiniteAndUncapped(t *testing.T) {
 		t.Fatalf("undefined pool: %v", err)
 	}
 }
+
+func TestCodeHostDefaultsAndRules(t *testing.T) {
+	t.Parallel()
+	var zero CodeHost
+	if zero.API() != "https://api.github.com" || zero.Remote("o/r") != "https://github.com/o/r.git" {
+		t.Fatalf("defaults: %q, %q", zero.API(), zero.Remote("o/r"))
+	}
+	ch := CodeHost{APIURL: "http://twin:8080/", GitURL: "http://twin:8080"}
+	if ch.API() != "http://twin:8080" || ch.Remote("o/r") != "http://twin:8080/o/r.git" {
+		t.Fatalf("custom: %q, %q", ch.API(), ch.Remote("o/r"))
+	}
+	for _, tc := range []struct {
+		name, block string
+		ok          bool
+	}{
+		{"https host", "api_url: https://forge.example.com/api/v3\n  git_url: https://forge.example.com", true},
+		{"compose service over http", "api_url: http://twin:8080\n  git_url: http://twin:8080", true},
+		{"public host over http", "api_url: http://forge.example.com", false},
+		{"ip over http", "git_url: http://10.0.0.5:8080", false},
+		{"not a url", "api_url: ftp://twin", false},
+		{"unknown key", "token: x", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := instanceDir(t, "personal", "example-solo")
+			path := filepath.Join(dir, "instance.yaml")
+			raw, err := os.ReadFile(path) //nolint:gosec // test fixture
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, append(raw, []byte("code_host:\n  "+tc.block+"\n")...), 0o600); err != nil { //nolint:gosec // test temp dir
+				t.Fatal(err)
+			}
+			inst, err := LoadInstance(NewValidator(), dir)
+			if (err == nil) != tc.ok {
+				t.Fatalf("ok=%v, got %v", tc.ok, err)
+			}
+			if tc.ok && inst.CodeHost.APIURL == "" && inst.CodeHost.GitURL == "" {
+				t.Fatalf("code_host not read: %+v", inst.CodeHost)
+			}
+		})
+	}
+}

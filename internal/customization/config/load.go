@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -19,9 +20,31 @@ type Instance struct {
 	Name        string              `yaml:"name"`
 	TrustDomain string              `yaml:"trust_domain"`
 	Search      Search              `yaml:"search"`
+	CodeHost    CodeHost            `yaml:"code_host"`
 	Pools       CreditPools         `yaml:"-"`
 	Providers   map[string]Provider `yaml:"-"`
 	Tenants     map[string]Tenant   `yaml:"-"`
+}
+
+// Default code host: the public GitHub.
+const (
+	DefaultAPIURL = "https://api.github.com"
+	DefaultGitURL = "https://github.com"
+)
+
+// CodeHost names the forge of the instance. The zero value is github.com. The schema requires
+// https, except for a single-label host (schemas/instance.json).
+type CodeHost struct {
+	APIURL string `yaml:"api_url"`
+	GitURL string `yaml:"git_url"`
+}
+
+// API is the base URL of the REST API, without a trailing slash.
+func (c CodeHost) API() string { return strings.TrimRight(cmp.Or(c.APIURL, DefaultAPIURL), "/") }
+
+// Remote is the Git remote of owner/name.
+func (c CodeHost) Remote(repo string) string {
+	return strings.TrimRight(cmp.Or(c.GitURL, DefaultGitURL), "/") + "/" + repo + ".git"
 }
 
 // Search configures knowledge search (design section 13). The zero value is full text only.

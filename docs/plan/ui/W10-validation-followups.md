@@ -7,7 +7,7 @@ Source: the owner's user-view validation of the UI, 2026-12-03 (`/mnt/project-fi
 Done when: the owner has used the app on real data and each item below is merged or dropped. Each item ends with a browser walk of the screen on the real instance, as in `docs/live-checks/W9-ui-validation-fixes.md`.
 
 - [ ] W10a. `feat(ui): Activity and the task log, one line per job` — "builder ran 4 min on claude-sonnet-5-5, $0.86, opened PR #40", setup, turn and check folded under it, payloads as sentences, rows of one task grouped under one title.
-- [ ] W10b. `feat(ui): Decisions render the digest` — bold, lists and links instead of Slack markup, headed "Snapshot from <time>"; a pull request shown as a link or not at all.
+- [ ] W10b. `feat(ui): Decisions render the digest` — bold, lists and links instead of Slack markup, headed "Snapshot from" plus its time; a pull request shown as a link or not at all.
 - [ ] W10c. `feat(ui): tenant documents` — a tenant declares where its plan, status and live checks are (pack or config field); Tenants links them and hides what is not declared.
 - [ ] W10d. `fix(build): stamp the running tag` — the stable instance reports `dev` because the build is not given `VERSION`; pass the tag and commit so the header shows them.
 - [ ] W10e. `feat(ui): Agents show the effective model per role` — Builder and Reader show the model they ran on; Lead's access worded as what it is.

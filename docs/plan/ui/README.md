@@ -6,8 +6,8 @@ Done when: on the owner's Mac, `docker compose --profile ui up -d` serves the ap
 
 ## Status
 
-- Last done: W8 built: the `ui` image (Node build stage, then pinned unprivileged nginx), the `ui` compose profile on `127.0.0.1:3100`, `--ui-host` so the read API binds on the internal `readapi` network, `ui_token`, `pg_readapi_password` and `readapi_url` in `init-secrets.sh` and `docs/secrets.md`, the role's login set by `migrate`, a runbook section, a compose test (loopback port, internal network, no worker access, GET and HEAD only) and `scripts/ui-image-check.sh`, which CI runs on a real engine (static files, 405, token added). Not run on the owner's stack: merged, live check pending (`docs/live-checks/W8-read-only-ui.md`).
-- Next: the live check on the Mac after a stable upgrade, then the owner looks at the app.
+- Last done: W8 live check passed on `factory-stable-2026-12-03.3` for Overview, one task and Tenants: the Done criterion's tenants, timeline, Lead prompt and 405 hold (`docs/live-checks/W8-read-only-ui.md`). The other eight screens have run on fixtures only (`docs/live-checks/W8b-ui-other-screens.md`).
+- Next: the owner uses the app; items wait for what they ask for (see "Later"). The W8b live check stays open.
 - Open: none for the owner.
 
 ## Rules for this stream

@@ -580,10 +580,13 @@ func TestUIProxyPassesOnlyGet(t *testing.T) {
 			t.Errorf("ui/nginx.conf lacks %q", want)
 		}
 	}
-	for _, m := range regexp.MustCompile(`proxy_pass\s+(\S+);`).FindAllStringSubmatch(text, -1) {
+	for _, m := range regexp.MustCompile(`set\s+\$\w+\s+(\S+);`).FindAllStringSubmatch(text, -1) {
 		if m[1] != "http://nightshift-readapi:8099" {
-			t.Errorf("ui/nginx.conf forwards to %s; only the read API is allowed", m[1])
+			t.Errorf("ui/nginx.conf sets an upstream %s; only the read API is allowed", m[1])
 		}
+	}
+	if got := regexp.MustCompile(`proxy_pass\s+(\S+);`).FindAllStringSubmatch(text, -1); len(got) != 1 || got[0][1] != "$readapi" {
+		t.Errorf("ui/nginx.conf must have one proxy_pass, to the variable that names the read API: %v", got)
 	}
 	if strings.Contains(text, "Bearer ") {
 		t.Error("ui/nginx.conf holds a token; start.sh writes it at run time")

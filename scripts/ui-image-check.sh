@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 net=ns-ui-check-$$
 tmp=$(mktemp -d)
 cleanup() {
-  docker rm -f "$net-ui" "$net-api" >/dev/null 2>&1 || true
+  docker rm -f "$net-ui" "$net-api" "$net-filler" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
@@ -23,9 +23,12 @@ printf '%s' "$token" >"$tmp/ui_token"
 chmod 0444 "$tmp/ui_token"
 
 docker network create "$net" >/dev/null
-docker run -d --name "$net-api" --network "$net" --network-alias nightshift-readapi \
-  nightshift-ui-check-build node -e \
-  "require('http').createServer((q,r)=>r.end('auth='+(q.headers.authorization||'none')+' method='+q.method)).listen(8099)" >/dev/null
+start_api() {
+  docker run -d --name "$net-api" --network "$net" --network-alias nightshift-readapi \
+    nightshift-ui-check-build node -e \
+    "require('http').createServer((q,r)=>r.end('auth='+(q.headers.authorization||'none')+' method='+q.method)).listen(8099)" >/dev/null
+}
+start_api
 docker run -d --name "$net-ui" --network "$net" --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true --tmpfs /tmp --user 10001 \
   -v "$tmp/ui_token:/run/secrets/ui_token:ro" -p 127.0.0.1:18080:8080 nightshift-ui-check >/dev/null
@@ -53,5 +56,17 @@ for m in POST PUT PATCH DELETE; do
   check "$m /api/ is 405" test "$(code -X "$m" "$url/api/v1/tenants")" = 405
   check "$m / is 405" test "$(code -X "$m" "$url/")" = 405
 done
+# A recreated nightshift gets a new address; the proxy must find it again without a restart.
+docker rm -f "$net-api" >/dev/null
+docker run -d --name "$net-filler" --network "$net" nightshift-ui-check-build sleep 60 >/dev/null # takes the freed address
+start_api
+again() {
+  for _ in $(seq 1 20); do
+    [ "$(curl -s "$url/api/v1/tenants")" = "auth=Bearer $token method=GET" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+check "the proxy follows a recreated API" again
 check "HEAD is allowed" test "$(code -I "$url/")" = 200
 exit "$fail"

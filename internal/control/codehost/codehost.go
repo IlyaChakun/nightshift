@@ -67,6 +67,10 @@ type PRState struct {
 	MergeSHA string `json:"merge_sha,omitempty"`
 	// MergedBy is the login that merged the pull request, when the code host says.
 	MergedBy string `json:"merged_by,omitempty"`
+	// Conflicting says the code host found that the head does not merge cleanly into the base
+	// branch. GitHub then runs no pull_request workflow, so CI never reports on the head. False
+	// while the code host has not computed it yet.
+	Conflicting bool `json:"conflicting,omitempty"`
 }
 
 // CommitStatus is a status on a commit; State is pending, success or failure.

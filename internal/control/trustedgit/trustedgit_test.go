@@ -3,6 +3,7 @@ package trustedgit_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -799,5 +800,54 @@ func TestZeroGitFailsWithAnError(t *testing.T) {
 	}
 	if err := g.ConvertMirrors(t.Context()); err == nil || !strings.Contains(err.Error(), "no repos directory") {
 		t.Errorf("ConvertMirrors: %v", err)
+	}
+}
+
+// A branch left behind by its base carries its change to the current base: applied three-way,
+// a line both changed gets conflict markers for the agent, a file only the branch changed
+// applies cleanly (market-brain task 1068, 2026-12-04).
+func TestBranchChangeMovesOntoTheCurrentBase(t *testing.T) {
+	t.Parallel()
+	up, _ := origin(t)
+	g := &trustedgit.Git{Dir: t.TempDir(), Guard: guard(t)}
+	ctx := t.Context()
+	sh(t, up, "checkout", "-q", "-b", "ns/3")
+	commitFile(t, up, "notes.md", "from the task\n")
+	commitFile(t, up, "own.txt", "only the task\n")
+	sh(t, up, "checkout", "-q", "main")
+	commitFile(t, up, "notes.md", "from the sibling\n")
+	mirror, err := g.EnsureMirror(ctx, "example/app", up, trustedgit.Auth{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch, both, err := g.BranchChange(ctx, mirror, "main", "ns/3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(both, []string{"notes.md"}) {
+		t.Fatalf("both changed %v, want [notes.md]", both)
+	}
+	if !strings.Contains(string(patch), "+from the task") || strings.Contains(string(patch), "from the sibling") {
+		t.Fatalf("the patch is not the branch's own change: %s", patch)
+	}
+
+	work := filepath.Join(t.TempDir(), "w")
+	sh(t, filepath.Dir(work), "clone", "-q", up, work)
+	if err := g.Apply(ctx, work, patch); err == nil {
+		t.Fatal("a conflicting patch applied without three-way")
+	}
+	conflicts, err := g.ApplyWithConflicts(ctx, work, patch)
+	if err != nil || !slices.Equal(conflicts, []string{"notes.md"}) {
+		t.Fatalf("conflicts %v, %v; want [notes.md]", conflicts, err)
+	}
+	notes, _ := fs.ReadFile(os.DirFS(work), "notes.md")
+	if !strings.Contains(string(notes), "<<<<<<<") || !strings.Contains(string(notes), "from the task") || !strings.Contains(string(notes), "from the sibling") {
+		t.Fatalf("notes.md lacks the conflict: %s", notes)
+	}
+	if own, _ := fs.ReadFile(os.DirFS(work), "own.txt"); string(own) != "only the task\n" {
+		t.Fatalf("own.txt = %q", own)
+	}
+	if _, _, err := g.BranchChange(ctx, mirror, "main", "../x"); err == nil {
+		t.Error("a bad branch was accepted")
 	}
 }

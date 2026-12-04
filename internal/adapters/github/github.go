@@ -213,7 +213,13 @@ type pullDoc struct {
 	MergedBy       *struct {
 		Login string `json:"login"`
 	} `json:"merged_by"`
-	Head struct {
+	// MergeableState is "dirty" when the head conflicts with the base; GitHub computes it in the
+	// background and answers "unknown" until then.
+	MergeableState string `json:"mergeable_state"`
+	// Mergeable is false when the head does not merge cleanly into the base, also for a draft,
+	// whose mergeable_state may say "draft" instead of "dirty"; null while GitHub computes it.
+	Mergeable *bool `json:"mergeable"`
+	Head      struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
 }
@@ -280,7 +286,7 @@ func (c *Client) PRState(ctx context.Context, ref codehost.PRRef) (codehost.PRSt
 		state = "merged"
 	}
 	ref.HeadSHA = d.Head.SHA
-	st := codehost.PRState{Ref: ref, State: state, Draft: d.Draft, URL: d.HTMLURL, Merged: d.Merged, MergeSHA: d.MergeCommitSHA}
+	st := codehost.PRState{Ref: ref, State: state, Draft: d.Draft, URL: d.HTMLURL, Merged: d.Merged, MergeSHA: d.MergeCommitSHA, Conflicting: d.MergeableState == "dirty" || (d.Mergeable != nil && !*d.Mergeable)}
 	if d.MergedBy != nil {
 		st.MergedBy = d.MergedBy.Login
 	}

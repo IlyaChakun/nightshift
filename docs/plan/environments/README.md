@@ -1,0 +1,39 @@
+# Stream — tenant environments, promotion and deploy credentials
+
+Owned by the session working on this stream; another session proposes an item as a new file here. Rules and limits: `docs/plan.md`. Source: the owner, 2026-12-04: the factory owns merge and deploy per tenant, each tenant with its own environments, deploys without a model, an agent only for the deploy strategy and for a failed deploy, a person's button for production, a screen that shows what runs where. Decision: ADR 0037; design section 17, "Environments and promotion" and "Deploy credentials".
+
+Done when: on the owner's Mac a real tenant with one `local` environment gets a merged change deployed with no model call, a deliberately broken deploy opens a task that carries the masked log, and the UI shows the live revision of that environment (stage 1). Stage 2 is done when a second, remote environment of a tenant is promoted by a person's button and a deploy job of one environment is shown unable to read another's secret or reach another's host.
+
+## Status
+
+- State: proposed. Nothing is built; the owner has not agreed to start (`docs/decisions.md`, question 26).
+- Built before this stream and reused: the `Deployer` interface, `compose-local`, the deployer service, the deploy step journal, the automatic rollback and revert, the production button (phase 6).
+- Next: E1, after the owner's answer.
+- Not verified: whether the first real tenant declares a release target today; its repository was not read.
+
+## Rules for this stream
+
+- Stage 1 adds no secret, no egress host and no account. Stage 2 starts only with a tenant that needs a remote environment, and each secret and host goes to the owner first.
+- No tenant, platform or vendor name in the core; a platform is an adapter under `internal/adapters/deploy/`.
+- A deploy step calls no model. A test fails if a deploy step can reach a harness.
+- One item, one PR, under ~400 changed lines, each with its live check under `docs/live-checks/`.
+
+## Items
+
+Stage 1, local only:
+
+- [ ] E1. `feat(schema): environments in the tenant and the project` — `environments` in `schemas/tenant.json` (name, order, `promote`, `production`, secret names, hosts) and a target per environment in `schemas/project.json`; today's `capabilities.release` reads as one environment; `config validate` refuses an environment the tenant does not list, `production` with `promote: auto`, and a secret name or host outside the tenant's list; T1. Skill `change-schema`.
+- [ ] E2. `feat(deploy): operations name their environment` — the environment in `deployapi.EnvRef` and in `Release` and `Rollback`; a `deployments` table (tenant, environment, revision, previous, decision, result, times) beside the step journal; `compose-local` projects named per environment; T1 contract tests on the twin, T2. Skill `add-migration`.
+- [ ] E3. `feat(dispatch): promotion along the environments` — after the merge, deploy and smoke each `auto` environment in order; at a `button` environment one card bound to revision and environment; the first deploy to a new environment waits for the button; a failure on a later environment rolls it back and holds promotions; T4 scenario `deploy-promote` on the twins.
+- [ ] E4. `feat(dispatch): a failed deploy becomes a task with its log` — a masked excerpt of the deploy output on the finding (as J16 does for CI logs); a platform failure after three attempts goes to Lead with the same log; T4.
+- [ ] E5. `feat(readapi,ui): what runs where` — one read route and one screen per tenant: environment, live revision, since when, promoted by, revision before, last smoke; no button; contract and Playwright tests as the UI stream requires.
+- [ ] E6. `docs(skills): the deploy strategy task` — a Lead skill for "add an environment": the spec names target, recipe, health check, rollback, secret names and hosts; deploy recipe paths are `critical` in the default blast radius; `tenant doctor` checks each environment's target and recipe; T1, T3.
+- [ ] E7. Live check on the Mac: stage 1's Done criterion on a real tenant (the Mac thread runs it).
+
+Stage 2, the first remote environment (each needs the owner: a secret and a host):
+
+- [ ] E8. `feat(deploy): a deploy job per environment` — a one-off container with one environment's secret files and a deploy egress list of that environment's hosts; `SecretSource` with the `file` source; `events` rows with secret names, never values; T6 escape tests: another environment's secret, another host, a value in the output.
+- [ ] E9. The first remote adapter, chosen by the tenant's target: `compose-ssh`, or the delegated one that starts the tenant's CI deploy and reads its result (question 27).
+- [ ] E10. `feat(doctor): secret hygiene` — names and age per environment, a warning after three months, the same value in two environments refused; `docs/secrets.md` and the runbook say how a person adds, rotates and revokes one.
+
+Later, with a tenant that needs it: an external secret store or short-lived credentials as a `SecretSource`; a rollback a person starts (design section 23).

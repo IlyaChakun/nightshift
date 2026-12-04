@@ -21,6 +21,8 @@ irreversible is never taken that way.
 | 21 | Project threads: hand off near ~200k tokens of context (not ~250k; a fresh thread starts near ~93k), and routine threads (relays, status, docs-only PRs, Mac briefs) on Sonnet 5.5 | Yes | yes | 2026-11-26 |
 | 22 | A write boundary for Verifier review jobs that does not depend on the CLI's tool settings: a read-only worktree mount and a private HOME and temporary directory per job (ADR 0029 covers acceptance jobs only) | Plan it as a follow-up item | yes | 2026-11-28 |
 | 24 | A fourth button "Review as is" on the Decision needed card of an escalated task with an open pull request: mark it ready and move the task to `human_review`, so the owner judges the change past the Verifier's objection (market-brain #1030 stayed a draft). It touches the review gate | Not yet: the card now says "(draft)"; add the button only if the owner wants it | yes | 2026-11-29 |
+| 26 | Start building tenant environments, stage 1: only a local environment, deploys without a model, a failed deploy opens a task, a screen of what runs where (ADR 0037, `docs/plan/environments/README.md`). It needs no secret, host or account; it costs build work | Yes, stage 1 only; stage 2 waits for a tenant with a remote environment | yes | 2026-12-04 |
+| 27 | Where a deploy credential lives when the first remote environment comes: with the tenant's CI or GitOps agent where the target has one (the factory holds nothing; starting a CI deploy needs the GitHub App's Actions write permission), else as a file per environment on the instance, read only by that environment's deploy job | That order; each secret and host still asked one by one | yes | 2026-12-04 |
 
 ## Taken
 

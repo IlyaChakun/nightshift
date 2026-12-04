@@ -119,6 +119,14 @@ Google design docs, Nygard ADRs, MADR, the SRE postmortem chapter, Diátaxis, an
 
 Report: `docs/research/harness-value.md`. No outside page read. It reuses the entries above: Symphony (Linear as the state machine, not taken), Sortie and Cyrus (tracker adapters), LangMem, mem0, Zep and Letta (memory types). We keep the book as task memory and a tracker as an optional projection; Linear's current agent features are unverified.
 
+### Deploy credentials and environments (checked 2026-12-04)
+
+GitHub environments and OIDC, Vault and OpenBao, SOPS, Flux, Argo CD: `docs/research/deploy-credentials.md`.
+
+- We take: secrets that belong to one environment and are released by its approval; a target that pulls from git as the first choice.
+- We do not take: a secret store service or our own OIDC issuer now.
+- Influenced: ADR 0037, design section 17, plan stream `environments`.
+
 ## Mentioned, not researched
 
 - [Clio](https://arxiv.org/abs/2412.13678): cited in ADR 0016; only its title was opened.

@@ -87,6 +87,39 @@ The core knows one small interface, `Deployer` in `internal/execution/deployapi`
 - **`compose-local` and the Docker engine.** Engine access is root-equivalent. Before the render the deployer refuses `include`, `extends` of another file, `label_file`, a key whose YAML tag hides its name, a recipe in a linked directory and a `.env` linked out of the checkout. It renders the recipe (`docker compose config`) and accepts only allowlisted keys, then refuses privileged mode, host network, PID or IPC, added capabilities, devices, bind mounts outside the checkout or writable, env files outside the checkout, the Docker socket, and foreign networks or volumes. It binds ports to loopback, gives every service a limit (the tenant's, else 1 CPU, 1g, 256 processes), refuses more than 16g or 4096 processes, and isolates the stack's network. A preview comes up only after Verifier's review and green checks (section 7); Verifier reaches it through `egress-preview` by the exact name `<project>.preview.internal` for its lifetime: the deployer attaches only the entry service to the instance's `preview` network under that name, and the URL a job gets is that name and the container port; the loopback port stays for a person on the machine. A `preview` network and its hosts in egress were approved by the owner on 2026-11-25 (ADR 0028).
 - **Tests.** T1 contract tests on `deploy/fake`; a T4 scenario of preview, acceptance, release, failed smoke and automatic rollback; T6 recipe-lint refusals; `compose-local` on a real engine in CI (L3) and in the drill on the owner's Mac.
 
+### Environments and promotion
+
+A tenant deploys to named environments in the order it sets: one project has only `local`, another `local`, `dev`, `pilot` and `prod` (ADR 0037). A deploy is code and costs no model tokens; an agent designs the deploy of an environment once and comes back only when one fails. Built: one production target per project (`capabilities.release`), which reads as a single environment. The rest is the plan stream `docs/plan/environments/README.md`.
+
+```mermaid
+flowchart LR
+  M[merge to main] --> A[deploy to the next environment]
+  A --> S{smoke}
+  S -- ok, next is auto --> A
+  S -- ok, next is button --> C[card: Promote or Hold]
+  C -- person presses Promote --> A
+  S -- failed --> R[roll this environment back]
+  R --> T[task with the masked log]
+```
+
+- **Two layers.** `tenant.yaml`, which the instance owner keeps, lists the environments: name, order, `promote: auto | button`, `production`, the secret names and the exact hosts each may use. `project.yaml` gives each one a deploy target (`kind` and recipe). A project cannot add an environment, a secret name or a host, or turn a button into `auto` (the layer rules above).
+- **Promotion.** A deployment is a revision of `main` on one environment, journaled in the book with the revision it replaced, the decision and the result. After the merge the conductor deploys to the first environment, runs smoke and goes on along the `auto` environments. At a `button` environment it posts a card (revision, the tasks in it, the evidence from the environment before) and waits; the decision is bound to revision and environment. `production: true` is always `button`, with no SLA and no `off`; the first deploy to a new environment is `button` too.
+- **Where the agent works.** Adding an environment is a task: Lead's spec names the target, recipe, health check, rollback, secret names and hosts; Builder writes the recipe and the smoke check through the gates. Deploy recipes are blast radius `critical`, so the owner reviews each change.
+- **A failed deploy.** On the first environment a failed smoke rolls back and reverts as section 7 says. On a later one the conductor rolls that environment back, holds the tenant's promotions and opens a task with the masked deploy log; the environments before keep the revision. A platform failure (host unreachable, credential refused) is retried three times, then goes to Lead with the same log: it proposes a fix as a pull request or names what the owner must do.
+- **What a person sees.** The read-only UI shows, per tenant and environment, the live revision, since when, who promoted it, the revision before and the last smoke result. Buttons stay in chat.
+
+### Deploy credentials
+
+No agent and no worker ever holds a deploy credential; the core passes secret names, never values (section 16, ADR 0037).
+
+- **Order of preference.** First none: `compose-local`, or a target that pulls from git, where release is a merge and a tag. Then delegated: the tenant's CI or GitOps agent holds the credential, the factory starts the run and reads the result, and the code host's own reviewers are a second gate. Last factory-held: one file per secret per environment under `deploy/secrets/tenants/<name>/`, for `compose-ssh`, `kubernetes` and `script`.
+- **Who reads a factory-held secret.** Only a deploy job: a one-off container per operation, started by the deployer, with one environment's files mounted read-only and a network path to that environment's hosts only, through a deploy egress list. A job for a `button` environment starts only with a recorded decision for that revision.
+- **The recipe runs beside the credential.** So it is read from `main` only and changes under the owner's review. A declarative adapter uses the credential in factory code and treats the recipe as linted data; `script` hands it to project code and stays the escape hatch.
+- **Least rights at the target.** The owner creates a credential that can deploy that one environment and nothing else; no credential serves two environments, and `tenant doctor` refuses the same value in two.
+- **Audit and revocation.** Each deploy job writes tenant, environment, revision, secret names, decision and result to `events`; output is masked. Deleting the file stops the next job; the credential is then revoked at the target. `doctor` lists names and age and warns after three months.
+- **Other sources.** Files sit behind a small `SecretSource` interface; an external store or short-lived credentials join with the first tenant that needs them (section 23).
+- **The owner decides** each secret and each host (`AGENTS.md`, "Ask before you do it"). A local environment needs neither.
+
 ### Connecting a new project from scratch
 
 1. **Instance** by trust domain: personal → `personal`, company → `work`. Onboarding works on one tenant and never reads another instance's projects.

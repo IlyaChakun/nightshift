@@ -1,0 +1,21 @@
+# a failed deploy becomes a task with its log (design section 17, "Environments and promotion";
+# plan item E4): local takes the merge, dev fails its smoke and is rolled back, local keeps the
+# revision, and the factory opens a task whose text carries the deploy output. No model runs for
+# the deploy itself.
+given:
+  tenant: example-solo
+  review_mode: all
+  deploy:
+    environments:
+      - { name: local, promote: auto, held: true }
+      - { name: dev, promote: auto, held: true, smoke: "GET /health answered 500: database migration 0042 failed" }
+steps:
+  - chat: { channel: planning, user: owner, text: "Add CSV export" }
+  - agent: { role: lead, result: fixtures/lead-spec.json }
+  - click: { card: spec, action: approve }
+  - agent: { role: builder, patch: fixtures/csv-export.patch, result: fixtures/builder-done.json }
+  - ci: { status: success }
+  - agent: { role: verifier, result: { verdict: pass, summary: "Spec met, hidden scenarios pass." } }
+  - github_review: { state: approved }
+  - click: { card: deploy, action: merge }
+  - expect: { state: released, environments: { local: merge, dev: previous }, followup: "database migration 0042 failed" }

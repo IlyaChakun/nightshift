@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -39,6 +41,11 @@ func (c *Conductor) PromoteMerge(ctx context.Context, t config.Tenant, repo stri
 	job := deploy.Job{Tenant: t.Name, TaskID: taskID, Rev: deployapi.Revision(mergeSHA)}
 	res, err := deploy.Promote(ctx, job, stages)
 	if err != nil {
+		return deploy.ReleaseResult{}, false, err
+	}
+	// The task for a failed deploy must open: an error goes back to the train, whose next run
+	// replays the release from the journal and gets here again (review of #646).
+	if err := c.smokeFailed(ctx, t.Name, repo, job, res); err != nil {
 		return deploy.ReleaseResult{}, false, err
 	}
 	if err := c.promoted(ctx, t, job, stages, res, nil); err != nil {
@@ -84,6 +91,9 @@ func (c *Conductor) runPromotion(ctx context.Context, t config.Tenant, q *bookdb
 		// The environment left tenant.yaml or lost its target since the card: nothing to deploy.
 		res.Failed, res.Detail = p.Environment, "the environment has no deploy target any more"
 	} else if res, err = deploy.PromoteFrom(ctx, job, stages, from, p.Decision.String); err != nil {
+		return c.platformFailed(ctx, t, p, res.Errored, stages, err)
+	}
+	if err := c.smokeFailed(ctx, t.Name, p.Repo, job, res); err != nil {
 		return err
 	}
 	if err := c.promoted(ctx, t, job, stages, res, &p); err != nil {
@@ -95,11 +105,47 @@ func (c *Conductor) runPromotion(ctx context.Context, t config.Tenant, q *bookdb
 	return nil
 }
 
+// platformFailed counts a promoted release that could not finish on the platform; the next pass
+// tries again later. After platformAttempts, in one transaction, Lead gets a task with the log
+// of the stage that refused, and the card comes back so a person can promote again once the
+// target is fixed.
+func (c *Conductor) platformFailed(ctx context.Context, t config.Tenant, p bookdb.PromotionsToRunRow, stage string, stages []deploy.Stage, cause error) error {
+	err := pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
+		q := bookdb.New(tx)
+		n, err := q.PromotionAttempt(ctx, p.ID)
+		if err != nil || n < platformAttempts {
+			return wrapErr("count attempt", err)
+		}
+		f := deployFailure{Env: cmp.Or(stage, p.Environment), Revision: p.Revision, Kind: failurePlatform, Log: cause.Error(), TaskID: p.TaskID}
+		if err := c.openDeployFailure(ctx, q, t.Name, p.Repo, f); err != nil {
+			return err
+		}
+		if err := q.RetryPromotion(ctx, p.ID); err != nil {
+			return fmt.Errorf("conductor: retry promotion: %w", err)
+		}
+		row := bookdb.BookPromotion{ID: p.ID, Tenant: p.Tenant, Environment: p.Environment, TaskID: p.TaskID, Revision: p.Revision, Includes: p.Includes, Released: p.Released}
+		auto := slices.ContainsFunc(stages, func(s deploy.Stage) bool { return s.Name == p.Environment && s.Auto })
+		return c.postPromotionCard(ctx, q, t, row, auto, fmt.Sprintf("promotion-retry:%d:%d", p.ID, time.Now().UnixNano()), f.Env)
+	})
+	return errors.Join(cause, err)
+}
+
+// smokeFailed opens the task for a revision that failed its smoke after it took an environment
+// other than the one that decides the task.
+func (c *Conductor) smokeFailed(ctx context.Context, tenant, repo string, job deploy.Job, res deploy.PromoteResult) error {
+	if res.Failed == "" || res.Outcome == "" {
+		return nil
+	}
+	f := deployFailure{Env: res.Failed, Revision: string(job.Rev), Kind: failureSmoke, Log: res.Detail, TaskID: job.TaskID, Outcome: res.Outcome}
+	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
+		return c.openDeployFailure(ctx, bookdb.New(tx), tenant, repo, f)
+	})
+}
+
 // promoted tells the task's thread how far the revision went after a person's promotion (done is
 // that promotion), and posts the card where the way stops for a person.
 func (c *Conductor) promoted(ctx context.Context, t config.Tenant, job deploy.Job, stages []deploy.Stage, res deploy.PromoteResult, done *bookdb.PromotionsToRunRow) error {
 	if res.Failed != "" {
-		// The task with the masked log is plan item E4.
 		c.log().WarnContext(ctx, "promotion failed", "tenant", job.Tenant, "task", job.TaskID, "revision", job.Rev,
 			"released", res.Released, "failed", res.Failed, "detail", res.Detail)
 	}
@@ -123,7 +169,6 @@ func (c *Conductor) promoted(ctx context.Context, t config.Tenant, job deploy.Jo
 // askPromotion records that the revision waits before res.Waiting, supersedes the older cards of
 // the repository there, and posts the card in the task's thread.
 func (c *Conductor) askPromotion(ctx context.Context, t config.Tenant, job deploy.Job, stages []deploy.Stage, res deploy.PromoteResult, done *bookdb.PromotionsToRunRow) error {
-	auto := slices.ContainsFunc(stages, func(s deploy.Stage) bool { return s.Name == res.Waiting && s.Auto })
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
 		earlier, err := q.SupersedePromotions(ctx, bookdb.SupersedePromotionsParams{TaskID: job.TaskID, Tenant: job.Tenant, Environment: res.Waiting, Revision: string(job.Rev)})
@@ -153,26 +198,41 @@ func (c *Conductor) askPromotion(ctx context.Context, t config.Tenant, job deplo
 		if err != nil {
 			return fmt.Errorf("conductor: add promotion: %w", err)
 		}
-		task, err := q.GetTask(ctx, job.TaskID)
-		if err != nil {
-			return fmt.Errorf("conductor: promotion task: %w", err)
-		}
-		ref, ok := threadOf(task)
-		if c.Outbox == nil {
-			return nil // the row waits for a click from a door that reads it; nothing to post
-		}
-		if !ok {
-			c.log().WarnContext(ctx, "promotion waits, but the task has no chat thread for its card", "task", job.TaskID, "environment", res.Waiting)
-			return nil
-		}
-		titles, err := taskTitles(ctx, q, p.Includes)
-		if err != nil {
-			return err
-		}
-		card := promotionCard(task, p, titles, auto, chatapi.WantsRussian(t.Language.Chat, task.Title))
-		card.Thread = ref
-		return c.enqueueCard(ctx, q, task, card, "promotion:"+strconv.FormatInt(p.ID, 10))
+		auto := slices.ContainsFunc(stages, func(s deploy.Stage) bool { return s.Name == res.Waiting && s.Auto })
+		return c.postPromotionCard(ctx, q, t, p, auto, "promotion:"+strconv.FormatInt(p.ID, 10), "")
 	})
+}
+
+// postPromotionCard posts the card of a waiting promotion in its task's thread; refused names the
+// stage whose platform refused the release, for a card that comes back after that.
+func (c *Conductor) postPromotionCard(ctx context.Context, q *bookdb.Queries, t config.Tenant, p bookdb.BookPromotion, auto bool, key, refused string) error {
+	if c.Outbox == nil {
+		return nil // the row waits for a click from a door that reads it; nothing to post
+	}
+	task, err := q.GetTask(ctx, p.TaskID)
+	if err != nil {
+		return fmt.Errorf("conductor: promotion task: %w", err)
+	}
+	ref, ok := threadOf(task)
+	if !ok {
+		c.log().WarnContext(ctx, "promotion waits, but the task has no chat thread for its card", "task", p.TaskID, "environment", p.Environment)
+		return nil
+	}
+	titles, err := taskTitles(ctx, q, p.Includes)
+	if err != nil {
+		return err
+	}
+	ru := chatapi.WantsRussian(t.Language.Chat, task.Title)
+	card := promotionCard(task, p, titles, auto, ru)
+	if refused != "" {
+		note := fmt.Sprintf("The deploy target of %s refused the release %d times; a task for it is queued. Press Promote again once it is fixed.\n", refused, platformAttempts)
+		if ru {
+			note = fmt.Sprintf("Цель деплоя %s отказала %d раза; задача на исправление в очереди. Нажми Promote снова, когда её починят.\n", refused, platformAttempts)
+		}
+		card.Text = note + card.Text
+	}
+	card.Thread = ref
+	return c.enqueueCard(ctx, q, task, card, key)
 }
 
 // threadOf is the task's chat thread, if it has one.

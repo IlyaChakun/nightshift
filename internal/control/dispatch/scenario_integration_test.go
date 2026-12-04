@@ -211,6 +211,8 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		// card); Decisions the decision of the last deployment per environment (E3b).
 		Waiting   string
 		Decisions map[string]string
+		// Followup is text the task opened for a failed deploy holds (E4).
+		Followup string
 	}
 	if err := n.Decode(&e); err != nil {
 		t.Fatalf("%s: %v", name, err)
@@ -231,6 +233,7 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		r.expectEnvironments(t, name, e.Environments)
 	}
 	r.expectPromotion(t, name, e.Waiting, e.Decisions)
+	r.expectFollowup(t, name, e.Followup)
 	if e.Lead != "" {
 		stats, err := summary.BuildLead(t.Context(), r.c.Pool, r.task.Tenant, time.Now().Add(-time.Hour))
 		if err != nil {

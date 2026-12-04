@@ -3,6 +3,7 @@ package dispatch_test
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,8 @@ type scenarioEnv struct {
 	Name    string
 	Promote string
 	Held    bool
+	// Smoke is the detail of a smoke that fails there (E4); empty passes.
+	Smoke string
 }
 
 func (r *rig) withDeploy(s scenarioDeploy) {
@@ -69,6 +72,9 @@ func (r *rig) withPromotion(d *deployfake.Deployer, envs []scenarioEnv) {
 				r.t.Fatal(err)
 			}
 		}
+		if e.Smoke != "" {
+			d.SetSmoke(deployapi.EnvRef{Env: e.Name}, deployapi.SmokeResult{Detail: e.Smoke})
+		}
 		stages = append(stages, deploy.Stage{Env: e.Name, Name: e.Name, Auto: e.Promote == "auto", Runner: run})
 	}
 	r.c.Stages = func(context.Context, string) ([]deploy.Stage, error) { return stages, nil }
@@ -94,6 +100,19 @@ func (r *rig) clickPromotion(ctx context.Context, t *testing.T, action string) {
 		t.Fatal(err)
 	}
 	r.reload()
+}
+
+// expectFollowup checks that the factory opened a task for a failed deploy whose text holds want.
+func (r *rig) expectFollowup(t *testing.T, name, want string) {
+	t.Helper()
+	if want == "" {
+		return
+	}
+	var text string
+	err := r.c.Pool.QueryRow(t.Context(), `SELECT e.payload->>'text' FROM book.deploy_failures f JOIN book.events e ON e.task_id = f.followup_id AND e.kind = 'task_created' WHERE f.tenant = $1`, r.task.Tenant).Scan(&text)
+	if err != nil || !strings.Contains(text, want) {
+		t.Fatalf("%s: the deploy failure task says %q (%v), want %q in it", name, text, err, want)
+	}
 }
 
 // expectPromotion checks the environment a promotion card waits before ("none" for no card, ""

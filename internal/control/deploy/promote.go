@@ -40,6 +40,16 @@ type PromoteResult struct {
 	// The stages before keep the revision.
 	Failed, Detail string
 	Outcome        ReleaseOutcome
+	// Errored names the stage where a step could not finish, when Promote returns an error.
+	Errored string
+}
+
+// errName is name when err is set.
+func errName(err error, name string) string {
+	if err != nil {
+		return name
+	}
+	return ""
 }
 
 // Promote releases job.Rev along the stages in order and stops at the first stage that needs a
@@ -64,14 +74,16 @@ func PromoteFrom(ctx context.Context, job Job, stages []Stage, from int, decisio
 		sj := job
 		sj.Env, sj.Name = st.Env, st.Name
 		ready, err := st.decide(ctx, &sj, i == from, decision)
+		if !ready && err == nil {
+			res.Waiting = st.Name
+		}
 		if err != nil || !ready {
-			if err == nil {
-				res.Waiting = st.Name
-			}
+			res.Errored = errName(err, st.Name)
 			return res, err
 		}
 		out, err := st.Runner.Release(ctx, sj)
 		if err != nil {
+			res.Errored = st.Name
 			return res, fmt.Errorf("deploy: %s: %w", st.Name, err)
 		}
 		if !res.add(st.Name, out, i == 0 && decidesTask) {

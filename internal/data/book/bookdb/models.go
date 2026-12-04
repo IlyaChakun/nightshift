@@ -288,6 +288,7 @@ type BookPromotion struct {
 	CreatedAt   pgtype.Timestamptz
 	DecidedAt   pgtype.Timestamptz
 	Attempts    int32
+	AttemptedAt pgtype.Timestamptz
 }
 
 type BookSetting struct {

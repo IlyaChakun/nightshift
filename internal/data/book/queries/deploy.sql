@@ -129,10 +129,12 @@ ORDER BY id DESC
 LIMIT 1;
 
 -- name: PromotionsToRun :many
--- Promotions a person pressed, oldest first, with the repository that deploys them.
+-- Promotions a person pressed, oldest first, with the repository that deploys them. After a
+-- refused attempt the next waits two minutes per attempt so far.
 SELECT p.*, t.repo FROM book.promotions p
 JOIN book.tasks t ON t.id = p.task_id
-WHERE p.tenant = @tenant AND p.state = 'promote' AND p.attempts < 3
+WHERE p.tenant = @tenant AND p.state = 'promote'
+  AND (p.attempted_at IS NULL OR p.attempted_at < now() - make_interval(mins => 2 * p.attempts))
 ORDER BY p.id;
 
 -- name: FinishPromotion :exec
@@ -140,7 +142,12 @@ UPDATE book.promotions SET state = 'done' WHERE id = @id AND state = 'promote';
 
 -- name: PromotionAttempt :one
 -- A promoted release that could not finish on the platform: one more attempt.
-UPDATE book.promotions SET attempts = attempts + 1 WHERE id = @id RETURNING attempts;
+UPDATE book.promotions SET attempts = attempts + 1, attempted_at = now() WHERE id = @id AND state = 'promote' RETURNING attempts;
+
+-- name: RetryPromotion :exec
+-- A promoted release that the platform refused too often waits for a person's Promote again.
+UPDATE book.promotions SET state = 'waiting', attempts = 0, attempted_at = NULL, decision = NULL, decided_at = NULL
+WHERE id = @id AND state = 'promote';
 
 -- name: DeployFailureSeen :one
 -- Whether a task was already opened for this failed deploy.

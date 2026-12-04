@@ -18,5 +18,8 @@ CREATE TABLE book.deploy_failures (
 
 GRANT SELECT, INSERT ON book.deploy_failures TO nightshift;
 
--- A promoted release that keeps failing on the platform stops after three attempts.
+-- A promoted release that the platform refuses is tried again later, with more time between
+-- attempts; after three the card comes back so a person can promote it again once the target is
+-- fixed (the counter starts over).
 ALTER TABLE book.promotions ADD COLUMN attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE book.promotions ADD COLUMN attempted_at timestamptz;

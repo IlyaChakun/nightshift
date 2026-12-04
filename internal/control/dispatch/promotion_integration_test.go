@@ -155,52 +155,80 @@ func TestTheCardDoesNotFailTheRelease(t *testing.T) {
 	}
 }
 
-// A promoted release that the platform keeps refusing stops after three passes and Lead gets one
-// task with the masked, color-free log (plan item E4).
-func TestAPlatformFailureGoesToLeadAfterThreeAttempts(t *testing.T) {
+// A promoted release that the platform keeps refusing is tried again later; after three attempts
+// Lead gets one task with the masked, color-free log and the card comes back, so a person can
+// promote again once the target is fixed (plan item E4, review of #646).
+func TestAPlatformFailureGoesToLeadAndTheCardComesBack(t *testing.T) {
 	ctx := t.Context()
-	r, _ := leadRig(t)
+	r, rec := leadRig(t)
 	r.withGate(config.Review{Mode: "all"}, "solo")
 	r.withDeploy(scenarioDeploy{Environments: []scenarioEnv{{Name: "local", Promote: "auto", Held: true}, {Name: "pilot", Promote: "button", Held: true}}})
 	rev := strings.Repeat("a", 40)
 	if _, _, err := r.c.PromoteMerge(ctx, r.tenant, r.task.Repo, r.task.ID, rev); err != nil {
 		t.Fatal(err)
 	}
-	p, err := r.q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: r.task.Tenant, TaskID: r.task.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
 	inbox := &doors.Inbox{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
-	if err := inbox.Handle(ctx, r.tenant, chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "promote", TaskID: itoa(r.task.ID), CardVersion: int(p.ID)}); err != nil {
-		t.Fatal(err)
-	}
-	followups := func() int {
-		var n int
-		if err := r.c.Pool.QueryRow(ctx, `SELECT count(*) FROM book.deploy_failures WHERE kind = 'platform'`).Scan(&n); err != nil {
+	promote := func() {
+		t.Helper()
+		p, err := r.q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: r.task.Tenant, TaskID: r.task.ID})
+		if err != nil {
+			t.Fatalf("no card waits: %v", err)
+		}
+		if err := inbox.Handle(ctx, r.tenant, chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "promote", TaskID: itoa(r.task.ID), CardVersion: int(p.ID)}); err != nil {
 			t.Fatal(err)
 		}
-		return n
 	}
+	promote()
+	refuseThrice(t, r)
+	var text string
+	if err := r.c.Pool.QueryRow(ctx, `SELECT e.payload->>'text' FROM book.deploy_failures f JOIN book.events e ON e.task_id = f.followup_id AND e.kind = 'task_created'`).Scan(&text); err != nil {
+		t.Fatal(err)
+	}
+	if platformFollowups(t, r) != 1 || !strings.Contains(text, "Fix the deploy target of pilot") || !strings.Contains(text, "connection refused") || strings.Contains(text, "\x1b") {
+		t.Fatalf("the platform failure task is %q", text)
+	}
+	if _, err := r.c.Outbox.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if card := rec.last(); !strings.Contains(card.Text, "refused the release 3 times") || len(card.Buttons) != 2 {
+		t.Fatalf("the card did not come back: %+v", card)
+	}
+	promote() // the target is fixed: the next Promote goes through
+	if err := r.c.RunPromotions(ctx, r.tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.deploy.Live("pilot"); string(got) != rev {
+		t.Fatalf("pilot runs %q after the second Promote, want the revision", got)
+	}
+}
+
+func platformFollowups(t *testing.T, r *rig) int {
+	t.Helper()
+	var n int
+	if err := r.c.Pool.QueryRow(t.Context(), `SELECT count(*) FROM book.deploy_failures WHERE kind = 'platform'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// refuseThrice makes the platform refuse the promoted release on three passes, each after the
+// wait between attempts, and checks that a pass right after a refusal does not try again.
+func refuseThrice(t *testing.T, r *rig) {
+	t.Helper()
+	ctx := t.Context()
 	for i := range 3 {
-		if followups() != 0 {
+		if platformFollowups(t, r) != 0 {
 			t.Fatalf("a task opened after %d attempts, want 3", i)
 		}
 		r.deploy.FailNext("release", errors.New("ssh: connect to host pilot: \x1b[31mconnection refused\x1b[0m"))
 		if err := r.c.RunPromotions(ctx, r.tenant); err == nil {
 			t.Fatal("a refused release is not reported")
 		}
-	}
-	if err := r.c.RunPromotions(ctx, r.tenant); err != nil {
-		t.Fatalf("the promotion runs again after three attempts: %v", err)
-	}
-	var text string
-	if err := r.c.Pool.QueryRow(ctx, `SELECT e.payload->>'text' FROM book.deploy_failures f JOIN book.events e ON e.task_id = f.followup_id AND e.kind = 'task_created'`).Scan(&text); err != nil {
-		t.Fatal(err)
-	}
-	if followups() != 1 || !strings.Contains(text, "Fix the deploy target of pilot") || !strings.Contains(text, "connection refused") || strings.Contains(text, "\x1b") {
-		t.Fatalf("the platform failure task is %q", text)
-	}
-	if got := r.deploy.Live("pilot"); got != earlierRev {
-		t.Fatalf("pilot runs %q, want the earlier revision", got)
+		if err := r.c.RunPromotions(ctx, r.tenant); err != nil {
+			t.Fatalf("attempt %d runs again at once, with no time between: %v", i+1, err)
+		}
+		if _, err := r.c.Pool.Exec(ctx, `UPDATE book.promotions SET attempted_at = attempted_at - interval '1 hour' WHERE attempted_at IS NOT NULL`); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

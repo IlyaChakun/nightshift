@@ -103,6 +103,11 @@ wait_state() {
 check "the task reaches released" wait_state released 420
 merged=$(twin_has log --format=%s main 2>/dev/null | head -n 1)
 check "the pull request is merged in the twin's repository" test "$merged" = "Add a CI smoke guide (#1)"
+# An orphan is adopted by the container's PID 1; without an init it stays a zombie (task 1071).
+no_zombies() {
+  compose exec -T worker sh -c '(sleep 0.2 &); sleep 2; ! grep -qs "^State:[[:space:]]*Z" /proc/[0-9]*/status'
+}
+check "the worker reaps orphaned processes" no_zombies
 
 # J6: the conductor reads a finished job at once. Every "job N done" line of the timeline is followed
 # by the task's next entry within 3 s (the timeline has whole seconds, so a gap of 3 shown is under 4).

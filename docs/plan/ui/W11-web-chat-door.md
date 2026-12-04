@@ -1,8 +1,8 @@
 # W11. A chat with Lead in the web UI
 
-State: proposed
+State: open
 
-Source: the owner, 2026-12-04: a chat tab in the web UI, one channel per tenant, each task a thread, cards with buttons, so tasks go to the factory without a relay. Decision: ADR 0039 (proposed); what exists and what is missing: `docs/research/web-chat-door.md`. Waits for the owner's answers to questions 30 and 31 in `docs/decisions.md`; W11a needs only question 31.
+Source: the owner, 2026-12-04: a chat tab in the web UI, one channel per tenant, each task a thread, cards with buttons, so tasks go to the factory without a relay. Decision: ADR 0039 (proposed); what exists and what is missing: `docs/research/web-chat-door.md`. The owner chose on 2026-12-04 to build it now through the stable factory, as an exception to the feature freeze (`docs/decisions.md`, "Taken"); W11b and later wait for question 30.
 
 Done when: on the owner's Mac a task typed in the Chat screen reaches `released` with every owner step taken in the browser, while the same tenant's Slack shows the same cards (live check `docs/live-checks/W11-web-chat-door.md`, written with W11b). This is the web UI's row of goal G1.
 

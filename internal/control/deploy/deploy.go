@@ -68,8 +68,9 @@ type Journal interface {
 	Reset(ctx context.Context, taskID int64, env, step string) error
 	// Record keeps the result of a release; recording the same one again changes nothing.
 	Record(ctx context.Context, d Deployment) error
-	// Last is the latest result on a named environment, or ErrNoDeployment.
-	Last(ctx context.Context, tenant, env string) (ReleaseOutcome, error)
+	// Last is the latest deployment on a named environment (its Outcome, TaskID and Revision),
+	// or ErrNoDeployment.
+	Last(ctx context.Context, tenant, env string) (Deployment, error)
 }
 
 // start records a step, and forgets a finished one that belongs to another revision: a task

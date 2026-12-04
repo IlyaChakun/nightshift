@@ -94,13 +94,13 @@ func (j BookJournal) Record(ctx context.Context, d Deployment) error {
 }
 
 // Last implements Journal.
-func (j BookJournal) Last(ctx context.Context, tenant, env string) (ReleaseOutcome, error) {
-	res, err := j.Q.LastDeployment(ctx, bookdb.LastDeploymentParams{Tenant: tenant, Environment: env})
+func (j BookJournal) Last(ctx context.Context, tenant, env string) (Deployment, error) {
+	row, err := j.Q.LastDeployment(ctx, bookdb.LastDeploymentParams{Tenant: tenant, Environment: env})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNoDeployment
+		return Deployment{}, ErrNoDeployment
 	}
 	if err != nil {
-		return "", fmt.Errorf("journal: last deployment on %s: %w", env, err)
+		return Deployment{}, fmt.Errorf("journal: last deployment on %s: %w", env, err)
 	}
-	return ReleaseOutcome(res), nil
+	return Deployment{Tenant: tenant, Env: env, TaskID: row.TaskID.Int64, Revision: deployapi.Revision(row.Revision), Outcome: ReleaseOutcome(row.Result)}, nil
 }

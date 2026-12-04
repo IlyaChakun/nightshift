@@ -164,7 +164,7 @@ func (q *Queries) GetRollbackStep(ctx context.Context, taskID int64) (GetRollbac
 }
 
 const lastDeployment = `-- name: LastDeployment :one
-SELECT result FROM book.deployments
+SELECT result, task_id, revision FROM book.deployments
 WHERE tenant = $1 AND environment = $2
 ORDER BY id DESC
 LIMIT 1
@@ -175,13 +175,19 @@ type LastDeploymentParams struct {
 	Environment string
 }
 
+type LastDeploymentRow struct {
+	Result   string
+	TaskID   pgtype.Int8
+	Revision string
+}
+
 // The latest result on one environment: promotion goes on there by itself only after a release
 // that held (design section 17, "Environments and promotion").
-func (q *Queries) LastDeployment(ctx context.Context, arg LastDeploymentParams) (string, error) {
+func (q *Queries) LastDeployment(ctx context.Context, arg LastDeploymentParams) (LastDeploymentRow, error) {
 	row := q.db.QueryRow(ctx, lastDeployment, arg.Tenant, arg.Environment)
-	var result string
-	err := row.Scan(&result)
-	return result, err
+	var i LastDeploymentRow
+	err := row.Scan(&i.Result, &i.TaskID, &i.Revision)
+	return i, err
 }
 
 const listTasksWithIdlePreview = `-- name: ListTasksWithIdlePreview :many

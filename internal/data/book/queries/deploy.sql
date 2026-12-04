@@ -88,7 +88,7 @@ DELETE FROM book.deploy_env_steps WHERE task_id = @task_id AND environment = @en
 -- name: LastDeployment :one
 -- The latest result on one environment: promotion goes on there by itself only after a release
 -- that held (design section 17, "Environments and promotion").
-SELECT result FROM book.deployments
+SELECT result, task_id, revision FROM book.deployments
 WHERE tenant = @tenant AND environment = @environment
 ORDER BY id DESC
 LIMIT 1;

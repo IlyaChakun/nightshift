@@ -123,7 +123,7 @@ func (w *deployWire) stages(ctx context.Context, repo string) ([]deploy.Stage, e
 		return nil, fmt.Errorf("deploy: %w", err)
 	}
 	out := make([]deploy.Stage, 0, len(envs))
-	for _, e := range envs {
+	for i, e := range envs {
 		st := deploy.Stage{Env: e.Name, Name: e.Name, Auto: e.Promote == config.PromoteAuto}
 		if e.Legacy {
 			st.Env = ""
@@ -132,8 +132,15 @@ func (w *deployWire) stages(ctx context.Context, repo string) ([]deploy.Stage, e
 			c := caps
 			c.Release = e.Target.Release
 			spec, ok := specFor(c, "release", base)
-			if !ok {
+			switch {
+			case !ok && (i == 0 || e.Legacy):
 				return nil, fmt.Errorf("deploy: environment %s: release %q needs a supported adapter and recipe", e.Name, e.Target.Release.Kind)
+			case !ok:
+				// A later environment the factory cannot deploy stops the way there; the ones before
+				// still get the revision (review of #638).
+				w.log().WarnContext(ctx, "environment has no supported deploy adapter: promotion stops before it", "environment", e.Name, "kind", e.Target.Release.Kind)
+				out = append(out, st)
+				continue
 			}
 			if st.Runner, err = w.client(repo, spec); err != nil {
 				return nil, err
@@ -160,7 +167,7 @@ func (w *deployWire) install() {
 	}
 	w.c.Train.Releases = func(ctx context.Context, repo string) (bool, error) {
 		st, err := w.stages(ctx, repo)
-		return len(st) > 0 && st[0].Runner != nil && st[0].Auto, err
+		return len(st) > 0 && st[0].Runner != nil && (st[0].Auto || st[0].Env == ""), err
 	}
 	w.c.Train.Release = func(ctx context.Context, job train.Job, mergeSHA string) (deploy.ReleaseResult, bool, error) {
 		st, err := w.stages(ctx, job.PR.Repo)

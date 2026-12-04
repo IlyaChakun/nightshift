@@ -111,3 +111,35 @@ func TestPromoteStopsAtAStageWithoutTarget(t *testing.T) {
 		t.Fatalf("Promote = %+v, %v", res, err)
 	}
 }
+
+// Review of #638: a promotion run again after a crash that followed a rollback returns the same
+// outcome, so the task is not marked released while the old revision runs.
+func TestPromoteAgainAfterARollbackKeepsTheOutcome(t *testing.T) {
+	t.Parallel()
+	d, j := fake.New(), memJournal{}
+	seed(t, j, "local")
+	if _, err := d.Release(ctx, deployapi.EnvRef{Env: "local"}, "r0"); err != nil {
+		t.Fatal(err)
+	}
+	d.SetSmoke(deployapi.EnvRef{Env: "local"}, deployapi.SmokeResult{Detail: "local answers 500"})
+	st := stages(d, j)
+	first, err := deploy.Promote(ctx, promoteJob, st)
+	if err != nil || first.First.Outcome != deploy.RolledBack {
+		t.Fatalf("first run = %+v, %v; want rolled back", first, err)
+	}
+	again, err := deploy.Promote(ctx, promoteJob, st)
+	if err != nil || !again.Ran || again.First.Outcome != deploy.RolledBack || again.Waiting != "" {
+		t.Errorf("run after a restart = %+v, %v; want the same rolled-back outcome", again, err)
+	}
+}
+
+// Review of #638: the single release target deploys after every merge even when the tenant's
+// first environment is a button, as before environments.
+func TestPromoteTheSingleTargetIgnoresAButton(t *testing.T) {
+	t.Parallel()
+	d, j := fake.New(), memJournal{}
+	res, err := deploy.Promote(ctx, promoteJob, []deploy.Stage{{Name: "prod", Runner: &deploy.Runner{Journal: j, Deployer: d}}})
+	if err != nil || !res.Ran || d.Production() != "r1" {
+		t.Fatalf("Promote = %+v, %v; production %q", res, err, d.Production())
+	}
+}

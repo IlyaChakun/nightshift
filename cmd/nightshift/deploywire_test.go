@@ -166,6 +166,13 @@ func TestStagesFollowTheTenantsEnvironments(t *testing.T) {
 			t.Errorf("stage %d = %+v (client %+v), want %s from %s", i, st[i], cl, want.env, want.file)
 		}
 	}
+	// Review of #638: a later environment the factory cannot deploy stops the way, it does not
+	// fail the release of the ones before.
+	write("capabilities: { merge_train: true }\nenvironments:\n  prod: { release: ./deploy-prod.sh }\n  local: { release: { kind: compose-local, file: deploy/local.yaml } }\n")
+	st, err = w.stages(t.Context(), "example/app")
+	if err != nil || len(st) != 2 || st[0].Runner == nil || st[1].Runner != nil {
+		t.Fatalf("stages with a script prod = %+v, %v; want local deployable, prod without a runner", st, err)
+	}
 	write("capabilities: { merge_train: true, release: { kind: compose-local, file: deploy/compose.yaml } }\n")
 	st, err = w.stages(t.Context(), "example/app")
 	if err != nil || len(st) != 2 || st[0].Env != "" || st[0].Name != "local" || st[0].Runner == nil || st[1].Runner != nil {

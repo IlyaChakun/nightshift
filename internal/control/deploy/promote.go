@@ -49,7 +49,7 @@ func Promote(ctx context.Context, job Job, stages []Stage) (PromoteResult, error
 		if st.Runner == nil {
 			return res, nil
 		}
-		ready, err := st.ready(ctx, job.Tenant)
+		ready, err := st.ready(ctx, job)
 		if err != nil {
 			return res, err
 		}
@@ -78,20 +78,22 @@ func Promote(ctx context.Context, job Job, stages []Stage) (PromoteResult, error
 }
 
 // ready says whether the stage takes the revision without a person: an auto stage whose last
-// deployment held. The single release target always does, as before environments.
-func (st Stage) ready(ctx context.Context, tenant string) (bool, error) {
-	if !st.Auto {
-		return false, nil
-	}
+// deployment held. The single release target always does, as before environments, whatever its
+// promote says. A stage whose last deployment is this job's own was reached before a restart: it
+// goes on, so the runner replays its journal and returns the same outcome (review of #638).
+func (st Stage) ready(ctx context.Context, job Job) (bool, error) {
 	if st.Env == "" {
 		return true, nil
 	}
-	last, err := st.Runner.Journal.Last(ctx, tenant, st.Name)
+	last, err := st.Runner.Journal.Last(ctx, job.Tenant, st.Name)
 	if errors.Is(err, ErrNoDeployment) {
 		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("deploy: %w", err)
 	}
-	return last == Released, nil
+	if last.TaskID == job.TaskID && last.Revision == job.Rev {
+		return true, nil
+	}
+	return st.Auto && last.Outcome == Released, nil
 }

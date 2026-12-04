@@ -574,6 +574,7 @@ func TestUIProfile(t *testing.T) {
 		}
 	}
 	forbidWorkerSideOnUI(t, c)
+	onlyProxyOnUI(t, c)
 	if len(ui.Secrets) != 1 || !holds(ui, "ui_token") {
 		t.Errorf("ui secrets = %v, want only ui_token", ui.Secrets)
 	}
@@ -627,6 +628,18 @@ func TestUIProxyPassesOnlyGet(t *testing.T) {
 	}
 	if strings.Contains(text, "Bearer ") {
 		t.Error("ui/nginx.conf holds a token; start.sh writes it at run time")
+	}
+}
+
+// onlyProxyOnUI fails when a service other than the UI's proxy joins network ui. The chat door has no
+// sign-in (docs/decisions.md, 2026-12-04), so a container that reaches the proxy could write as the
+// page does.
+func onlyProxyOnUI(t *testing.T, c compose) {
+	t.Helper()
+	for name, s := range c.Services {
+		if name != "ui" && slices.Contains(s.Networks, "ui") {
+			t.Errorf("%s is on network ui: only the UI's proxy may be on it", name)
+		}
 	}
 }
 

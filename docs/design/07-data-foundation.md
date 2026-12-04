@@ -146,7 +146,7 @@ services:
     profiles: [obs]
     ports: ["127.0.0.1:3000:3000"]          # Grafana from the local machine only
     secrets: [pg_grafana_password, grafana_admin_password]   # grafana_ro for the book; a login, no anonymous access
-    networks: [core, jobs, ui]              # ui, because a port cannot be published from an internal network
+    networks: [core, jobs, grafana]         # grafana, because a port cannot be published from an internal network
 
 networks:
   core: { internal: true }                  # Postgres, nightshift, lgtm
@@ -156,7 +156,8 @@ networks:
   preview: { internal: true }               # egress-preview ↔ the entry service of each live preview, on a fixed subnet
   door: { internal: true }                  # nightshift's remote door and the tunnel only
   readapi: { internal: true }               # nightshift's read API and the ui profile's proxy only
-  ui: {}                                    # only to publish Grafana and the web UI on 127.0.0.1
+  ui: {}                                    # only to publish the web UI on 127.0.0.1; no other service joins it
+  grafana: {}                               # only to publish Grafana on 127.0.0.1
   internet: {}
 
 secrets:                                    # files in deploy/secrets/, mode 0400, owned by the reading service's uid; not in git

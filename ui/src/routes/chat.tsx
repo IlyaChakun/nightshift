@@ -120,7 +120,7 @@ export function Chat() {
       </section>
       <div className="chat-main">
         {task ? (
-          <Thread tenant={tenant} task={task} run={run} />
+          <Thread key={task} tenant={tenant} task={task} run={run} />
         ) : (
           <section className="chat-pane" aria-labelledby="own">
             <header className="chat-pane-head">
@@ -456,10 +456,11 @@ function Composer({
     ev.preventDefault();
     send();
   };
-  // Enter sends and Shift+Enter starts a new line, as in a chat app; a key that finishes an IME
-  // composition does not send.
+  // Enter sends and Shift+Enter starts a new line, as in a chat app; the Enter that ends an IME
+  // composition does not send (Safari reports it as key code 229, not as composing).
   const onKey = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key === "Enter" && !ev.shiftKey && !ev.nativeEvent.isComposing) {
+    if (ev.nativeEvent.isComposing || ev.keyCode === 229) return;
+    if (ev.key === "Enter" && !ev.shiftKey) {
       ev.preventDefault();
       send();
     }

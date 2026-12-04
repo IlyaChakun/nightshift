@@ -10,7 +10,7 @@ On the Mac, with the `ui` profile running a tag that holds W11a to W11e, and `we
 6. On a spec card press Edit with a note: Lead redrafts; on the new card press Approve: the task goes to Builder, and the Slack card shows the choice. Press a button on a card the page shows as replaced (open the thread in two tabs, decide in one): the other says "read the inbox again".
 7. After a merge, a promotion card for a `button` environment shows Promote and Hold; Hold keeps the environment, Promote deploys on the next pass. A `production: true` environment's card shows no buttons and says it is promoted only from chat.
 8. The sandbox tenant with `chat: { adapter: inbox }`: the next morning digest appears once under "From Nightshift" in the channel; "Notify me when a card waits", then a new card shows a browser notification while the tab is open.
-9. From another site, `curl -X POST -H 'Origin: https://example.com' -H 'Content-Type: application/json' http://127.0.0.1:3100/door/v1/session -d '{}'` answers 403; with `-H 'Host: evil.test'`, nginx answers 421.
+9. From another site, `curl -X POST -H 'Origin: https://example.com' -H 'Content-Type: application/json' http://127.0.0.1:3100/door/v1/tenants/example-solo/tasks -d '{}'` answers 403; with `-H 'Host: evil.test'`, nginx answers 421.
 
 The read routes, the door's guards and the screen are tested on fakes, Postgres and fixtures (`internal/experience/readapi`, `internal/experience/webdoor`, `ui/e2e/chat.spec.ts`). A real browser against a running stack, with real Slack cards, is not.
 

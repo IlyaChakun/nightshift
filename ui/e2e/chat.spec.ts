@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { serveFixtures } from "./fixtures";
@@ -74,6 +75,28 @@ test("Chat adds a task without a sign-in, opens its thread and replies", async (
     'POST /door/v1/tenants/example-solo/tasks/7/reply {"text":"Yes, with the database"}',
     'POST /door/v1/tenants/example-solo/tasks/7/reply {"text":"Two lines\\nthen send"}',
   ]);
+});
+
+test("a draft reply stays with its task when another task is opened", async ({ page }) => {
+  await serveFixtures(page);
+  const seven = JSON.parse(
+    readFileSync(new URL("./fixtures/tenants_example-solo_chat_7.json", import.meta.url), "utf8"),
+  );
+  await page.route("**/api/v1/tenants/example-solo/chat/5", (route) => {
+    const body = { ...seven, entries: [] };
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ ...body, task: { ...body.task, id: 5, title: "Fix the footer" }, open: true }),
+    });
+  });
+  // Task 5 is read first, so its thread comes from the cache, with no loading step in between.
+  await page.goto("/t/example-solo/chat?task=5");
+  await expect(page.getByRole("heading", { name: "#5 Fix the footer" })).toBeVisible();
+  await page.getByRole("link", { name: "#7 Add a health page" }).click();
+  await page.getByRole("textbox", { name: "Reply to Lead" }).fill("meant for seven");
+  await page.getByRole("link", { name: "#5 Fix the footer" }).click();
+  await expect(page.getByRole("heading", { name: "#5 Fix the footer" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Reply to Lead" })).toHaveValue("");
 });
 
 test("Chat shows why the door refused a reply", async ({ page }) => {

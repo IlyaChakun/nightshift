@@ -99,6 +99,40 @@ func (q *Queries) LatestDeployments(ctx context.Context, tenant string) ([]Lates
 	return items, nil
 }
 
+const taskPromotionWaits = `-- name: TaskPromotionWaits :many
+SELECT DISTINCT ON (task_id) task_id, environment
+FROM book.environment_waiting
+WHERE tenant = $1 AND state = 'waiting'
+ORDER BY task_id, id DESC
+`
+
+type TaskPromotionWaitsRow struct {
+	TaskID      int64
+	Environment string
+}
+
+// The environment each task of the tenant waits before for a person's Promote, the newest wait of
+// a task when it has more than one. A released task listed here is merged, not deployed there yet.
+func (q *Queries) TaskPromotionWaits(ctx context.Context, tenant string) ([]TaskPromotionWaitsRow, error) {
+	rows, err := q.db.Query(ctx, taskPromotionWaits, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskPromotionWaitsRow{}
+	for rows.Next() {
+		var i TaskPromotionWaitsRow
+		if err := rows.Scan(&i.TaskID, &i.Environment); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const waitingPromotions = `-- name: WaitingPromotions :many
 SELECT w.environment, w.task_id, t.title, w.revision, w.state, w.created_at
 FROM book.environment_waiting w

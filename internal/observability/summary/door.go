@@ -89,6 +89,22 @@ type TaskLine struct {
 	Repo    string    `json:"repo"`
 	PR      int       `json:"pr,omitempty"`
 	Updated time.Time `json:"updated"`
+	// Waits names the environment the task's merged revision waits before for a person's Promote.
+	// A released task with it is merged, not deployed there yet (live round E7, 2026-12-04).
+	Waits string `json:"waits,omitempty"`
+}
+
+// PromotionWaits maps each task of the tenant that waits for a Promote to the environment.
+func PromotionWaits(ctx context.Context, pool *pgxpool.Pool, tenant string) (map[int64]string, error) {
+	rows, err := bookdb.New(pool).TaskPromotionWaits(ctx, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("summary: promotion waits: %w", err)
+	}
+	out := make(map[int64]string, len(rows))
+	for _, r := range rows {
+		out[r.TaskID] = r.Environment
+	}
+	return out, nil
 }
 
 // maxRecent bounds the recent list, so one call never returns a tenant's whole history.
@@ -103,9 +119,13 @@ func Recent(ctx context.Context, pool *pgxpool.Pool, tenant string, since time.T
 	if err != nil {
 		return nil, fmt.Errorf("summary: recent: %w", err)
 	}
+	waits, err := PromotionWaits(ctx, pool, tenant)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]TaskLine, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, TaskLine{ID: r.ID, Title: r.Title, State: r.State, Repo: r.Repo, PR: int(r.PrNumber.Int32), Updated: r.UpdatedAt.Time})
+		out = append(out, TaskLine{ID: r.ID, Title: r.Title, State: r.State, Repo: r.Repo, PR: int(r.PrNumber.Int32), Updated: r.UpdatedAt.Time, Waits: waits[r.ID]})
 	}
 	return out, nil
 }
@@ -119,5 +139,9 @@ func TaskOf(ctx context.Context, pool *pgxpool.Pool, tenant string, id int64) (T
 	if err != nil {
 		return TaskLine{}, fmt.Errorf("summary: task #%d: %w", id, err)
 	}
-	return TaskLine{ID: t.ID, Title: t.Title, State: t.State, Repo: t.Repo, PR: int(t.PrNumber.Int32), Updated: t.UpdatedAt.Time}, nil
+	waits, err := PromotionWaits(ctx, pool, tenant)
+	if err != nil {
+		return TaskLine{}, err
+	}
+	return TaskLine{ID: t.ID, Title: t.Title, State: t.State, Repo: t.Repo, PR: int(t.PrNumber.Int32), Updated: t.UpdatedAt.Time, Waits: waits[t.ID]}, nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
+	"github.com/ilyachakun/nightshift/internal/observability/summary"
 )
 
 // The Chat screen (ADR 0039, plan item W11): a tenant's channel lists its tasks as threads, and a
@@ -105,8 +106,13 @@ func (b *Book) ChatChannel(ctx context.Context, tenant string) (ChatChannel, err
 		}
 		out.Messages = append(out.Messages, ChatEntry{At: r.CreatedAt.Time, Who: "factory", Text: b.Mask.String(c.Text), Key: "c" + strconv.FormatInt(r.ID, 10)})
 	}
+	waits, err := summary.PromotionWaits(ctx, b.Pool, tenant)
+	if err != nil {
+		return ChatChannel{}, fmt.Errorf("readapi: %w", err)
+	}
 	for _, r := range rows {
 		th := ChatThread{Task: b.item(r.ID, r.Title, r.State, r.Repo, 0, r.UpdatedAt.Time), Last: r.LastAt.Time, Waiting: r.PromotionWaits}
+		th.Task.Waits = waits[r.ID]
 		if !th.Waiting && flow.Open(flow.State(r.State)) {
 			entries, err := b.conversation(ctx, tenant, r.ID, r.State)
 			if err != nil {

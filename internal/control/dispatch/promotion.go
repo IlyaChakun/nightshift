@@ -213,9 +213,10 @@ func (c *Conductor) postPromotionCard(ctx context.Context, q *bookdb.Queries, t 
 	if err != nil {
 		return fmt.Errorf("conductor: promotion task: %w", err)
 	}
-	ref, ok := threadOf(task)
-	if !ok {
-		c.log().WarnContext(ctx, "promotion waits, but the task has no chat thread for its card", "task", p.TaskID, "environment", p.Environment)
+	ref, err := cardThread(ctx, q, t, task)
+	if err != nil {
+		// Without a chat the card has nowhere to go; the Environments page still lists the wait.
+		c.log().WarnContext(ctx, "promotion waits, but its card has no chat thread", "task", p.TaskID, "environment", p.Environment, "error", err)
 		return nil
 	}
 	titles, err := taskTitles(ctx, q, p.Includes)

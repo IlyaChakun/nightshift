@@ -49,6 +49,9 @@ func (b *Book) Overview(ctx context.Context, tenant string) (Overview, error) {
 		}
 		o.Waiting = append(o.Waiting, Waiting{Task: b.item(t.ID, t.Title, t.State, t.Repo, int(t.PrNumber.Int32), t.UpdatedAt.Time), Since: t.UpdatedAt.Time, Text: text, Where: where})
 	}
+	if err := b.promotionsWaiting(ctx, q, tenant, &o); err != nil {
+		return Overview{}, err
+	}
 	jobs, err := q.RunningJobs(ctx, tenant)
 	if err != nil {
 		return Overview{}, fmt.Errorf("readapi: running: %w", err)
@@ -223,4 +226,28 @@ func (b *Book) Search(ctx context.Context, tenant, words string) ([]Found, error
 		out = append(out, Found{Title: h.Title, Kind: h.Kind, Quote: h.Quote, At: h.QuotedAt, Unverified: h.Status == "proposed"})
 	}
 	return out, nil
+}
+
+// promotionsWaiting adds the merged revisions that wait for a person's Promote to what waits for
+// the owner: the card is in the task's chat thread (live round E7, 2026-12-04).
+func (b *Book) promotionsWaiting(ctx context.Context, q *bookdb.Queries, tenant string, o *Overview) error {
+	waits, err := q.WaitingPromotions(ctx, tenant)
+	if err != nil {
+		return fmt.Errorf("readapi: waiting promotions: %w", err)
+	}
+	where := b.Config[tenant].Chat.Adapter
+	for _, w := range waits {
+		if w.State != "waiting" || slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
+			continue
+		}
+		t, err := q.GetTask(ctx, w.TaskID)
+		if err != nil {
+			return fmt.Errorf("readapi: waiting promotion task: %w", err)
+		}
+		it := b.item(t.ID, t.Title, t.State, t.Repo, int(t.PrNumber.Int32), t.UpdatedAt.Time)
+		it.Waits = w.Environment
+		text := fmt.Sprintf("Revision %s waits for Promote or Hold before %s.", short(w.Revision), w.Environment)
+		o.Waiting = append(o.Waiting, Waiting{Task: it, Since: w.CreatedAt.Time, Text: text, Where: where})
+	}
+	return nil
 }

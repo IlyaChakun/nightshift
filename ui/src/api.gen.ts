@@ -392,6 +392,8 @@ export interface components {
             pr?: number;
             /** Format: date-time */
             updated: string;
+            /** @description the environment the task's merged revision waits before for a person's Promote; a released task with it is not deployed there yet */
+            waits?: string;
         };
         TaskDetail: {
             task: components["schemas"]["TaskItem"];

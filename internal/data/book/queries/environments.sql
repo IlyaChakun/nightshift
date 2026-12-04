@@ -25,3 +25,11 @@ FROM book.environment_waiting w
 JOIN book.tasks t ON t.id = w.task_id
 WHERE w.tenant = @tenant
 ORDER BY w.created_at, w.id;
+
+-- name: TaskPromotionWaits :many
+-- The environment each task of the tenant waits before for a person's Promote, the newest wait of
+-- a task when it has more than one. A released task listed here is merged, not deployed there yet.
+SELECT DISTINCT ON (task_id) task_id, environment
+FROM book.environment_waiting
+WHERE tenant = @tenant AND state = 'waiting'
+ORDER BY task_id, id DESC;

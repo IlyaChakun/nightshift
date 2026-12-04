@@ -3,6 +3,7 @@ package readapi_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -455,11 +456,39 @@ func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
 	if prod.Live != nil || !prod.Production || len(prod.Waiting) != 2 || prod.Waiting[0].Revision != "ccccccc" || prod.Waiting[1].State != "held" {
 		t.Errorf("prod %+v waiting %+v", prod, prod.Waiting)
 	}
+	checkWaitsBeforeProd(t, b, task.ID, api.ID)
 	if _, err := ro.Exec(ctx, `SELECT decision FROM book.deployments`); err == nil {
 		t.Error("the read-only role reads the deployments table, with a person's id and the platform output")
 	}
 	if _, err := b.Environments(ctx, "nobody"); err == nil {
 		t.Error("an unknown tenant is not a 404")
+	}
+}
+
+// checkWaitsBeforeProd: the task whose revision waits before prod reads as waiting in every
+// screen, not as done (live round E7, 2026-12-04); the held one waits for nobody.
+func checkWaitsBeforeProd(t *testing.T, b *readapi.Book, waiting, held int64) {
+	t.Helper()
+	ctx := t.Context()
+	tasks, err := b.Tasks(ctx, "example-solo", time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range tasks {
+		if want := map[int64]string{waiting: "prod"}[it.ID]; it.Waits != want {
+			t.Errorf("task %d waits %q in the list, want %q", it.ID, it.Waits, want)
+		}
+	}
+	detail, err := b.Task(ctx, "example-solo", waiting)
+	if err != nil || detail.Task.Waits != "prod" || !strings.Contains(detail.Outcome, "not deployed to prod") {
+		t.Errorf("the task page reads %+v %q (%v)", detail.Task, detail.Outcome, err)
+	}
+	over, err := b.Overview(ctx, "example-solo")
+	if err != nil || !slices.ContainsFunc(over.Waiting, func(w readapi.Waiting) bool { return w.Task.ID == waiting && w.Task.Waits == "prod" }) {
+		t.Errorf("the overview does not ask the owner about prod: %+v (%v)", over.Waiting, err)
+	}
+	if slices.ContainsFunc(over.Waiting, func(w readapi.Waiting) bool { return w.Task.ID == held }) {
+		t.Errorf("the overview asks about a held revision: %+v", over.Waiting)
 	}
 }
 

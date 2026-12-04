@@ -1,0 +1,60 @@
+{
+  "environments": [
+    {
+      "name": "local",
+      "promote": "auto",
+      "production": false,
+      "live": {
+        "revision": "4f2a9c1",
+        "task": {
+          "id": 7,
+          "title": "Add CSV export"
+        },
+        "since": "2026-12-01T10:00:00Z",
+        "promoted_by": "auto"
+      },
+      "before": "1b3d5e7",
+      "last_smoke": {
+        "result": "passed",
+        "at": "2026-12-01T10:00:00Z"
+      },
+      "waiting": []
+    },
+    {
+      "name": "pilot",
+      "promote": "button",
+      "production": false,
+      "live": {
+        "revision": "1b3d5e7",
+        "task": {
+          "id": 5,
+          "title": "Fix the login page"
+        },
+        "since": "2026-11-29T10:00:00Z",
+        "promoted_by": "person"
+      },
+      "last_smoke": {
+        "result": "passed",
+        "at": "2026-11-29T10:00:00Z"
+      },
+      "waiting": [
+        {
+          "revision": "4f2a9c1",
+          "task": {
+            "id": 7,
+            "title": "Add CSV export"
+          },
+          "since": "2026-12-01T10:00:00Z",
+          "state": "waiting"
+        }
+      ]
+    },
+    {
+      "name": "prod",
+      "promote": "button",
+      "production": true,
+      "waiting": []
+    }
+  ]
+}
+

@@ -9,4 +9,4 @@ Plan: `docs/plan/mvp-followups/README.md`, item N26; source: market-brain task 1
 Expect: the pull request is closed, not merged, with one comment that names the task and says the branch stays; the branch `ns/<id>` still exists; `nightshift status --task <id>` shows the event `pr.closed_on_cancel`. Not proven on fakes: the GitHub App's rights to comment and close on a real repository.
 
 Where: stack
-Status: pending
+Status: passed 2026-12-04 on `factory-stable-2026-12-04.2` (160b376): sandbox task #1073 was canceled at `checks` with `nightshift cancel` at 12:08:30 UTC; the sweep closed pull request #128 at 12:13:41 with one comment that names the task and says the branch stays; branch `ns/1073` is kept; the task has the event `pr.closed_on_cancel` (by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read). The same upgrade's sweep closed the older canceled sandbox pull requests #72, #73 and #75 the same way. Not run: the Cancel button in chat.

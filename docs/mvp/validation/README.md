@@ -31,7 +31,7 @@ Each line is the claim, then its repeatable check. Evidence files go to `~/night
 |---|---|---|
 | E1 | The stack upgrades, restores and isolates on the Mac | `deploy/upgrade.sh` ends green on the tag (it runs `make drill` and one sandbox task to `released`); V1 |
 | E2 | The worker cannot reach the book, trusted Git or Grafana without a password | the commands of `docs/live-checks/A7-worker-book-isolation.md` and `A7-grafana-login.md`; V1 |
-| E3 | The deployer brings a preview up on a real engine, refuses escapes, rolls an unhealthy release back, and the worker reaches the preview | entry "Deployer on a real Docker engine" in `docs/plan/live-checks.md`, plus a fetch of the preview URL from the worker; V2 |
+| E3 | The deployer brings a preview up on a real engine, refuses escapes, rolls an unhealthy release back, and the worker reaches the preview | entry "Deployer on a real Docker engine" in [`live-checks-passed.md`](live-checks-passed.md), plus a fetch of the preview URL from the worker; V2 |
 | E4 | A job whose worker stops or dies is recorded and runs again once | entry "Worker death sweeps leases", `docs/live-checks/G5-shutdown-reason.md`; V3 |
 | E5 | A Slack idea ends in a released change: Russian cards, Approve, Builder, checks, Verifier, preview, acceptance, an evidence card with the preview URL and screenshots, the owner's approval, release, preview torn down | `nightshift status --task <id>`, Slack screenshots, `docker compose ls` before and after; V4 |
 | E6 | A failed production smoke rolls back on its own, a revert pull request takes the bad commit out, and the next release does not ship it | `docs/live-checks/P6c-revert-after-rollback.md`; V5 |

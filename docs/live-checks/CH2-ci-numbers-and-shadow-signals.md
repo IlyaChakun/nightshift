@@ -12,5 +12,7 @@ Expect: the numbers equal the hand calculation to the second; a repository with 
 
 Signals read: none yet.
 
+Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: step 4 in part. The door's `counters` returns a `ci` part for the factory's tenant (median wait 472.5 s, flaky job `verify / ci-ok`). The CLI `status` printed no `CI` line there, so step 1 could not be read as written; whether the line belongs to the CLI or only to chat is open. Not run: steps 2, 3 and 5.
+
 Where: outside
 Status: pending

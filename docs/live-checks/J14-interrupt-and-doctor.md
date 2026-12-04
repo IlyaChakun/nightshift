@@ -7,5 +7,7 @@ Plan: `docs/plan/journeys/README.md`, item J14; source: the Mac upgrade of 2026-
 
 Expect: step 1 shows no "stack go" or "stack ts" warning. Step 2 ends within seconds, no `nightshift eval journeys` process stays in the development stack, the stable worker runs again (`scripts/stable.sh compose ps worker`), and no tag is made. Not proven on fakes: how the real `docker compose exec` client and the process in the container take the TERM; the cleanup's `dev stop` ends the process in any case.
 
+Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: step 1 passed on a market-brain checkout at c44d85f, no "stack go" or "stack ts" warning. Not run: step 2 (the interrupt).
+
 Where: stack
 Status: pending

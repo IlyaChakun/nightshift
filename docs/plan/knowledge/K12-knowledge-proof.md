@@ -1,6 +1,8 @@
 # K12. Prove that project knowledge pays, then make it grow by itself
 
-State: proposed
+State: open
+
+Open is K12a only (the owner, 2026-12-04). K12b and K12c stay proposed until K12a shows a gain and question 28 is answered.
 
 Source: the owner, 2026-12-04, and the audit [`docs/research/factory-value.md`](../../research/factory-value.md); decision: ADR 0038 (proposed). Order: K12a decides whether K12b and K12c are built at all. Thresholds below are chosen, not measured.
 

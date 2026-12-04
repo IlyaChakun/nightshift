@@ -1,6 +1,7 @@
 package onboard
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -75,10 +76,11 @@ func (d Doctor) Run() []Result {
 	return append(out, d.readiness(project)...)
 }
 
-// environments checks each deploy target against the tenant's environments: a target for an
-// environment the tenant does not list, or a secret name or host outside its list, fails; so does
-// a compose recipe that is not in the checkout. An environment without a target, a production one
-// without a rollback, or one without a smoke check is a warning (ADR 0037, plan item E6).
+// environments checks each deploy target against the tenant's environments and the deployer: a
+// target for an environment the tenant does not list, a secret name or host outside its list, a
+// release the deployer cannot run (only `compose-local` with a recipe today, as `nightshift serve`
+// wires it), or a recipe missing from the checkout fails. An environment without a target, and a
+// `smoke` or `rollback` command, which the deployer does not run yet, are warnings (ADR 0037).
 func (d Doctor) environments() []Result {
 	doc, err := fs.ReadFile(d.Repo, ".nightshift/project.yaml")
 	if err != nil {
@@ -88,34 +90,35 @@ func (d Doctor) environments() []Result {
 	if err != nil {
 		return []Result{{"environments", Fail, err.Error(), "list the environment, secret name or host in tenant.yaml (the owner's layer), or remove it from project.yaml"}}
 	}
+	caps, err := config.ParseCapabilities(doc)
+	if err != nil && !errors.Is(err, config.ErrNoCapabilities) {
+		return []Result{{"environments", Fail, err.Error(), "fix the YAML"}}
+	}
 	out := make([]Result, 0, len(stages))
 	for _, st := range stages {
-		out = append(out, d.target(st))
+		out = append(out, d.target(caps, st)...)
 	}
 	return out
 }
 
-func (d Doctor) target(st config.Stage) Result {
+func (d Doctor) target(caps config.Capabilities, st config.Stage) []Result {
 	name := "environment " + st.Name
 	tg := st.Target
 	if tg == nil {
-		return Result{name, Warn, "project.yaml has no deploy target for it: promotion stops before it", "add `environments." + st.Name + "` to project.yaml as a task (Lead skill add-environment)"}
+		return []Result{{name, Warn, "project.yaml has no deploy target for it: promotion stops before it", "add `environments." + st.Name + "` to project.yaml (Lead skill add-environment plans it)"}}
 	}
-	var missing []string
-	for _, c := range []*config.Capability{tg.Release, tg.Rollback, tg.Smoke} {
-		if c != nil && c.File != "" && !exists(d.Repo, path.Clean(c.File)) {
-			missing = append(missing, c.File)
-		}
+	recipe, ok := caps.Recipe(tg.Release)
+	if !ok {
+		return []Result{{name, Fail, "the deployer cannot run this release: it runs `kind: compose-local` with a recipe file (or the compose-local preview's) and nothing else yet", "give the target `release: { kind: compose-local, file: <recipe> }`"}}
 	}
-	switch {
-	case len(missing) > 0:
-		return Result{name, Fail, "the recipe is not in the checkout: " + strings.Join(missing, ", "), "commit the recipe, or fix its path in project.yaml"}
-	case tg.Smoke == nil:
-		return Result{name, Warn, "no smoke check: a deploy that does not work is reported as released", "add `smoke` to the target: a command that checks the health of the deployed service"}
-	case st.Production && tg.Rollback == nil:
-		return Result{name, Warn, "a production environment without a rollback: a failed smoke leaves the failed revision running", "add `rollback` to the target"}
+	if !exists(d.Repo, path.Clean(recipe)) {
+		return []Result{{name, Fail, "the recipe is not in the checkout: " + recipe, "commit the recipe, or fix its path in project.yaml"}}
 	}
-	return Result{Name: name, Status: OK, Detail: "target and recipe found"}
+	out := []Result{{Name: name, Status: OK, Detail: "deploys with " + recipe}}
+	if tg.Smoke != nil || tg.Rollback != nil {
+		out = append(out, Result{name + " commands", Warn, "`smoke` and `rollback` are recorded but not run: the recipe's health checks gate the release, and a failed one returns to the revision before by itself", "put the health check into the recipe as a compose `healthcheck` of the entry service"})
+	}
+	return out
 }
 
 // privateLooking are files that usually hold one person's local context or secrets; in a public

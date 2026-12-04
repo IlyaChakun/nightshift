@@ -31,6 +31,26 @@ type Capabilities struct {
 	Smoke      *Capability `yaml:"smoke"`
 }
 
+// KindComposeLocal is the deploy adapter that runs a compose recipe from the repository on the
+// factory's own engine; the only one the deployer runs today (design section 17, "Deploy targets").
+const KindComposeLocal = "compose-local"
+
+// Recipe is the compose recipe a preview or release deploys with: its own file, or the
+// compose-local preview's when it names none. ok is false for one the deployer cannot run: absent,
+// another kind, or no file at all.
+func (c Capabilities) Recipe(op *Capability) (string, bool) {
+	if op == nil || op.Kind != KindComposeLocal {
+		return "", false
+	}
+	if op.File != "" {
+		return op.File, true
+	}
+	if p := c.Preview; p != nil && p.Kind == KindComposeLocal && p.File != "" {
+		return p.File, true
+	}
+	return "", false
+}
+
 // UnmarshalYAML reads a command string or an object.
 func (c *Capability) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {

@@ -175,8 +175,6 @@ func TestProjectExecuted(t *testing.T) {
 	}
 }
 
-// Odd but schema-near shapes must neither panic nor drop what is clear: a dotted name is a name,
-// a preview that is not an object names nothing, `./` prefixes are removed.
 // A deploy target under `environments.<name>` runs with the deployer's rights like a capability
 // does: its scripts are guarded from the Builder and its recipe is critical (plan item E6).
 func TestProjectExecutedCoversEnvironmentTargets(t *testing.T) {
@@ -205,6 +203,8 @@ environments:
 	}
 }
 
+// Odd but schema-near shapes must neither panic nor drop what is clear: a dotted name is a name,
+// a preview that is not an object names nothing, `./` prefixes are removed.
 func TestProjectExecutedOddShapes(t *testing.T) {
 	t.Parallel()
 	got, err := policy.ProjectExecuted("capabilities:\n  preview: null\n  smoke: { kind: compose-local, file: ./deploy/smoke..yml }\n  release: [a, b]\n  rollback: { up: 3, down: [x] }\n")

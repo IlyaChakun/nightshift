@@ -13,6 +13,7 @@ import { $api } from "./api";
 import { Activity } from "./routes/activity";
 import { Agents } from "./routes/agents";
 import { Decisions } from "./routes/decisions";
+import { Environments } from "./routes/environments";
 import { Health } from "./routes/health";
 import { Instance } from "./routes/instance";
 import { Memory } from "./routes/memory";
@@ -93,6 +94,9 @@ function Shell() {
               </Link>
               <Link to="/t/$tenant/spend" params={{ tenant }} search={{ days: 7 }}>
                 Spend
+              </Link>
+              <Link to="/t/$tenant/environments" params={{ tenant }}>
+                Environments
               </Link>
               <Link to="/t/$tenant/health" params={{ tenant }}>
                 Health
@@ -179,6 +183,11 @@ const memoryRoute = createRoute({
   }),
   component: Memory,
 });
+const environmentsRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "environments",
+  component: Environments,
+});
 const rulesRoute = createRoute({ getParentRoute: () => tenantRoute, path: "rules", component: Rules });
 const agentsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "agents", component: Agents });
 const toolsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tools", component: Tools });
@@ -194,6 +203,7 @@ const routeTree = rootRoute.addChildren([
     activityRoute,
     decisionsRoute,
     spendRoute,
+    environmentsRoute,
     healthRoute,
     memoryRoute,
     rulesRoute,

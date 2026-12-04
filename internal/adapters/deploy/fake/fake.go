@@ -1,7 +1,7 @@
 // Package fake is the deploy twin for tests: it keeps environments in memory and follows the
 // contract of deployapi.Deployer (idempotent operations, the previous revision on release,
 // status after a restart) so conductor logic is tested without Docker, a server or a cluster.
-// One twin stands for one tenant's production stack; previews are keyed by EnvRef.
+// One twin stands for one tenant's stack: its environments are keyed by name, previews by EnvRef.
 package fake
 
 import (
@@ -16,8 +16,8 @@ import (
 type Deployer struct {
 	mu       sync.Mutex
 	envs     map[deployapi.EnvRef]deployapi.EnvStatus
-	prod     deployapi.Revision
-	released map[deployapi.Revision]deployapi.Released // replay of a repeated Release
+	live     map[string]deployapi.Revision     // the live revision of each environment
+	released map[releaseKey]deployapi.Released // replay of a repeated Release
 	smoke    map[deployapi.EnvRef]deployapi.SmokeResult
 	fail     map[string]error
 	calls    []string
@@ -31,7 +31,8 @@ var _ deployapi.Deployer = (*Deployer)(nil)
 func New() *Deployer {
 	return &Deployer{
 		envs:     map[deployapi.EnvRef]deployapi.EnvStatus{},
-		released: map[deployapi.Revision]deployapi.Released{},
+		live:     map[string]deployapi.Revision{},
+		released: map[releaseKey]deployapi.Released{},
 		bad:      map[deployapi.Revision]bool{},
 		smoke:    map[deployapi.EnvRef]deployapi.SmokeResult{},
 		fail:     map[string]error{},
@@ -86,17 +87,28 @@ func (d *Deployer) Calls() []string {
 	return append([]string(nil), d.calls...)
 }
 
-// Production returns the revision that is live now, or "" before the first release.
-func (d *Deployer) Production() deployapi.Revision {
+// Production returns the revision that is live now in the single release target (the
+// environment with no name), or "" before the first release.
+func (d *Deployer) Production() deployapi.Revision { return d.Live("") }
+
+// Live returns the revision that is live now in the named environment, or "" before its first
+// release.
+func (d *Deployer) Live(env string) deployapi.Revision {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.prod
+	return d.live[env]
 }
 
-// key maps every production reference to one entry: the twin stands for one tenant's stack.
+type releaseKey struct {
+	env string
+	rev deployapi.Revision
+}
+
+// key maps every reference to an environment to one entry per environment name, whatever tenant
+// it carries: the twin stands for one tenant's stack.
 func key(e deployapi.EnvRef) deployapi.EnvRef {
 	if e.Task == "" {
-		return deployapi.EnvRef{}
+		return deployapi.EnvRef{Env: e.Env}
 	}
 	return e
 }
@@ -144,31 +156,35 @@ func (d *Deployer) Down(_ context.Context, e deployapi.EnvRef) error {
 	return nil
 }
 
-// Release makes rev live and reports the revision it replaced. A repeated release of the same
-// revision returns the first answer, so a retry after a restart cannot lose the way back.
-func (d *Deployer) Release(_ context.Context, rev deployapi.Revision) (deployapi.Released, error) {
+// Release makes rev live in e and reports the revision it replaced there. A repeated release of
+// the same revision returns the first answer, so a retry after a restart cannot lose the way back.
+func (d *Deployer) Release(_ context.Context, e deployapi.EnvRef, rev deployapi.Revision) (deployapi.Released, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.begin("release", rev); err != nil {
 		return deployapi.Released{}, err
 	}
-	if r, ok := d.released[rev]; ok && d.prod == rev {
+	if e.Task != "" {
+		return deployapi.Released{}, fmt.Errorf("fake deploy: a preview is not released: %w", deployapi.ErrUnsupported)
+	}
+	k := key(e)
+	if r, ok := d.released[releaseKey{e.Env, rev}]; ok && d.live[e.Env] == rev {
 		if d.bad[rev] {
 			return r, fmt.Errorf("fake deploy: release %s: %w", rev, deployapi.ErrRolloutFailed)
 		}
 		return r, nil
 	}
-	r := deployapi.Released{Revision: rev, Previous: d.prod}
-	d.released[rev] = r
-	d.prod = rev
+	r := deployapi.Released{Revision: rev, Previous: d.live[e.Env]}
+	d.released[releaseKey{e.Env, rev}] = r
+	d.live[e.Env] = rev
 	if d.badNext {
 		d.bad[rev], d.badNext = true, false
 	}
 	if d.bad[rev] {
-		d.envs[deployapi.EnvRef{}] = deployapi.EnvStatus{State: deployapi.EnvUnhealthy, Revision: rev, Previous: r.Previous}
+		d.envs[k] = deployapi.EnvStatus{State: deployapi.EnvUnhealthy, Revision: rev, Previous: r.Previous}
 		return r, fmt.Errorf("fake deploy: release %s: %w", rev, deployapi.ErrRolloutFailed)
 	}
-	d.envs[deployapi.EnvRef{}] = deployapi.EnvStatus{State: deployapi.EnvHealthy, Revision: rev}
+	d.envs[k] = deployapi.EnvStatus{State: deployapi.EnvHealthy, Revision: rev}
 	return r, nil
 }
 
@@ -188,19 +204,22 @@ func (d *Deployer) Smoke(_ context.Context, e deployapi.EnvRef) (deployapi.Smoke
 	return deployapi.SmokeResult{OK: true}, nil
 }
 
-// Rollback makes to the live revision again.
-func (d *Deployer) Rollback(_ context.Context, to deployapi.Revision) error {
+// Rollback makes to the live revision of e again.
+func (d *Deployer) Rollback(_ context.Context, e deployapi.EnvRef, to deployapi.Revision) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.begin("rollback", to); err != nil {
 		return err
 	}
-	d.prod = to
-	d.envs[deployapi.EnvRef{}] = deployapi.EnvStatus{State: deployapi.EnvHealthy, Revision: to}
+	if e.Task != "" {
+		return fmt.Errorf("fake deploy: a preview is not rolled back: %w", deployapi.ErrUnsupported)
+	}
+	d.live[e.Env] = to
+	d.envs[key(e)] = deployapi.EnvStatus{State: deployapi.EnvHealthy, Revision: to}
 	return nil
 }
 
-// Status reports an environment; production is the zero EnvRef.
+// Status reports an environment; an EnvRef without a task is one of the tenant's environments.
 func (d *Deployer) Status(_ context.Context, e deployapi.EnvRef) (deployapi.EnvStatus, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

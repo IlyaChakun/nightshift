@@ -155,13 +155,13 @@ func TestReleaseReportsThePreviousRevisionAndKeepsItOnRetry(t *testing.T) {
 	t.Parallel()
 	const live = `{"State":"running","Status":"Up 2 hours (healthy)","Labels":"ns.revision=old,x=y"}`
 	f := &fakeExec{rendered: okRecipe, psOut: map[string]string{"docker": live, "compose": `{"Publishers":[{"PublishedPort":8080}]}`}}
-	res, err := newDeployer(t, f).Release(t.Context(), "new")
+	res, err := newDeployer(t, f).Release(t.Context(), deployapi.EnvRef{}, "new")
 	if err != nil || res.Previous != "old" || res.Revision != "new" {
 		t.Fatalf("Release = %+v, %v", res, err)
 	}
 	// The retry: production already runs "new" and remembers that it replaced "old".
 	f.psOut["docker"] = `{"State":"running","Status":"Up 1 minute (healthy)","Labels":"ns.revision=new,ns.previous=old"}`
-	res, err = newDeployer(t, f).Release(t.Context(), "new")
+	res, err = newDeployer(t, f).Release(t.Context(), deployapi.EnvRef{}, "new")
 	if err != nil || res.Previous != "old" {
 		t.Fatalf("retried Release = %+v, %v; want Previous old", res, err)
 	}
@@ -237,7 +237,7 @@ func TestReleaseOfAHalfUpgradedStackKeepsTheLastGoodRevision(t *testing.T) {
 		"docker":  `{"State":"running","Status":"Up (unhealthy)","Labels":"ns.revision=B,ns.previous=A"}`,
 		"compose": `{"Publishers":[{"PublishedPort":8080}]}`,
 	}}
-	res, err := newDeployer(t, f).Release(t.Context(), "C")
+	res, err := newDeployer(t, f).Release(t.Context(), deployapi.EnvRef{}, "C")
 	if err != nil || res.Previous != "A" {
 		t.Fatalf("Release = %+v, %v; the broken B must not become the way back", res, err)
 	}
@@ -347,12 +347,12 @@ func TestReleaseThatDoesNotComeUpReportsThePreviousRevision(t *testing.T) {
 	t.Parallel()
 	const live = `{"State":"running","Status":"Up 2 hours (healthy)","Labels":"ns.revision=old"}`
 	f := &fakeExec{rendered: okRecipe, psOut: map[string]string{"docker": live}, fail: map[string]error{"up": errors.New("exit status 1")}}
-	res, err := newDeployer(t, f).Release(t.Context(), "new")
+	res, err := newDeployer(t, f).Release(t.Context(), deployapi.EnvRef{}, "new")
 	if !errors.Is(err, deployapi.ErrRolloutFailed) || res.Previous != "old" || res.Revision != "new" {
 		t.Fatalf("Release = %+v, %v; want ErrRolloutFailed and Previous old", res, err)
 	}
 	f = &fakeExec{rendered: okRecipe, psOut: map[string]string{"docker": live}, fail: map[string]error{"config": errors.New("exit status 1")}}
-	if _, err := newDeployer(t, f).Release(t.Context(), "new"); err == nil || errors.Is(err, deployapi.ErrRolloutFailed) {
+	if _, err := newDeployer(t, f).Release(t.Context(), deployapi.EnvRef{}, "new"); err == nil || errors.Is(err, deployapi.ErrRolloutFailed) {
 		t.Fatalf("a render failure is the platform's: %v", err)
 	}
 }
@@ -474,5 +474,31 @@ func TestAnotherInstanceNamesItsEnvironmentsWithItsOwnPrefix(t *testing.T) {
 	d.Cfg.Prefix = "Bad Prefix"
 	if _, err := d.Status(t.Context(), deployapi.EnvRef{Tenant: "example-solo"}); err == nil {
 		t.Error("an unsafe prefix reached docker")
+	}
+}
+
+// E2: each environment of a tenant is its own compose project, apart from previews and from the
+// single release target, so two environments never replace each other.
+func TestEnvName(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		e    deployapi.EnvRef
+		want string
+	}{
+		{deployapi.EnvRef{Tenant: "t", Task: "12"}, "12"},
+		{deployapi.EnvRef{Tenant: "t"}, "prod"},
+		{deployapi.EnvRef{Tenant: "t", Env: "local"}, "env-local"},
+		{deployapi.EnvRef{Tenant: "t", Env: "prod"}, "env-prod"},
+		{deployapi.EnvRef{Tenant: "t", Task: "12", Env: "local"}, ""},
+		{deployapi.EnvRef{Tenant: "t", Env: "../x"}, ""},
+		{deployapi.EnvRef{Tenant: "t", Env: "Local"}, ""},
+		// review of #634: a preview must never name an environment's project
+		{deployapi.EnvRef{Tenant: "t", Task: "env-local"}, ""},
+		{deployapi.EnvRef{Tenant: "t", Task: "prod"}, ""},
+	} {
+		got, err := EnvName(tt.e)
+		if (err != nil) != (tt.want == "") || got != tt.want {
+			t.Errorf("EnvName(%+v) = %q, %v; want %q", tt.e, got, err, tt.want)
+		}
 	}
 }

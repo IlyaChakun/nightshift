@@ -233,7 +233,7 @@ func runReleaseOn(t *testing.T, previous bool, setup func(*deployfake.Deployer))
 	r.withGate(config.Review{Mode: "all"}, "solo")
 	d := deployfake.New()
 	if previous {
-		if _, err := d.Release(t.Context(), earlierRev); err != nil {
+		if _, err := d.Release(t.Context(), deployapi.EnvRef{}, earlierRev); err != nil {
 			t.Fatal(err)
 		}
 	}

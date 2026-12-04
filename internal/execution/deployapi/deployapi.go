@@ -9,7 +9,7 @@ import (
 )
 
 // Deployer is a deploy target as the conductor uses it (design section 17, "Deploy targets",
-// ADR 0014): a preview or production environment on one platform. Every operation is
+// ADR 0014): a task's preview or one of the tenant's environments on one platform (ADR 0037). Every operation is
 // idempotent and keyed by tenant, task and step, so after a restart the conductor asks Status
 // and continues. An adapter that cannot do an operation returns ErrUnsupported.
 type Deployer interface {
@@ -17,16 +17,17 @@ type Deployer interface {
 	Up(ctx context.Context, e EnvRef, rev Revision) (Endpoint, error)
 	// Down removes an environment; an environment that is already absent is not an error.
 	Down(ctx context.Context, e EnvRef) error
-	// Release makes rev the production revision and returns the one it replaced. It must be safe
+	// Release makes rev the live revision of the environment e (e.Task is empty) and returns the
+	// one it replaced. It must be safe
 	// to call again for the same rev after a crash and then return the same Previous: the
 	// conductor's journal repeats a Release whose answer it did not record. When rev was started
 	// but did not become healthy, it returns the Released it knows (Previous set) together with
 	// an error that wraps ErrRolloutFailed, so the conductor can roll back.
-	Release(ctx context.Context, rev Revision) (Released, error)
+	Release(ctx context.Context, e EnvRef, rev Revision) (Released, error)
 	// Smoke checks an environment that is up: healthchecks first, then the project's own check.
 	Smoke(ctx context.Context, e EnvRef) (SmokeResult, error)
-	// Rollback makes to the production revision again.
-	Rollback(ctx context.Context, to Revision) error
+	// Rollback makes to the live revision of the environment e again.
+	Rollback(ctx context.Context, e EnvRef, to Revision) error
 	Status(ctx context.Context, e EnvRef) (EnvStatus, error)
 }
 
@@ -45,10 +46,13 @@ var ErrRefused = errors.New("the deploy target refused the change")
 // Revision is a commit: of the task branch for a preview, of main for a release.
 type Revision string
 
-// EnvRef names one environment. Task is empty for production.
+// EnvRef names one environment: a task's preview (Task set), or one of the tenant's
+// environments (Task empty). Env is the environment's name from tenant.yaml (ADR 0037); empty
+// is the project's single release target of `capabilities.release`, as before environments.
 type EnvRef struct {
 	Tenant string `json:"tenant"`
 	Task   string `json:"task,omitempty"`
+	Env    string `json:"env,omitempty"`
 }
 
 // Endpoint is where an environment answers.

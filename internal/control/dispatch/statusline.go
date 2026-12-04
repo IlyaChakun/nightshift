@@ -174,6 +174,9 @@ func (c *Conductor) showStatusFrom(ctx context.Context, q *bookdb.Queries, t con
 	since := localTime(t, task.UpdatedAt.Time)
 	ru := c.russian(ctx, task)
 	text := statusText(task.ID, step, since, ru, mark, reviewed || step <= stepOf(flow.HumanReview))
+	if step == len(statusSteps)-1 {
+		text += waitLine(waitingEnv(ctx, q, task), since.Format("15:04"), ru)
+	}
 	if closed {
 		text = closedText(task.ID, state, since.Format("15:04"), ru)
 	}
@@ -189,11 +192,12 @@ func (c *Conductor) showStatusFrom(ctx context.Context, q *bookdb.Queries, t con
 	}
 }
 
-// showStatusWait queues the status message of a merged task again when its revision stops before
-// an environment for a person's Promote (env), or goes on past it (env empty): the message then
-// ends with the wait, or at "Merged" again (live check of 2026-12-04: it read "✓ Merged" while the
-// revision waited for local). key tells each requeue apart; the chat edits the same message.
-func (c *Conductor) showStatusWait(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, env, key string) error {
+// showStatusWait queues the status message of a merged task again when a person's Promote changed
+// what its revision waits for: the message then ends with the new wait, or at "Merged" when
+// nothing waits any more (live check of 2026-12-04: it read "✓ Merged" while the revision waited
+// for local). The first wait after the merge is in the message the merge queues (showStatusFrom).
+// key tells each requeue apart; the chat edits the same message.
+func (c *Conductor) showStatusWait(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bookdb.BookTask, key string) error {
 	step := stepOf(flow.State(task.State))
 	if step != len(statusSteps)-1 || c.Outbox == nil {
 		return nil // only a merged task's message has a deploy to wait for
@@ -214,7 +218,7 @@ func (c *Conductor) showStatusWait(ctx context.Context, q *bookdb.Queries, t con
 	_, reviewed := statusHistory(ctx, q, task)
 	ru := c.russian(ctx, task)
 	since := localTime(t, c.now())
-	text := statusText(task.ID, step, time.Time{}, ru, markWorking, reviewed) + waitLine(env, since.Format("15:04"), ru)
+	text := statusText(task.ID, step, time.Time{}, ru, markWorking, reviewed) + waitLine(waitingEnv(ctx, q, task), since.Format("15:04"), ru)
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: task.Tenant, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
 		Kind: chatapi.CardBlocker, Text: text, Thread: ref, Slot: fmt.Sprintf("status:%d", task.ID),
@@ -226,6 +230,21 @@ func (c *Conductor) showStatusWait(ctx context.Context, q *bookdb.Queries, t con
 		return fmt.Errorf("conductor: status card: %w", err)
 	}
 	return nil
+}
+
+// waitingEnv is the environment a released task's revision waits before for a person's Promote,
+// or "" (also when the book cannot say: the status then reads as before).
+func waitingEnv(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask) string {
+	rows, err := q.TaskPromotionWaits(ctx, task.Tenant)
+	if err != nil {
+		return ""
+	}
+	for _, r := range rows {
+		if r.TaskID == task.ID {
+			return r.Environment
+		}
+	}
+	return ""
 }
 
 // waitLine is the last line of a merged task's status while its revision waits for a person's

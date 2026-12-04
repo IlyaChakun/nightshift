@@ -165,7 +165,7 @@ func (c *Conductor) promoted(ctx context.Context, t config.Tenant, job deploy.Jo
 			return nil
 		}
 		// The revision went on past the last wait: the status messages of its tasks end at "Merged" again.
-		return c.showStatusWaits(ctx, q, t, append([]int64{task.ID}, done.Includes...), "", "status-wait:done:"+strconv.FormatInt(done.ID, 10))
+		return c.showStatusWaits(ctx, q, t, append([]int64{task.ID}, done.Includes...), "status-wait:done:"+strconv.FormatInt(done.ID, 10))
 	}
 	return c.askPromotion(ctx, t, job, stages, res, done)
 }
@@ -206,7 +206,7 @@ func (c *Conductor) askPromotion(ctx context.Context, t config.Tenant, job deplo
 		if err := c.postPromotionCard(ctx, q, t, p, auto, "promotion:"+strconv.FormatInt(p.ID, 10), ""); err != nil {
 			return err
 		}
-		return c.showStatusWaits(ctx, q, t, append([]int64{p.TaskID}, p.Includes...), p.Environment, "status-wait:"+strconv.FormatInt(p.ID, 10))
+		return c.showStatusWaits(ctx, q, t, append([]int64{p.TaskID}, p.Includes...), "status-wait:"+strconv.FormatInt(p.ID, 10))
 	})
 }
 
@@ -245,7 +245,7 @@ func (c *Conductor) postPromotionCard(ctx context.Context, q *bookdb.Queries, t 
 
 // showStatusWaits is showStatusWait for each task a revision carries: the earlier tasks of a
 // superseded card wait with it.
-func (c *Conductor) showStatusWaits(ctx context.Context, q *bookdb.Queries, t config.Tenant, ids []int64, env, key string) error {
+func (c *Conductor) showStatusWaits(ctx context.Context, q *bookdb.Queries, t config.Tenant, ids []int64, key string) error {
 	for _, id := range ids {
 		task, err := q.GetTask(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -254,7 +254,7 @@ func (c *Conductor) showStatusWaits(ctx context.Context, q *bookdb.Queries, t co
 		if err != nil {
 			return fmt.Errorf("conductor: promotion task %d: %w", id, err)
 		}
-		if err := c.showStatusWait(ctx, q, t, task, env, key+":"+strconv.FormatInt(id, 10)); err != nil {
+		if err := c.showStatusWait(ctx, q, t, task, key+":"+strconv.FormatInt(id, 10)); err != nil {
 			return err
 		}
 	}

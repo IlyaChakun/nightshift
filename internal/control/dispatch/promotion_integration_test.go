@@ -323,14 +323,6 @@ func TestTheStatusOfAMergedTaskSaysItWaitsForPromote(t *testing.T) {
 	r.withGate(config.Review{Mode: "all"}, "solo")
 	r.withDeploy(scenarioDeploy{Environments: []scenarioEnv{{Name: "local", Promote: "auto", Held: true}, {Name: "pilot", Promote: "button", Held: true}}})
 	task := r.task
-	if _, err := r.c.Pool.Exec(ctx, `UPDATE book.tasks SET state = 'released' WHERE id = $1`, task.ID); err != nil {
-		t.Fatal(err)
-	}
-	merged, err := r.q.GetTask(ctx, task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dispatch.ShowStatus(ctx, r.c.Pool, r.c.Outbox, r.tenant, merged) // the status the merge queues
 	status := func() string {
 		t.Helper()
 		if _, err := r.c.Outbox.Flush(ctx); err != nil {
@@ -344,9 +336,19 @@ func TestTheStatusOfAMergedTaskSaysItWaitsForPromote(t *testing.T) {
 		t.Fatal("no status message")
 		return ""
 	}
+	// As the merge train does: the release runs while the task is merging, and the task moves to
+	// released and shows its status after it.
 	if _, _, err := r.c.PromoteMerge(ctx, r.tenant, task.Repo, task.ID, strings.Repeat("c", 40)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := r.c.Pool.Exec(ctx, `UPDATE book.tasks SET state = 'released' WHERE id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := r.q.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch.ShowStatus(ctx, r.c.Pool, r.c.Outbox, r.tenant, merged)
 	if got := status(); !strings.Contains(got, "✓ Merged") || !strings.Contains(got, "Waits for a person's Promote before pilot") {
 		t.Fatalf("status while the revision waits:\n%s", got)
 	}

@@ -24,7 +24,7 @@ Evidence: the book of the stable instance read on the owner's Mac on 2026-12-04 
 - A/B, same base commit, same step card: step 0.1.4 took 37 min and $8.90 through the factory, 21 min in a plain session; step 0.1.1 took 6 h 27 min against 27 min (2 h 37 min of that was a stall partly outside the factory). The blind quality review was never done, so quality is unknown on both sides. The sheet's own rule says: a factory that loses on owner time in two of three task types is cut to its core. Two tasks are measured; both lost.
 - Task 1071, from the door's timeline: 34 min from the request to the escalation. 21 min 18 s waited for a person (the spec card, one edit, the approval). Model turns took 6 min 1 s (Lead 1 min 34 s in four jobs, Builder 4 min 27 s in three). Checks took 5 min 28 s. Cost $1.70.
 
-The time goes to waiting for a person and to checks, not to the models. A faster model changes little.
+The time goes to waiting for a person and to checks, not to the models. 
 
 ## Why the knowledge side is empty
 
@@ -48,13 +48,13 @@ The baseline is strong and improves monthly: Claude Code reads instruction files
 | V3. Work without the owner | Owner minutes per merged task; tasks merged with no owner message between Approve and merge | 2 to 8 min per task (estimate rule of the A/B sheet), 0 in the plain session |
 | V4. Gates catch what one session misses | Blind review of both sides of an A/B pair; defects found within 7 days; share of send-backs that named a real defect | Not measured |
 
-**Strongest counter-argument to V1:** a study of repository context files found no gain in task success and over 20% more cost ([Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988), by a search summary of 2026-12-04; the page was not opened). More text in a prompt is not knowledge. So V1 is tested on replayed tasks before anything is built (K12a), and it has a stop rule.
+**Strongest counter-argument to V1:** a study of repository context files found no gain in task success and over 20% more cost ([Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988), by a search summary of 2026-12-04; the page was not opened). More text in a prompt is not knowledge. So V1 is tested on replayed tasks before anything is built (K12a).
 
 ## Options
 
-1. **Prove, then build (recommended).** Fix what is broken in what exists (K11), test V1 by replay with a hand-written knowledge pack (K12a), and build the automatic part only if the test shows a gain (K12b, K12c).
-2. **Cut to the core.** Keep the queue, the gates and the pull request for unattended batches; do interactive work in plain sessions. Drop the memory page, notes, lesson cards and phases 7 and 9 from the plan. This is what the A/B rule already says, and what option 1 falls back to if K12a shows nothing.
-3. **Stop.** Keep the repository's own rules and skills, which work in a plain session, and archive the service.
+1. **Prove, then build (chosen by the owner, 2026-12-04).** Fix what is broken in what exists (K11), test V1 by replay with a hand-written knowledge pack (K12a), build the automatic part only on a gain (K12b, K12c). Without a gain that form of knowledge is dropped and another is tested the same way; the knowledge layer stays.
+2. **Cut to the core (rejected by the owner).** Queue, gates and pull request only, interactive work in plain sessions. The A/B rule points here, but a wrapper around an agent is not the product: the product is one Go application that gathers development, with memory and search, behind one interface.
+3. **Stop (rejected).** Archive the service and keep the repository rules.
 
 ## Prior art
 

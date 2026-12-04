@@ -11,5 +11,7 @@ On the stable instance with two tenants (the sandbox `example-solo` and a second
 
 Not covered: one uid for both tenants (plan M3b), toolchain data the agent can write (plan M3c), and agent processes that outlive a job or files in the toolchain service's `/tmp` (plan M3e); a job can still read another tenant's HOME while it runs.
 
+Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: steps 2 to 4 passed on one tenant, the sandbox tasks #1072 and #1073. During a job `/tmp` held one `ns-<attempt>` directory with mode `drwx------`; after the jobs the `find` of step 3 printed nothing and the log had neither line of step 4. Not run: step 1, two tenants at the same time.
+
 Where: stack
 Status: pending

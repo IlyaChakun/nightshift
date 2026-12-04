@@ -11,5 +11,7 @@ Plan: `docs/plan/ci-health/README.md`, item CH1; design section 27 "CI health", 
 
 Expect: both tenants have rows, at most 100 runs each after the first read; the day's count equals the code host's listing (a run still going at the read is added at the next one); `last_error` is empty. An older App installation without `actions: read` shows an error text in `last_error`, no rows and a log line "ci history not read": that repository must read as unknown later, never as one without runs; if it happens, grant the right and read again. Not proven on fakes: real rerun copies (the twin scripts them), the rate cost of the first read of 100 runs (about 100 job calls per repository), and a 90-day prune on real rows.
 
+Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: steps 1 to 4 passed. `book.ci_runs` holds 575 rows for the factory's tenant, 119 for market-brain and 153 for the sandbox; for 2026-12-02 the code host and the book agree for each repository (30, 305 and 26 runs); `last_error` is empty for all three. Not run: step 5 (a rerun) and step 6 (the hour without an error).
+
 Where: outside
 Status: pending

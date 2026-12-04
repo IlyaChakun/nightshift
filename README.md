@@ -67,6 +67,7 @@ embedder, backfill and quality check are planned. [Architecture map](docs/design
   preview and acceptance to an evidence card and your approval, then a release; a failed release rolls back on
   its own with a revert pull request; the morning digest reports it. Isolation of the preview and
   recovery after a worker dies passed there too.
+- **Built, not yet shown to help:** project memory (the memory page, task outcomes, search). **Not built:** learning from findings, skills improved by results. State per goal: [`docs/vision.md`](docs/vision.md).
 - **Still owes a live check:** the items in [`docs/plan/live-checks.md`](docs/plan/live-checks.md).
 - **Direction:** self-learning that turns repeated findings into rules and skills (phase 7),
   team tenants (phase 8), search by meaning (phase 9) and tasks across several repositories
@@ -74,6 +75,7 @@ embedder, backfill and quality check are planned. [Architecture map](docs/design
 
 ## Where things are
 
+- The owner's goals as checks: [`docs/vision.md`](docs/vision.md)
 - Plan and progress: [`docs/plan.md`](docs/plan.md) (one folder per phase in `docs/plan/`), [`docs/status.md`](docs/status.md)
 - Rules for agents and contributors: [`AGENTS.md`](AGENTS.md)
 - Code: one binary in [`cmd/nightshift/`](cmd/nightshift/); the core in [`internal/`](internal/AGENTS.md), one folder per plane (`internal/control/`, `internal/execution/` and so on). An architecture test in [`internal/testing/archtest/`](internal/testing/archtest/) runs with `make test` and fails when a package crosses a plane boundary

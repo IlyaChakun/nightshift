@@ -21,10 +21,10 @@
 §7 covered de46d8332815 Task flow
 §8 covered 2c27f7c72cef Quality loop before a human
 §9 covered bbfda54c7414 Standards: where they live and how they change
-§10 covered db2fa099c8bf Self-improvement: how the factory fixes itself
+§10 covered 43b0551e1561 Self-improvement: how the factory fixes itself
 §11 covered 5a022e099fb9 Engineer in the loop: design and code review
 §12 skipped Models and harnesses
-§13 covered a5305012cbfc Search
+§13 covered 56908af85efa Search
 §14 skipped Data and logs: what lives where
 §15 skipped Doors and control panel
 §16 skipped Security
@@ -33,11 +33,11 @@
 §19 skipped What we take from each source
 §20 skipped Testing the factory and evals
 §21 skipped Implementation start
-§22 covered c5eb21e80808 Phases
+§22 covered b5f69e3c19b0 Phases
 §23 skipped Later
 §24 skipped Where concrete projects are described
 §25 skipped Open questions
-§26 covered 52909e194408 Vision and plane map
+§26 covered e4c227709287 Vision and plane map
 §27 skipped Signals, metrics and diagnostics
 §28 covered b56f668443ac Knowledge scopes: factory and tenant memory
 §29 skipped Capabilities as compositions
@@ -197,7 +197,7 @@ employer project <code>team</code>. The switch above changes the profile.</p>
 <p class="muted">Mode ladder: <code>all</code> → <code>blast_radius</code> → <code>off</code> (<code>team</code> stops at <code>blast_radius</code>). An escape, revert or rollback moves a tenant one rung up at once; a clean window of 30 mature tasks and 14 days only <span data-term="autonomy ladder">proposes</span> a step down, applied by the owner's button. In <code>solo</code>, <code>review.planned_autostart</code> (off by default) starts a spec written from complete plan cards without the Approve click; merge still follows the mode.</p>
 
 <h2>5. Memory <span class="muted">(design §13, §28)</span></h2>
-<p class="muted">No separate agent brain: each memory type maps to something that already exists. One retrieval interface: full text always; with an embedder configured, vector search fused by Reciprocal Rank Fusion. Off by default, on when the search eval shows a gain.</p>
+<p class="muted">No separate agent brain: each memory type maps to something that already exists. One retrieval interface: full text always; with an embedder configured, vector search fused by Reciprocal Rank Fusion. Off by default, on when the search eval shows a gain. Built: the memory page, task outcomes, lessons, notes and search; project documents are not indexed yet and no gain is measured.</p>
 <div class="tablewrap"><table id="memory"></table></div>
 
 <h2>6. Connecting a project <span class="muted">(design §17)</span></h2>
@@ -314,7 +314,7 @@ const STEPS = [
     n: "The factory never merges in the team profile. Request changes from the team send the task back to Builder." },
   { st: "learn", t: "At night: learn", who: "learn job",
     on: ["pg", "ns", "runner", "harness", "github"],
-    x: "Every check failure, return, owner comment and rollback is a finding. Nightly learn clusters them and proposes the cheapest fix (tool → template → rubric → skill → LEARNINGS) as a PR, validated on the polygon.",
+    x: "Every check failure, return, owner comment and rollback is a finding. Nightly learn clusters them and proposes the cheapest fix (tool → template → rubric → skill → LEARNINGS) as a PR, validated on the polygon. Findings are recorded today; nightly learn is phase 7 and not built.",
     n: "When a task ends, code writes a task_outcome document from the book for Lead to find later; a later end supersedes it. Every search names its reader, and code decides what that reader may see; the MCP door reads its token's tenant, visible documents only, masked. Builder and the Verifier get up to three matching outcomes and the rules that fired before on the spec's paths, recorded per job. Factory lesson cards from the nightshift repository are found by every tenant. Agent notes are stored as proposed, found as unverified (a Verifier's or Lead's note by Lead and the Verifier only) and reach a prompt only after learn promotes them." },
 ];
 

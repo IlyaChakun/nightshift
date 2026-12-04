@@ -20,7 +20,7 @@ How does project knowledge accumulate on its own, stay reviewable, and reach eve
 
 ## Decision Outcome
 
-Proposed option: "Knowledge files in the tenant repository", because git already gives review, history, revert and a reader that needs no retrieval: the harness opens files. It is accepted only if the replay test of plan item K12a shows a gain; if not, the fourth option is taken.
+Proposed option: "Knowledge files in the tenant repository", because git already gives review, history, revert and a reader that needs no retrieval: the harness opens files. It is accepted only if the replay test of plan item K12a shows a gain; if not, another format is tested (decision 29).
 
 - **Knowledge pack.** One folder in the project repository with three kinds of file: the product (what it is for, its users, its terms), the components (what each owns, where it starts, what it depends on, its traps) and lessons (what failed, why, what to do). A short index names every file with one line. Each entry names the task it came from. Sizes are capped; a full file takes a new entry only by merging or dropping one.
 - **Record step.** After a task's pull request merges, code starts one Lead job in record mode with the merged diff, the spec, the handoff decisions, the task's check failures and its agent notes that every role may see. The result is a patch that touches only the pack. Code refuses anything else, anything over the caps and any entry without a source task. The patch opens as its own pull request and merges by the tenant's review mode.
@@ -53,7 +53,7 @@ Proposed option: "Knowledge files in the tenant repository", because git already
 ### No knowledge layer
 
 - Good: the least work; removes the memory page, notes and lesson cards, which cost attention and show no gain.
-- Bad: the factory then never beats a plain session on a single task, and keeps only unattended batches and gates as its reasons to exist. It is the fallback, by the stop rule of K12a.
+- Bad: the factory then never beats a plain session on a single task, and keeps only unattended batches and gates as its reasons to exist. The owner ruled it out on 2026-12-04 (decision 29): a K12a without gain rejects this format, not the knowledge layer.
 
 ## More Information
 

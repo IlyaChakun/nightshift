@@ -15,6 +15,19 @@
         "tokens": 200000
       },
       "prompt": "# Lead\nTurn an idea into a spec."
+    },
+    {
+      "name": "builder",
+      "access": "worktree",
+      "skills": [
+        "own/write-docs"
+      ],
+      "model": {},
+      "limits": {
+        "minutes": 45,
+        "tokens": 600000
+      },
+      "prompt": "# Builder\nWrite the code."
     }
   ]
 }

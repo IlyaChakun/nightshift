@@ -108,6 +108,9 @@ no_zombies() {
   compose exec -T worker sh -c '(sleep 0.2 &); sleep 2; ! grep -qs "^State:[[:space:]]*Z" /proc/[0-9]*/status'
 }
 check "the worker reaps orphaned processes" no_zombies
+# The factory's own verify scripts read JSON with jq (task 1071's Builder could not run them).
+has_jq() { compose exec -T worker sh -c 'command -v jq >/dev/null'; }
+check "the worker image has jq" has_jq
 
 # J6: the conductor reads a finished job at once. Every "job N done" line of the timeline is followed
 # by the task's next entry within 3 s (the timeline has whole seconds, so a gap of 3 shown is under 4).

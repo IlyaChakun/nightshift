@@ -28,6 +28,11 @@ export function Agents() {
                 {harness}: {model}
               </Badge>
             ))}
+            {Object.keys(a.model).length === 0 && (
+              <Badge color="gray" highContrast>
+                model: the provider's default
+              </Badge>
+            )}
             {a.effort && (
               <Badge color="gray" highContrast>
                 effort {a.effort}

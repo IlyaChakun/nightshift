@@ -37,7 +37,10 @@ func (fake) Tenants(context.Context) ([]readapi.Tenant, error) {
 func (fake) Agents(context.Context) ([]readapi.Agent, error) {
 	a := readapi.Agent{Name: "lead", Access: "worktree", Skills: []string{"own/grilling"}, Model: map[string]string{"claude": "claude-opus-5-5"}, Effort: "high", Prompt: "# Lead\nTurn an idea into a spec."}
 	a.Limits.Minutes, a.Limits.Tokens = 20, 200000
-	return []readapi.Agent{a}, nil
+	// A role without a pinned model: the screen must still say what runs.
+	b := readapi.Agent{Name: "builder", Access: "worktree", Skills: []string{"own/write-docs"}, Model: map[string]string{}, Prompt: "# Builder\nWrite the code."}
+	b.Limits.Minutes, b.Limits.Tokens = 45, 600000
+	return []readapi.Agent{a, b}, nil
 }
 
 func (fake) Tasks(_ context.Context, tenant string, _ time.Time) ([]readapi.TaskItem, error) {

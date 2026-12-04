@@ -91,7 +91,7 @@ ARG PLAYWRIGHT_MCP_VERSION=0.0.85
 # The base image is pinned by digest; Debian packages are not pinned one by one.
 # hadolint ignore=DL3008
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends bash git ca-certificates curl gnupg make build-essential nodejs npm chromium fonts-liberation \
+    && apt-get install -y --no-install-recommends bash git ca-certificates curl gnupg jq make build-essential nodejs npm chromium fonts-liberation \
     && install -dm 755 /etc/apt/keyrings \
     && curl -fsSL https://mise.jdx.dev/gpg-key.pub -o /etc/apt/keyrings/mise-archive-keyring.pub \
     && echo "deb [signed-by=/etc/apt/keyrings/mise-archive-keyring.pub arch=$(dpkg --print-architecture)] https://mise.jdx.dev/deb stable main" > /etc/apt/sources.list.d/mise.list \

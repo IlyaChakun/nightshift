@@ -269,7 +269,9 @@ test("Agents shows model, limits and the prompt as text", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "lead", exact: true })).toBeVisible();
   await expect(page.getByText("claude: claude-opus-5-5")).toBeVisible();
   await expect(page.getByText("up to 20 min and 200,000 tokens a run")).toBeVisible();
-  await page.getByText("Prompt", { exact: true }).click();
+  // A role with no pinned model says so, instead of showing nothing.
+  await expect(page.getByText("model: the provider's default")).toBeVisible();
+  await page.getByText("Prompt", { exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Lead", exact: true })).toBeVisible();
   await expect(page.getByText("Turn an idea into a spec.")).toBeVisible();
   await expectReadOnly(page, methods);

@@ -9,7 +9,6 @@ Each phase's last done, next step and open work are in the "Status" block at the
 ## Across phases
 
 - Live: `make drill` passed on the owner's Mac (22 of 22, 2026-11-25: restore, restart, no token, no egress); one chat idea reached `released` on the `nightshift` tenant (#148); `claude-sub` and `codex-api` Builder jobs produced patches that passed `verify`.
-- market-brain (a real tenant, Slack and the MCP door): product code released through the factory from task 1038 (2026-12-02) on; the plan freeze of 2026-12-02 ended with it.
 - Merged work that still owes a check on a real stack is queued in `docs/plan/live-checks.md`, with what to run and the result of each check.
 
 ## Blockers

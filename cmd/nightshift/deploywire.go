@@ -15,8 +15,6 @@ import (
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
-const kindComposeLocal = "compose-local"
-
 // deployWire connects one tenant's conductor to the deployer service: previews at the gate and
 // the release in the merge train. It reads the tenant's capabilities from the base branch on every
 // use, so a change to project.yaml takes effect after it is merged, never before.
@@ -34,20 +32,18 @@ func specFor(caps config.Capabilities, op, base string) (remote.Spec, bool) {
 	if op == "preview" {
 		capab = caps.Preview
 	}
-	if capab == nil || capab.Kind != kindComposeLocal {
+	file, ok := caps.Recipe(capab)
+	if !ok {
 		return remote.Spec{}, false
 	}
-	spec := remote.Spec{File: capab.File, Entry: capab.Entry, CPUs: capab.CPUs, Memory: capab.Memory, Base: base}
-	if p := caps.Preview; p != nil && p.Kind == kindComposeLocal {
+	spec := remote.Spec{File: file, Entry: capab.Entry, CPUs: capab.CPUs, Memory: capab.Memory, Base: base}
+	if p := caps.Preview; p != nil && p.Kind == config.KindComposeLocal {
 		// The release serves the same entry service, and its limits apply there too.
 		spec.Entry, spec.CPUs, spec.Memory = p.Entry, p.CPUs, p.Memory
-		if spec.File == "" {
-			spec.File = p.File
-		}
 	}
 	// A project's own smoke command is not sent: the deployer must not run project code while it
 	// holds the engine. Health checks still gate the preview and the release.
-	return spec, spec.File != ""
+	return spec, true
 }
 
 // project reads .nightshift/project.yaml of repo at the head of the base branch, from a fresh

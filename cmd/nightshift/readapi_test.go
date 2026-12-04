@@ -101,30 +101,22 @@ func TestOnHostAddr(t *testing.T) {
 	}
 }
 
-// The chat door answers under /door/ only with its own secret; the read API's token never opens
-// it, and without the secret /door/ falls to the read API, which refuses it.
+// The chat door answers under /door/ beside the read API, with no sign-in (docs/decisions.md,
+// 2026-12-04); /api/ stays the read API's.
 func TestWebDoorBesideReadAPI(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	inst := &config.Instance{Tenants: map[string]config.Tenant{}}
-	dir := t.TempDir()
 	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
-	post := func(h http.Handler) int {
-		r := httptest.NewRequestWithContext(t.Context(), "POST", "http://127.0.0.1:3100/door/v1/session", strings.NewReader(`{"token":"`+testUIToken+`"}`))
-		r.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w.Code
-	}
-	if got := post(withWebDoor(t.Context(), log, api, nil, inst, config.Secrets{Dir: dir})); got != http.StatusTeapot {
-		t.Errorf("without the secret: %d, want the read API", got)
-	}
-	uiSecret(t, dir, secretDoorToken, strings.Repeat("d", 40))
-	h := withWebDoor(t.Context(), log, api, nil, inst, config.Secrets{Dir: dir})
-	if got := post(h); got != http.StatusUnauthorized {
-		t.Errorf("the read API's token at the door: %d, want 401", got)
-	}
-	r := httptest.NewRequestWithContext(t.Context(), "GET", "http://127.0.0.1:3100/api/v1/flow", nil)
+	h := withWebDoor(t.Context(), log, api, nil, inst)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "http://127.0.0.1:3100/door/v1/tenants/example-solo/tasks", strings.NewReader(`{"text":"x"}`))
+	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("a tenant without web.write at the door: %d, want the door's 404", w.Code)
+	}
+	r = httptest.NewRequestWithContext(t.Context(), "GET", "http://127.0.0.1:3100/api/v1/flow", nil)
+	w = httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusTeapot {
 		t.Errorf("/api/ with the door on: %d, want the read API", w.Code)

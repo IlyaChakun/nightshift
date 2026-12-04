@@ -1,15 +1,12 @@
 // Package webdoor is the write side of the web UI's chat (ADR 0039): POST routes only, each calling
 // the doors.Doors method the MCP tool of the same name calls, with source "web". The read side stays
-// in readapi. Every write needs a session from the local door token, a same-origin request, a
-// loopback Host and a JSON body; a tenant without `web.write` answers as if the routes were absent.
+// in readapi. Every write needs a same-origin request, a loopback Host and a JSON body; a tenant
+// without `web.write` answers as if the routes were absent. There is no sign-in: the page is local
+// only (the owner's decision of 2026-12-04, docs/decisions.md).
 package webdoor
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,8 +15,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
@@ -29,14 +24,7 @@ import (
 // Source is the door recorded with every command from the browser.
 const Source = doors.SourceWeb
 
-// Cookie is the session cookie's name; the browser's scripts cannot read it.
-const Cookie = "ns_door"
-
-const (
-	minTokenLen = 32
-	sessionTTL  = 12 * time.Hour
-	maxBody     = 64 << 10
-)
+const maxBody = 64 << 10
 
 // Backend is what the routes call: the doors of the terminal and the MCP door.
 type Backend interface {
@@ -57,43 +45,25 @@ var _ Backend = (*doors.Doors)(nil)
 // Routes lists the method and path patterns the handler serves.
 func Routes() []string {
 	return []string{
-		"POST /door/v1/session",
 		"POST /door/v1/tenants/{tenant}/tasks",
 		"POST /door/v1/tenants/{tenant}/tasks/{task}/reply",
 		"POST /door/v1/tenants/{tenant}/tasks/{task}/decide",
 	}
 }
 
-// CheckToken refuses a token too short to be a secret.
-func CheckToken(token string) error {
-	if len(token) < minTokenLen {
-		return errors.New("webdoor: the token must be at least 32 characters")
-	}
-	return nil
-}
-
 type server struct {
 	b       Backend
 	tenants map[string]config.Tenant
-	want    [sha256.Size]byte
-	now     func() time.Time
-
-	mu       sync.Mutex
-	sessions map[[sha256.Size]byte]time.Time // hash of the cookie value → expiry
 }
 
-// New returns the handler. token is the local door token the page asks for once.
-func New(b Backend, tenants map[string]config.Tenant, token string) (http.Handler, error) {
-	if err := CheckToken(token); err != nil {
-		return nil, err
-	}
-	s := &server{b: b, tenants: tenants, want: sha256.Sum256([]byte(token)), now: time.Now, sessions: map[[sha256.Size]byte]time.Time{}}
+// New returns the handler.
+func New(b Backend, tenants map[string]config.Tenant) http.Handler {
+	s := &server{b: b, tenants: tenants}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /door/v1/session", s.signIn)
-	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks", s.signedIn(s.addTask))
-	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks/{task}/reply", s.signedIn(s.reply))
-	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks/{task}/decide", s.signedIn(s.decide))
-	return guard(mux), nil
+	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks", s.writable(s.addTask))
+	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks/{task}/reply", s.writable(s.reply))
+	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks/{task}/decide", s.writable(s.decide))
+	return guard(mux)
 }
 
 // guard refuses, before any route: a Host that is not a loopback name, a cross-site request, and a
@@ -138,58 +108,9 @@ func loopbackHost(hostport string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Token string `json:"token"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	got := sha256.Sum256([]byte(strings.TrimSpace(in.Token)))
-	if subtle.ConstantTimeCompare(got[:], s.want[:]) != 1 {
-		problem(w, http.StatusUnauthorized, "token", "Unauthorized", "the door token is wrong")
-		return
-	}
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		problem(w, http.StatusInternalServerError, "internal", "Internal error", "")
-		return
-	}
-	value := hex.EncodeToString(raw[:])
-	s.mu.Lock()
-	now := s.now()
-	for k, exp := range s.sessions {
-		if now.After(exp) {
-			delete(s.sessions, k)
-		}
-	}
-	s.sessions[sha256.Sum256([]byte(value))] = now.Add(sessionTTL)
-	s.mu.Unlock()
-	// Secure only over TLS: the page is plain HTTP on the loopback address today, and Safari drops a
-	// Secure cookie there (WebKit bugs 231035 and 281149, read 2026-12-04), so the owner could never
-	// sign in. HttpOnly and SameSite=Strict always hold.
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows the connection, see above
-		Name: Cookie, Value: value, Path: "/door/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: r.TLS != nil, MaxAge: int(sessionTTL.Seconds()),
-	})
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// signedIn lets a request through with a live session, for a tenant that turned the door on.
-func (s *server) signedIn(next func(http.ResponseWriter, *http.Request, config.Tenant)) http.HandlerFunc {
+// writable lets a request through for a tenant that turned the door on.
+func (s *server) writable(next func(http.ResponseWriter, *http.Request, config.Tenant)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(Cookie)
-		ok := false
-		if err == nil {
-			s.mu.Lock()
-			exp, found := s.sessions[sha256.Sum256([]byte(c.Value))]
-			ok = found && s.now().Before(exp)
-			s.mu.Unlock()
-		}
-		if !ok {
-			problem(w, http.StatusUnauthorized, "session", "Unauthorized", "sign in with the door token")
-			return
-		}
 		t, found := s.tenants[r.PathValue("tenant")]
 		if !found || !t.Web.Write {
 			problem(w, http.StatusNotFound, "not-found", "Not found", "")

@@ -49,38 +49,30 @@ test("Chat shows a tenant's tasks as threads and a task's conversation", async (
   expect(wide, "the page scrolls sideways").toBe(false);
 });
 
-test("Chat asks for the door token, keeps the text, then adds the task and opens its thread", async ({
-  page,
-}) => {
+test("Chat adds a task without a sign-in, opens its thread and replies", async ({ page }) => {
   await serveFixtures(page);
-  let signedIn = false;
-  const sent = await serveDoor(page, (path) => {
-    if (path === "/door/v1/session") {
-      signedIn = true;
-      return { status: 204 };
-    }
-    if (!signedIn) return { status: 401, body: { detail: "sign in with the door token" } };
-    if (path.endsWith("/tasks")) return { status: 201, body: { task: 7 } };
-    return { status: 204 };
-  });
+  const sent = await serveDoor(page, (path) =>
+    path.endsWith("/tasks") ? { status: 201, body: { task: 7 } } : { status: 204 },
+  );
   await page.goto("/t/example-solo/chat");
+  await expect(page.getByLabel(/token/i)).toHaveCount(0);
   await page.getByRole("textbox", { name: "New task for Lead" }).fill("Add a health page");
   await page.getByRole("button", { name: "Send to Lead" }).click();
-  await page.getByLabel("Door token").fill("door-token-from-secrets");
-  await expect(page.getByRole("alert")).toHaveText("Sign in above, then send it again.");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByLabel("Door token")).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "New task for Lead" })).toHaveValue("Add a health page");
-  await page.getByRole("button", { name: "Send to Lead" }).click();
   await expect(page).toHaveURL(/\/t\/example-solo\/chat\?task=7$/);
-  await page.getByRole("textbox", { name: "Reply to Lead" }).fill("Yes, with the database");
+  await expect(page.getByRole("textbox", { name: "New task for Lead" })).toHaveValue("");
+  const reply = page.getByRole("textbox", { name: "Reply to Lead" });
+  await reply.fill("Yes, with the database");
   await page.getByRole("button", { name: "Reply" }).click();
-  await expect(page.getByRole("textbox", { name: "Reply to Lead" })).toHaveValue("");
+  await expect(reply).toHaveValue("");
+  await reply.fill("Two lines");
+  await reply.press("Shift+Enter");
+  await reply.pressSequentially("then send");
+  await reply.press("Enter");
+  await expect(reply).toHaveValue("");
   expect(sent.map((s) => `${s.method} ${s.path} ${JSON.stringify(s.body)}`)).toEqual([
     'POST /door/v1/tenants/example-solo/tasks {"text":"Add a health page"}',
-    'POST /door/v1/session {"token":"door-token-from-secrets"}',
-    'POST /door/v1/tenants/example-solo/tasks {"text":"Add a health page"}',
     'POST /door/v1/tenants/example-solo/tasks/7/reply {"text":"Yes, with the database"}',
+    'POST /door/v1/tenants/example-solo/tasks/7/reply {"text":"Two lines\\nthen send"}',
   ]);
 });
 

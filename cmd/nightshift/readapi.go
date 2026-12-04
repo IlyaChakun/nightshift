@@ -27,8 +27,7 @@ import (
 // Secrets of the read API: its bearer token, and the connection string of its SELECT-only role.
 const (
 	secretUIToken   = "ui_token"
-	secretReadAPIDB = "readapi_url"   //nolint:gosec // the name of a secret file, not a credential
-	secretDoorToken = "ui_door_token" //nolint:gosec // the name of a secret file, not a credential
+	secretReadAPIDB = "readapi_url" //nolint:gosec // the name of a secret file, not a credential
 )
 
 // startReadAPI serves the read-only JSON API of the web UI (ADR 0034, 0035) on a loopback
@@ -67,7 +66,7 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		}
 		return
 	}
-	h = withWebDoor(ctx, log, h, door, inst, sec)
+	h = withWebDoor(ctx, log, h, door, inst)
 	if host != "" {
 		if listen, err = onHostAddr(ctx, listen, host, lookupIPv4); err != nil {
 			log.ErrorContext(ctx, "read API cannot bind", "host", host, "error", err)
@@ -95,22 +94,11 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 	log.InfoContext(ctx, "read API listening", "addr", listen)
 }
 
-// withWebDoor serves the web UI's chat door (ADR 0039) under /door/ beside the read API, when the
-// ui_door_token secret exists; without it, or with a token too short, only the read API answers.
-// The door has its own sign-in; the read API's bearer token never opens it.
-func withWebDoor(ctx context.Context, log *slog.Logger, api http.Handler, door webdoor.Backend, inst *config.Instance, sec config.Secrets) http.Handler {
-	raw, err := sec.Read(secretDoorToken)
-	if errors.Is(err, fs.ErrNotExist) {
-		return api
-	}
-	var wd http.Handler
-	if err == nil {
-		wd, err = webdoor.New(door, inst.Tenants, strings.TrimSpace(raw))
-	}
-	if err != nil {
-		log.ErrorContext(ctx, "web chat door stays shut", "error", err)
-		return api
-	}
+// withWebDoor serves the web UI's chat door (ADR 0039) under /door/ beside the read API. It has no
+// sign-in (docs/decisions.md, 2026-12-04): its guards are the loopback Host, same-origin and a
+// tenant's web.write; the read API's bearer token never opens it.
+func withWebDoor(ctx context.Context, log *slog.Logger, api http.Handler, door webdoor.Backend, inst *config.Instance) http.Handler {
+	wd := webdoor.New(door, inst.Tenants)
 	mux := http.NewServeMux()
 	mux.Handle("/door/", wd)
 	mux.Handle("/", api)

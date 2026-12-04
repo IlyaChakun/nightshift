@@ -729,7 +729,7 @@ components:
     ChatChannel:
       type: object
       additionalProperties: false
-      required: [write, threads]
+      required: [write, threads, messages]
       properties:
         write: { type: boolean, description: "the tenant's web.write: the browser may add tasks and answer cards" }
         threads:
@@ -742,6 +742,10 @@ components:
               task: { $ref: "#/components/schemas/TaskItem" }
               last: { type: string, format: date-time }
               waiting: { type: boolean, description: "a card of this task waits for the owner" }
+        messages:
+          type: array
+          description: "the tenant's own messages without a task (the morning digest, the welcome), newest first"
+          items: { $ref: "#/components/schemas/ChatEntry" }
     ChatThread:
       type: object
       additionalProperties: false
@@ -753,31 +757,33 @@ components:
         write: { type: boolean }
         entries:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [at, who, text, key]
-            properties:
-              at: { type: string, format: date-time }
-              who: { type: string, enum: [owner, lead, factory] }
-              text: { type: string }
-              source: { type: string, description: "the door the owner's words came through" }
-              key: { type: string, description: "unique within the thread" }
-              card:
+          items: { $ref: "#/components/schemas/ChatEntry" }
+    ChatEntry:
+      type: object
+      additionalProperties: false
+      required: [at, who, text, key]
+      properties:
+        at: { type: string, format: date-time }
+        who: { type: string, enum: [owner, lead, factory] }
+        text: { type: string }
+        source: { type: string, description: "the door the owner's words came through" }
+        key: { type: string, description: "unique within the thread" }
+        card:
+          type: object
+          additionalProperties: false
+          required: [kind, version, buttons, waiting, decided]
+          properties:
+            kind: { type: string }
+            version: { type: integer }
+            buttons:
+              type: array
+              items:
                 type: object
                 additionalProperties: false
-                required: [kind, version, buttons, waiting, decided]
+                required: [action, label]
                 properties:
-                  kind: { type: string }
-                  version: { type: integer }
-                  buttons:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: false
-                      required: [action, label]
-                      properties:
-                        action: { type: string }
-                        label: { type: string }
-                  waiting: { type: boolean }
-                  decided: { type: boolean }
+                  action: { type: string }
+                  label: { type: string }
+            waiting: { type: boolean }
+            decided: { type: boolean }
+            production: { type: boolean, description: "a promotion card for a production environment: answered in chat or the terminal, not here" }

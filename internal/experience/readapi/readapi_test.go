@@ -134,7 +134,7 @@ func (fake) ChatChannel(_ context.Context, tenant string) (readapi.ChatChannel, 
 	return readapi.ChatChannel{Write: true, Threads: []readapi.ChatThread{
 		{Task: readapi.TaskItem{ID: 7, Title: "Add a health page", State: "spec", Repo: "example/app", Updated: at}, Last: at.Add(time.Hour), Waiting: true},
 		{Task: readapi.TaskItem{ID: 5, Title: "Fix the footer", State: "released", Repo: "example/app", Updated: at.Add(-time.Hour)}, Last: at.Add(-time.Hour)},
-	}}, nil
+	}, Messages: []readapi.ChatEntry{{At: at, Who: "factory", Text: "*Morning digest*\n• Needs you (1)", Key: "c9"}}}, nil
 }
 
 func (fake) ChatThread(_ context.Context, tenant string, id int64, _ time.Time) (readapi.ChatThreadView, error) {

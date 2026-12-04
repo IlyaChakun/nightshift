@@ -26,6 +26,9 @@ import (
 type ChatChannel struct {
 	Write   bool         `json:"write"`
 	Threads []ChatThread `json:"threads"`
+	// Messages are the tenant's own messages without a task (the morning digest, the welcome),
+	// newest first.
+	Messages []ChatEntry `json:"messages"`
 }
 
 // ChatThread is one task as a thread.
@@ -63,6 +66,9 @@ type ChatCard struct {
 	Buttons []ChatButton `json:"buttons"`
 	Waiting bool         `json:"waiting"`
 	Decided bool         `json:"decided"`
+	// Production marks a promotion card for an environment that serves real users: the browser
+	// shows it without buttons until the owner answers question 32 of docs/decisions.md.
+	Production bool `json:"production"`
 }
 
 // ChatButton is an action on a card.
@@ -71,7 +77,10 @@ type ChatButton struct {
 	Label  string `json:"label"`
 }
 
-const maxThreads = 100
+const (
+	maxThreads  = 100
+	maxMessages = 20
+)
 
 // ChatChannel lists a tenant's tasks as threads.
 func (b *Book) ChatChannel(ctx context.Context, tenant string) (ChatChannel, error) {
@@ -84,10 +93,22 @@ func (b *Book) ChatChannel(ctx context.Context, tenant string) (ChatChannel, err
 		return ChatChannel{}, fmt.Errorf("readapi: threads: %w", err)
 	}
 	out := ChatChannel{Write: b.Config[tenant].Web.Write, Threads: []ChatThread{}}
+	own, err := q.ListTenantChatCards(ctx, bookdb.ListTenantChatCardsParams{Tenant: tenant, MaxRows: maxMessages})
+	if err != nil {
+		return ChatChannel{}, fmt.Errorf("readapi: tenant messages: %w", err)
+	}
+	out.Messages = []ChatEntry{}
+	for _, r := range own {
+		var c chatapi.Card
+		if json.Unmarshal(r.Payload, &c) != nil || c.Text == "" {
+			continue
+		}
+		out.Messages = append(out.Messages, ChatEntry{At: r.CreatedAt.Time, Who: "factory", Text: b.Mask.String(c.Text), Key: "c" + strconv.FormatInt(r.ID, 10)})
+	}
 	for _, r := range rows {
-		th := ChatThread{Task: b.item(r.ID, r.Title, r.State, r.Repo, 0, r.UpdatedAt.Time), Last: r.LastAt.Time}
-		if flow.Open(flow.State(r.State)) {
-			entries, err := b.conversation(ctx, r.ID, r.State)
+		th := ChatThread{Task: b.item(r.ID, r.Title, r.State, r.Repo, 0, r.UpdatedAt.Time), Last: r.LastAt.Time, Waiting: r.PromotionWaits}
+		if !th.Waiting && flow.Open(flow.State(r.State)) {
+			entries, err := b.conversation(ctx, tenant, r.ID, r.State)
 			if err != nil {
 				return ChatChannel{}, err
 			}
@@ -114,7 +135,7 @@ func (b *Book) ChatThread(ctx context.Context, tenant string, id int64, after ti
 	if err != nil {
 		return ChatThreadView{}, err
 	}
-	entries, err := b.conversation(ctx, id, task.State)
+	entries, err := b.conversation(ctx, tenant, id, task.State)
 	if err != nil {
 		return ChatThreadView{}, err
 	}
@@ -131,7 +152,7 @@ func (b *Book) ChatThread(ctx context.Context, tenant string, id int64, after ti
 // slot) shows once, at its newest version, as chat edits it in place. The newest other card waits
 // for the owner when it asks something, the task is open and the owner has not written since; an
 // older card with buttons is decided.
-func (b *Book) conversation(ctx context.Context, id int64, state string) ([]ChatEntry, error) {
+func (b *Book) conversation(ctx context.Context, tenant string, id int64, state string) ([]ChatEntry, error) {
 	q := bookdb.New(b.Pool)
 	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: id, Valid: true})
 	if err != nil {
@@ -147,8 +168,15 @@ func (b *Book) conversation(ctx context.Context, id int64, state string) ([]Chat
 		c := cards[i].Card
 		asks := len(c.Buttons) > 0 || c.Kind == string(chatapi.CardQuestion) || c.Kind == string(chatapi.CardDecisionNeeded)
 		newest := cards[i].Who == "lead" && !slices.ContainsFunc(cards[i+1:], func(e ChatEntry) bool { return e.Who == "lead" })
+		open := flow.Open(flow.State(state))
+		if isPromotion(c) {
+			// A promotion card outlives the task's flow; the promotion's own state says if it waits.
+			if open, c.Production, err = b.promotion(ctx, tenant, c); err != nil {
+				return nil, err
+			}
+		}
 		switch {
-		case newest && asks && flow.Open(flow.State(state)) && !lastOwner.After(cards[i].At):
+		case newest && asks && open && !lastOwner.After(cards[i].At):
 			c.Waiting = true
 		case len(c.Buttons) > 0:
 			c.Decided = true
@@ -157,6 +185,28 @@ func (b *Book) conversation(ctx context.Context, id int64, state string) ([]Chat
 	out = append(out, cards...)
 	slices.SortStableFunc(out, func(a, c ChatEntry) int { return a.At.Compare(c.At) })
 	return out, nil
+}
+
+func isPromotion(c *ChatCard) bool {
+	return slices.ContainsFunc(c.Buttons, func(b ChatButton) bool { return b.Action == "promote" })
+}
+
+// promotion says whether a promotion card still waits for a person, and whether it decides an
+// environment the tenant marks production. A superseded or finished promotion waits for nothing.
+func (b *Book) promotion(ctx context.Context, tenant string, c *ChatCard) (waits, production bool, err error) {
+	p, err := bookdb.New(b.Pool).ChatPromotion(ctx, bookdb.ChatPromotionParams{ID: int64(c.Version), Tenant: tenant})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("readapi: promotion: %w", err)
+	}
+	for _, e := range b.Config[tenant].Environments {
+		if e.Name == p.Environment {
+			production = e.Production
+		}
+	}
+	return p.State == "waiting", production, nil
 }
 
 // ownerEntries are the owner's words on the task, and the time of the last.

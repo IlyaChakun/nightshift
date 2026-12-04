@@ -25,7 +25,8 @@
         "version": 1,
         "buttons": [],
         "waiting": false,
-        "decided": false
+        "decided": false,
+        "production": false
       },
       "key": "c1"
     },
@@ -58,7 +59,8 @@
           }
         ],
         "waiting": true,
-        "decided": false
+        "decided": false,
+        "production": false
       },
       "key": "c2"
     }

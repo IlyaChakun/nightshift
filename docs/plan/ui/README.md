@@ -8,8 +8,8 @@ Done when: on the owner's Mac, `docker compose --profile ui up -d` serves the ap
 
 - Last done: W9 (owner validation, 2026-12-03): the landing page `/` lists every tenant, headings and tab titles name the tenant, a quiet tenant says where the work is, worker events show their role, Tenants links open the repository, Health separates the shared worker from the tenant; a subscription's cost is labelled as an API-price estimate (Overview, Spend by provider), Spend follows the selected tenant, the task page shows the pull request, Lead's spec and totals, the flow graph opens on the current state, the header shows the running version. W8 live check passed for Overview, one task and Tenants (`docs/live-checks/W8-read-only-ui.md`); the other eight screens ran on fixtures only (`docs/live-checks/W8b-ui-other-screens.md`). W9 is merged, live check pending (`docs/live-checks/W9-ui-validation-fixes.md`).
 - Walkthrough fixes (Mac, stable .4): the running tag is stamped into the build, `/` labels the estimate, the task page says why it stopped, Activity and the task log drop worker steps, the digest renders as text, times are 24-hour with a zone, Health groups unrecorded signals (W10a, b, d, part of h and g).
-- W11a and W11b built, live check pending (`docs/live-checks/W11-web-chat-door.md`): the Chat screen, adding a task and replying from the browser behind a door token.
-- Next: W11c to W11e (card buttons, Promote and Hold, a tenant without Slack); the W9 and W11 live checks in one round on the Mac.
+- W11a to W11e built, live check pending (`docs/live-checks/W11-web-chat-door.md`): the Chat screen, a new task, replies and every card button from the browser behind a door token, Promote and Hold except for a production environment (question 32), the tenant's own messages and a browser notification.
+- Next: the W9 and W11 live checks in one round on the Mac.
 - Open: none for the owner.
 
 ## Rules for this stream

@@ -693,6 +693,8 @@ export interface components {
                 /** @description a card of this task waits for the owner */
                 waiting: boolean;
             }[];
+            /** @description the tenant's own messages without a task (the morning digest, the welcome), newest first */
+            messages: components["schemas"]["ChatEntry"][];
         };
         ChatThread: {
             task: components["schemas"]["TaskItem"];
@@ -700,27 +702,30 @@ export interface components {
             /** @description the task is not finished, so it still reads replies */
             open: boolean;
             write: boolean;
-            entries: {
-                /** Format: date-time */
-                at: string;
-                /** @enum {string} */
-                who: "owner" | "lead" | "factory";
-                text: string;
-                /** @description the door the owner's words came through */
-                source?: string;
-                /** @description unique within the thread */
-                key: string;
-                card?: {
-                    kind: string;
-                    version: number;
-                    buttons: {
-                        action: string;
-                        label: string;
-                    }[];
-                    waiting: boolean;
-                    decided: boolean;
-                };
-            }[];
+            entries: components["schemas"]["ChatEntry"][];
+        };
+        ChatEntry: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            who: "owner" | "lead" | "factory";
+            text: string;
+            /** @description the door the owner's words came through */
+            source?: string;
+            /** @description unique within the thread */
+            key: string;
+            card?: {
+                kind: string;
+                version: number;
+                buttons: {
+                    action: string;
+                    label: string;
+                }[];
+                waiting: boolean;
+                decided: boolean;
+                /** @description a promotion card for a production environment: answered in chat or the terminal, not here */
+                production?: boolean;
+            };
         };
     };
     responses: {

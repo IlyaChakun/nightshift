@@ -37,6 +37,7 @@ type Backend interface {
 	Spend(ctx context.Context, since time.Time, days int, tenant string) (Spend, error)
 	Rules(ctx context.Context) (Rules, error)
 	Tools(ctx context.Context) (Tools, error)
+	Environments(ctx context.Context, tenant string) (Environments, error)
 }
 
 // Tenant is one tenant as the Tenants screen shows it; never people's chat or code host ids.
@@ -144,6 +145,7 @@ func Routes() []string {
 		"GET /api/v1/spend",
 		"GET /api/v1/rules",
 		"GET /api/v1/tools",
+		"GET /api/v1/tenants/{tenant}/environments",
 	}
 }
 
@@ -185,6 +187,10 @@ func New(b Backend, token string) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/spend", s.spend)
 	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) { v, err := s.b.Rules(r.Context()); reply(w, err, v) })
 	mux.HandleFunc("GET /api/v1/tools", func(w http.ResponseWriter, r *http.Request) { v, err := s.b.Tools(r.Context()); reply(w, err, v) })
+	mux.HandleFunc("GET /api/v1/tenants/{tenant}/environments", func(w http.ResponseWriter, r *http.Request) {
+		v, err := s.b.Environments(r.Context(), r.PathValue("tenant"))
+		reply(w, err, v)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := sha256.Sum256([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {

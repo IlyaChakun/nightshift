@@ -4,14 +4,16 @@ The owner's one-page plan: each phase, its state and folder. "Done" criteria: `d
 
 ## Current phase: 7 — Self-improvement
 
-The MVP (phases 0–6) closed on 2026-12-04: [`mvp/README.md`](mvp/README.md) says what was built and what was checked live, with one folder per phase. Their open items, mostly live checks of built work, are in [`plan/mvp-followups/README.md`](plan/mvp-followups/README.md) and come first. From now on the factory develops itself through its stable instance (skill `run-stable-factory`). Open owner decisions: `docs/decisions.md`.
+The MVP (phases 0–6) closed on 2026-12-04; its open items come first. Owner questions: `docs/decisions.md`.
+
+**Feature freeze (owner, 2026-12-04).** Tenant deploy stage 1 (ADR 0037) is the last feature. After it, only live checks, their fixes, tests and improvements (speed, Lead quality); no new item, stream or phase. Changes to this repository go through the factory first (skill `run-stable-factory`); a direct PR says why. Ends after a week where the factory does its own work and the owner finds no defect we missed.
 
 ## Phases
 
 | Phase | State | Work, status and Done criterion |
 |---|---|---|
 | 0–6 The MVP | closed 2026-12-04 | [`mvp/README.md`](mvp/README.md); open items in [`plan/mvp-followups/README.md`](plan/mvp-followups/README.md) |
-| 7 Self-improvement | current, not started | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
+| 7 Self-improvement | next, frozen until the freeze ends | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
 | 8 The `team` profile | frozen | [`plan/phase-8/README.md`](plan/phase-8/README.md) |
 | 9 Hybrid search on | frozen | [`plan/phase-9/README.md`](plan/phase-9/README.md) |
 | 10 New projects, multi-repository tasks, dark mode | frozen | [`plan/phase-10/README.md`](plan/phase-10/README.md) |

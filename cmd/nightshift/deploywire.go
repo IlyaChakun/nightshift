@@ -81,6 +81,10 @@ func (w *deployWire) runner(ctx context.Context, repo, op string) (*deploy.Runne
 	if err != nil {
 		return nil, false, err
 	}
+	if op == "release" && caps.Release == nil && config.HasEnvironmentTargets([]byte(doc)) {
+		// Not silent: a merged change of such a project would otherwise never be deployed.
+		return nil, false, fmt.Errorf("deploy: %w", config.ErrTargetsNotDeployed)
+	}
 	spec, ok := specFor(caps, op, base)
 	if !ok {
 		if op == "release" && caps.Release != nil {

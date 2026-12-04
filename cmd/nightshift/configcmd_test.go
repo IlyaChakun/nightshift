@@ -111,3 +111,63 @@ func TestConfigValidate(t *testing.T) {
 		})
 	}
 }
+
+// E1: with an instance, a tenant and a checkout, config validate checks the project's deploy
+// targets against the tenant's environments.
+func TestConfigValidateEnvironments(t *testing.T) {
+	t.Parallel()
+	inst := instanceDir(t)
+	tenantFile := filepath.Join(inst, "tenants/example-solo/tenant.yaml")
+	b, err := os.ReadFile(tenantFile) //nolint:gosec // a path under t.TempDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, []byte("environments: [{ name: local, promote: auto }, { name: prod, promote: button, production: true }]\n")...)
+	if err := os.WriteFile(tenantFile, b, 0o600); err != nil { //nolint:gosec // a path under t.TempDir()
+		t.Fatal(err)
+	}
+	checkout := func(envs string) string {
+		dir := t.TempDir()
+		copyFile(t, "../../testdata/tenants/example-solo/.nightshift/blast-radius.yaml", filepath.Join(dir, ".nightshift/blast-radius.yaml"))
+		copyFile(t, "../../testdata/tenants/example-solo/tenant.yaml", filepath.Join(dir, "AGENTS.md"))
+		if err := os.MkdirAll(filepath.Join(dir, ".nightshift/skills"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		doc := "name: example-solo\nstack: [go]\ninstructions: [AGENTS.md]\nskills: [.nightshift/skills/]\nverify: make verify\n" +
+			"capabilities: { merge_train: true" + legacy(envs) + " }\nblast_radius: .nightshift/blast-radius.yaml\n" + envs
+		if err := os.WriteFile(filepath.Join(dir, ".nightshift/project.yaml"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	tests := []struct {
+		name, envs, wantOut string
+		wantCode            int
+	}{
+		{"the legacy release goes to the first environment", "", `warning: .nightshift/project.yaml: environment "prod" has no deploy target`, exitOK},
+		{"targets under environments wait for promotion", "environments: { local: { release: ./l.sh }, prod: { release: ./p.sh } }\n", "not deployed until promotion is built (plan item E3)", exitFailure},
+		{"an environment the tenant does not list", "environments: { staging: { release: ./s.sh } }\n", `environment "staging": tenant example-solo does not list it`, exitFailure},
+		{"a host the tenant did not allow", "environments: { local: { release: ./l.sh, hosts: [db.example.test] } }\n", "host db.example.test is not in the tenant's list", exitFailure},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out, errb bytes.Buffer
+			args := []string{"config", "validate", "--config", inst, "--tenant", "example-solo", "--repo-dir", checkout(tt.envs), "--stacks", "../../stacks"}
+			if got := run(args, &out, &errb); got != tt.wantCode {
+				t.Fatalf("exit = %d, want %d\nstdout: %s\nstderr: %s", got, tt.wantCode, out.String(), errb.String())
+			}
+			if !strings.Contains(out.String(), tt.wantOut) {
+				t.Errorf("stdout %q lacks %q", out.String(), tt.wantOut)
+			}
+		})
+	}
+}
+
+// legacy keeps the release in capabilities when a case gives no environments.
+func legacy(envs string) string {
+	if envs == "" {
+		return ", release: ./r.sh"
+	}
+	return ""
+}

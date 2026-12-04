@@ -66,6 +66,21 @@
         "smoke": { "$ref": "#/$defs/deployOp" }
       }
     },
+    "environments": {
+      "description": "The deploy target of each environment the tenant lists (design section 17, Environments and promotion). Replaces capabilities.release, rollback and smoke; secrets and hosts must be in the tenant's list for that environment.",
+      "type": "object", "minProperties": 1, "maxProperties": 8,
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["release"],
+        "properties": {
+          "release": { "$ref": "#/$defs/deployOp", "not": { "type": "null" } },
+          "rollback": { "$ref": "#/$defs/deployOp" },
+          "smoke": { "$ref": "#/$defs/deployOp" },
+          "secrets": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } },
+          "hosts": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
     "blast_radius": { "type": "string", "minLength": 1 },
     "docs": {
       "type": "object", "additionalProperties": false,
@@ -86,6 +101,19 @@
       }
     }
   },
+  "allOf": [
+    {
+      "$comment": "One place for deploy targets: with environments, the capabilities block keeps only merge_train and preview.",
+      "if": { "required": ["environments"] },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "properties": { "release": { "type": "null" }, "rollback": { "type": "null" }, "smoke": { "type": "null" } }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "paths": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "command": { "type": "string", "minLength": 1 },

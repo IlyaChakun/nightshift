@@ -52,9 +52,9 @@ The baseline is strong and improves monthly: Claude Code reads instruction files
 
 ## Options
 
-1. **Prove, then build (recommended).** Fix what is broken in what exists (K11), test V1 by replay with a hand-written knowledge pack (K12a), and build the automatic part only if the test shows a gain (K12b, K12c).
-2. **Cut to the core.** Keep the queue, the gates and the pull request for unattended batches; do interactive work in plain sessions. Drop the memory page, notes, lesson cards and phases 7 and 9 from the plan. This is what the A/B rule already says, and what option 1 falls back to if K12a shows nothing.
-3. **Stop.** Keep the repository's own rules and skills, which work in a plain session, and archive the service.
+1. **Prove, then build (chosen by the owner, 2026-12-04).** Fix what is broken in what exists (K11), test V1 by replay with a hand-written knowledge pack (K12a), and build the automatic part only if the test shows a gain (K12b, K12c).
+2. **Cut to the core (ruled out by the owner, decision 29).** Queue, gates and pull request only; interactive work in plain sessions; no memory page, notes or lesson cards. The A/B rule points here, but a wrapper around an agent is not the product.
+3. **Stop (ruled out).** Archive the service and keep the repository rules.
 
 ## Prior art
 

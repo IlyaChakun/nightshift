@@ -2,7 +2,7 @@
 
 The one digest of outside systems we looked at. One entry per system: what it is, what we take, what we do not, a link, the date checked and what it influenced. Limit: 150 lines.
 
-This list is incomplete: it was built from the repository (the table below, ADRs, the research reports) and not from the chat history, which the first session could not re-read. A system that was only discussed in chat may be missing; add it under "Mentioned, not researched" when you meet it.
+This list is incomplete: it was built from the repository, not the chat history. Add a system that was only discussed in chat under "Mentioned, not researched".
 
 Rules for every research session:
 
@@ -136,6 +136,7 @@ Sources and what we take: `docs/research/factory-value.md`, "Prior art". Influen
 - [Clio](https://arxiv.org/abs/2412.13678): cited in ADR 0016; only its title was opened.
 - [Datadog Test Optimization](https://docs.datadoghq.com/tests/flaky_tests/) and [Buildkite Test Engine](https://buildkite.com/docs/test-engine/flaky-test-management): by a search summary of 2026-12-02, both call a test flaky when one commit gives both a pass and a fail; ADR 0032 uses that definition per job. The pages were not opened.
 - [Harbor](https://github.com/laude-institute/harbor) and Terminal-Bench: we use the Harbor task format (design section 20); the framework itself was not evaluated.
+- [Open SWE web UI](https://docs.langchain.com/labs/swe/usage/ui) and [OpenHands](https://docs.openhands.dev/openhands/usage/api): chat UIs of coding agents, by search summaries of 2026-12-04, pages not opened; see `docs/research/web-chat-door.md` (ADR 0039).
 - Hegel and Bombadil: named on Antithesis's pricing page as its open-source tools; not opened.
 - TLA+ and mutation testing: named in the table above as not taken now; not evaluated.
 

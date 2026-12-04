@@ -43,7 +43,7 @@ export function Overview() {
                     </RLink>
                   </Link>
                   <Flex gap="2" align="center">
-                    <StateBadge state={w.task.state} />
+                    <StateBadge state={w.task.state} waits={w.task.waits} />
                     <Text size="2" className="muted">
                       {ago(w.since)}
                     </Text>

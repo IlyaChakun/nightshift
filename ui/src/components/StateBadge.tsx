@@ -18,8 +18,17 @@ export function useGroups(): Record<string, Group> {
   return out;
 }
 
-export function StateBadge({ state }: { state: string }) {
-  const group = useGroups()[state] ?? "idle";
+/** A task's state; a merged task whose revision waits for a Promote reads as waiting, not released. */
+export function StateBadge({ state, waits }: { state: string; waits?: string }) {
+  const groups = useGroups();
+  if (waits) {
+    return (
+      <Badge color={colors.waiting} highContrast>
+        merged, waits for {waits}
+      </Badge>
+    );
+  }
+  const group = groups[state] ?? "idle";
   return (
     <Badge color={colors[group]} highContrast>
       {words(state)}

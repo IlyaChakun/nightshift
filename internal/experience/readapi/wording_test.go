@@ -2,6 +2,7 @@ package readapi
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
@@ -41,13 +42,16 @@ func TestOutcomeSaysWhyATaskStopped(t *testing.T) {
 		return bookdb.BookEvent{Kind: "task.moved", Payload: p}
 	}
 	events := []bookdb.BookEvent{mv("idea", "building", "approve"), mv("building", "escalated", "budget_exhausted")}
-	if got := outcomeOf("escalated", events); got != "It is escalated after building, cause: budget exhausted." {
+	if got := outcomeOf("escalated", "", events); got != "It is escalated after building, cause: budget exhausted." {
 		t.Errorf("got %q", got)
 	}
-	if got := outcomeOf("building", events); got != "" {
+	if got := outcomeOf("building", "", events); got != "" {
 		t.Errorf("a running task has no outcome, got %q", got)
 	}
-	if got := outcomeOf("released", events); got != "" {
+	if got := outcomeOf("released", "", events); got != "" {
 		t.Errorf("a move to another state is not this state's cause, got %q", got)
+	}
+	if got := outcomeOf("released", "local", events); !strings.Contains(got, "not deployed to local yet") {
+		t.Errorf("a released task that waits for a Promote reads as deployed: %q", got)
 	}
 }

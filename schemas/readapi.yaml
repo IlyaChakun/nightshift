@@ -318,6 +318,7 @@ components:
         repo: { type: string }
         pr: { type: integer, description: "pull request number, absent before one is opened" }
         updated: { type: string, format: date-time }
+        waits: { type: string, description: "the environment the task's merged revision waits before for a person's Promote; a released task with it is not deployed there yet" }
     TaskDetail:
       type: object
       additionalProperties: false

@@ -2,8 +2,6 @@ package doors
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -73,7 +72,8 @@ func (d *Doors) Status(ctx context.Context, t config.Tenant) ([]TaskLine, error)
 // Inbox lists the cards waiting for an answer: the newest card of a task, when the owner has
 // not written since and the card asks something (a question, a decision, buttons). The cards come
 // from the task's chat messages in the outbox, so a chat app tenant's inbox shows what its chat
-// shows, and an inbox tenant's shows what its door stored.
+// shows, and an inbox tenant's shows what its door stored. A released task whose revision waits
+// for a Promote is listed too: its promotion card asks the owner (live round E7, 2026-12-04).
 func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 	q := bookdb.New(d.Pool)
 	tasks, err := q.ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: t.Name, States: openStates})
@@ -92,6 +92,43 @@ func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 		}
 		if p, ok := pendingCard(task, events, cards); ok {
 			out = append(out, p)
+		}
+	}
+	return d.promotionCards(ctx, q, t, out)
+}
+
+// promotionCards adds the card of each released task whose revision waits for a Promote: the
+// card that names the waiting promotion, whatever was written in the thread after it.
+func (d *Doors) promotionCards(ctx context.Context, q *bookdb.Queries, t config.Tenant, out []Pending) ([]Pending, error) {
+	waits, err := q.TaskPromotionWaits(ctx, t.Name)
+	if err != nil {
+		return nil, fmt.Errorf("doors: %w", err)
+	}
+	for _, w := range waits {
+		if slices.ContainsFunc(out, func(p Pending) bool { return p.TaskID == w.TaskID }) {
+			continue
+		}
+		p, err := q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: t.Name, TaskID: w.TaskID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // an earlier task the waiting revision carries: the card is on that revision's task
+		}
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		task, err := q.GetTask(ctx, w.TaskID)
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		cards, err := q.ListTaskChatCards(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		for _, row := range slices.Backward(cards) {
+			var c chatapi.Card
+			if json.Unmarshal(row.Payload, &c) == nil && c.Version == int(p.ID) && slices.ContainsFunc(c.Buttons, func(b chatapi.Button) bool { return b.Action == dispatch.ActionPromote }) {
+				out = append(out, Pending{TaskID: task.ID, Title: task.Title, Version: c.Version, Kind: c.Kind, Text: c.Text, Buttons: c.Buttons})
+				break
+			}
 		}
 	}
 	return out, nil
@@ -187,21 +224,11 @@ func (d *Doors) AddIdea(ctx context.Context, t config.Tenant, repo, text, source
 // messages"), or the owner's chat without one, with no message yet: the first card starts the
 // thread there, and AdoptThreads records it on the task, so the owner's replies find the task.
 func IdeaThread(t config.Tenant) (string, error) {
-	if t.Chat.Adapter == "inbox" || t.Chat.Adapter == "github-only" {
-		var token [8]byte
-		if _, err := rand.Read(token[:]); err != nil {
-			return "", fmt.Errorf("doors: %w", err)
-		}
-		return chatapi.InboxChannel + "/" + hex.EncodeToString(token[:]), nil
+	ref, err := dispatch.NewThread(t)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrDoor, err)
 	}
-	channel := t.Chat.Channels["planning"]
-	if channel == "" {
-		channel = t.People.Owner.Chat
-	}
-	if channel == "" {
-		return "", fmt.Errorf("%w: tenant %s has no chat.channels.planning or people.owner.chat", ErrDoor, t.Name)
-	}
-	return channel + "/", nil
+	return ref, nil
 }
 
 // Reply answers the task's thread, for example Lead's question.

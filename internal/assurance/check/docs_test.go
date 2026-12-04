@@ -93,3 +93,48 @@ func TestShippedTemplatesPassTheirOwnLint(t *testing.T) {
 		}
 	}
 }
+
+func TestDocFindingsDuplicateNumber(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		files []string
+		want  int
+	}{
+		{"no duplicate", []string{"0001-a.md", "0002-b.md"}, 0},
+		{"one duplicate", []string{"0007-alpha.md", "0007-beta.md"}, 1},
+		{"file without a number", []string{"0001-a.md", "README.md"}, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			for _, f := range c.files {
+				write(t, dir, "docs/adr/"+f, goodADR)
+			}
+			got, err := check.DocFindings(dir, check.DefaultDocKinds())
+			if err != nil {
+				t.Fatal(err)
+			}
+			dup := duplicateFindings(got)
+			if len(dup) != c.want {
+				t.Fatalf("duplicate findings = %d, want %d: %+v", len(dup), c.want, dup)
+			}
+			for _, f := range dup {
+				if !strings.Contains(f.Message, "docs/adr/0007-alpha.md") || !strings.Contains(f.Message, "docs/adr/0007-beta.md") {
+					t.Fatalf("message names not both files: %s", f.Message)
+				}
+			}
+		})
+	}
+}
+
+func duplicateFindings(all []check.Finding) []check.Finding {
+	var dup []check.Finding
+	for _, f := range all {
+		if f.RuleID == "doc-lint.adr-duplicate-number" {
+			dup = append(dup, f)
+		}
+	}
+	return dup
+}

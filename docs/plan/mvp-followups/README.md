@@ -6,7 +6,7 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 
 ## Status
 
-- Last done: the open items of phases 3 to 6 and the MVP validation proposals moved here (2026-12-04).
+- Last done: K1 (doc-lint finds two ADRs with one number); before it, the open items of phases 3 to 6 and the MVP validation proposals moved here (2026-12-04).
 - Next: run the pending live checks of the built items (N9–N27, A0x, P5a–P8), then the unbuilt ones by need of a tenant.
 - Open: P3 waits for its first tenant; M4 needs an ADR.
 
@@ -19,7 +19,7 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 
 ## From Phase 4 — Standards and the document quality loop
 
-- [ ] K1. `feat(check): doc-lint finds two ADRs with one number` — parallel tasks of a tenant pick the same next number under different names, and git merges that without a conflict; the finding fails the later PR once it is rebased on the base branch, as `scripts/repo-check.sh` does for this repository; T1.
+- [x] K1. `feat(check): doc-lint finds two ADRs with one number` — parallel tasks of a tenant pick the same next number under different names, and git merges that without a conflict; the finding fails the later PR once it is rebased on the base branch, as `scripts/repo-check.sh` does for this repository; T1.
 
 ## From Phase 5 — Lead: planning and support
 

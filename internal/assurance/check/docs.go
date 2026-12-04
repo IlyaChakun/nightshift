@@ -19,6 +19,8 @@ type DocKind struct {
 	Options int
 	// Criteria asks for Given, When and Then in the "Acceptance Criteria" section.
 	Criteria bool
+	// UniqueNumber reports files whose names start with the same four-digit number.
+	UniqueNumber bool
 }
 
 // DefaultDocKinds returns the documents the factory itself writes, ADRs (MADR 4.0) and PRDs,
@@ -26,7 +28,7 @@ type DocKind struct {
 func DefaultDocKinds() []DocKind {
 	return []DocKind{
 		{
-			Name: "adr", Glob: "docs/adr/[0-9]*.md", Options: 2,
+			Name: "adr", Glob: "docs/adr/[0-9]*.md", Options: 2, UniqueNumber: true,
 			Rules: DocRules{Front: true, Sections: []string{"Context and Problem Statement", "Considered Options", "Decision Outcome"}},
 		},
 		{
@@ -47,6 +49,9 @@ func DocFindings(dir string, kinds []DocKind) ([]Finding, error) {
 		if err != nil {
 			return nil, fmt.Errorf("check: doc-lint %s: %w", k.Name, err)
 		}
+		if k.UniqueNumber {
+			out = append(out, duplicateNumbers(k, dir, files)...)
+		}
 		for _, file := range files {
 			raw, err := os.ReadFile(file) //nolint:gosec // G304: the path comes from a glob of the worktree
 			if err != nil {
@@ -57,6 +62,34 @@ func DocFindings(dir string, kinds []DocKind) ([]Finding, error) {
 		}
 	}
 	return out, nil
+}
+
+var leadingNumber = regexp.MustCompile(`^(\d{4})(\D|$)`)
+
+// duplicateNumbers returns one finding per number shared by two or more files; the message names
+// them all. Files without a four-digit number prefix are ignored.
+func duplicateNumbers(k DocKind, dir string, files []string) []Finding {
+	byNum := map[string][]string{}
+	var nums []string
+	for _, file := range files {
+		m := leadingNumber.FindStringSubmatch(filepath.Base(file))
+		if m == nil {
+			continue
+		}
+		rel, _ := filepath.Rel(dir, file)
+		if len(byNum[m[1]]) == 0 {
+			nums = append(nums, m[1])
+		}
+		byNum[m[1]] = append(byNum[m[1]], filepath.ToSlash(rel))
+	}
+	var out []Finding
+	for _, n := range nums {
+		if names := byNum[n]; len(names) > 1 {
+			out = append(out, docFinding(k, names[0], "duplicate-number", 0,
+				"number "+n+" is used by "+strings.Join(names, " and ")+"; renumber the later one"))
+		}
+	}
+	return out
 }
 
 // lintDoc applies the rules of one kind to one document.

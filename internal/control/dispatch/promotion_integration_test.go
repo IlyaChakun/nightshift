@@ -11,6 +11,7 @@ import (
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/deploy"
+	"github.com/ilyachakun/nightshift/internal/control/dispatch"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
@@ -310,5 +311,60 @@ func inboxListsPromotion(t *testing.T, r *rig, d *doors.Doors, task bookdb.BookT
 	}
 	if !lists() {
 		t.Fatal("after the owner wrote, the inbox drops the waiting promotion")
+	}
+}
+
+// A merged task's status message ends with the wait while its revision waits for a person's
+// Promote, and at "Merged" again once the revision went on (live check of 2026-12-04: it read
+// "✓ Merged" while the revision waited for local).
+func TestTheStatusOfAMergedTaskSaysItWaitsForPromote(t *testing.T) {
+	ctx := t.Context()
+	r, rec := leadRig(t)
+	r.withGate(config.Review{Mode: "all"}, "solo")
+	r.withDeploy(scenarioDeploy{Environments: []scenarioEnv{{Name: "local", Promote: "auto", Held: true}, {Name: "pilot", Promote: "button", Held: true}}})
+	task := r.task
+	status := func() string {
+		t.Helper()
+		if _, err := r.c.Outbox.Flush(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range slices.Backward(rec.cards) {
+			if c.Slot == "status:"+itoa(task.ID) {
+				return c.Text
+			}
+		}
+		t.Fatal("no status message")
+		return ""
+	}
+	// As the merge train does: the release runs while the task is merging, and the task moves to
+	// released and shows its status after it.
+	if _, _, err := r.c.PromoteMerge(ctx, r.tenant, task.Repo, task.ID, strings.Repeat("c", 40)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.c.Pool.Exec(ctx, `UPDATE book.tasks SET state = 'released' WHERE id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := r.q.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch.ShowStatus(ctx, r.c.Pool, r.c.Outbox, r.tenant, merged)
+	if got := status(); !strings.Contains(got, "✓ Merged") || !strings.Contains(got, "Waits for a person's Promote before pilot") {
+		t.Fatalf("status while the revision waits:\n%s", got)
+	}
+	p, err := r.q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: task.Tenant, TaskID: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox := &doors.Inbox{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	ev := chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: "promote", TaskID: itoa(task.ID), CardVersion: int(p.ID)}
+	if err := inbox.Handle(ctx, r.tenant, ev); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.c.RunPromotions(ctx, r.tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(); !strings.HasSuffix(got, "✓ Merged") || strings.Contains(got, "Waits") {
+		t.Fatalf("status after Promote:\n%s", got)
 	}
 }

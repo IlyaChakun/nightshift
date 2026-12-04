@@ -386,6 +386,22 @@ test("Task says where it stands and how it ended", async ({ page }) => {
   await expect(page.getByText("Now:")).toBeVisible();
 });
 
+test("Task of a merged revision that waits for Promote reads as waiting, not released", async ({ page }) => {
+  await serveFixtures(page);
+  const seven = JSON.parse(
+    readFileSync(new URL("./fixtures/tenants_example-solo_tasks_7.json", import.meta.url), "utf8"),
+  );
+  await page.route("**/api/v1/tenants/example-solo/tasks/7", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ ...seven, task: { ...seven.task, state: "released", waits: "local" } }),
+    }),
+  );
+  await page.goto("/t/example-solo/tasks/7");
+  await expect(page.getByText("Now: merged, waits for Promote before local")).toBeVisible();
+  await expect(page.getByText("Now: released")).toHaveCount(0);
+});
+
 test("Health lists what is not recorded in one line", async ({ page }) => {
   await serveFixtures(page);
   await page.goto("/t/example-solo/health");

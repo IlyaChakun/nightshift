@@ -86,6 +86,21 @@ type BookDecision struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type BookDeployEnvStep struct {
+	ID          int64
+	Tenant      string
+	TaskID      int64
+	Environment string
+	Step        string
+	State       string
+	Revision    pgtype.Text
+	Previous    pgtype.Text
+	Ok          pgtype.Bool
+	Detail      string
+	StartedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+}
+
 type BookDeployStep struct {
 	ID         int64
 	Tenant     string
@@ -98,6 +113,20 @@ type BookDeployStep struct {
 	Detail     string
 	StartedAt  pgtype.Timestamptz
 	FinishedAt pgtype.Timestamptz
+}
+
+type BookDeployment struct {
+	ID          int64
+	Tenant      string
+	Environment string
+	TaskID      pgtype.Int8
+	Revision    string
+	Previous    pgtype.Text
+	Decision    string
+	Result      string
+	Detail      string
+	StartedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
 }
 
 type BookDocument struct {

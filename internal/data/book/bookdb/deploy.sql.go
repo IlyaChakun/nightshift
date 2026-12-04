@@ -47,6 +47,35 @@ func (q *Queries) CountLivePreviews(ctx context.Context, arg CountLivePreviewsPa
 	return i, err
 }
 
+const finishDeployEnvStep = `-- name: FinishDeployEnvStep :exec
+UPDATE book.deploy_env_steps
+SET state = 'done', revision = $1, previous = $2, ok = $3, detail = $4, finished_at = now()
+WHERE task_id = $5 AND environment = $6 AND step = $7
+`
+
+type FinishDeployEnvStepParams struct {
+	Revision    pgtype.Text
+	Previous    pgtype.Text
+	Ok          pgtype.Bool
+	Detail      string
+	TaskID      int64
+	Environment string
+	Step        string
+}
+
+func (q *Queries) FinishDeployEnvStep(ctx context.Context, arg FinishDeployEnvStepParams) error {
+	_, err := q.db.Exec(ctx, finishDeployEnvStep,
+		arg.Revision,
+		arg.Previous,
+		arg.Ok,
+		arg.Detail,
+		arg.TaskID,
+		arg.Environment,
+		arg.Step,
+	)
+	return err
+}
+
 const finishDeployStep = `-- name: FinishDeployStep :exec
 UPDATE book.deploy_steps
 SET state = 'done', revision = $1, previous = $2, ok = $3, detail = $4, finished_at = now()
@@ -211,6 +240,55 @@ func (q *Queries) ListTasksWithStalePreview(ctx context.Context, arg ListTasksWi
 	return items, nil
 }
 
+const recordDeployment = `-- name: RecordDeployment :exec
+INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT ON CONSTRAINT deployments_once DO NOTHING
+`
+
+type RecordDeploymentParams struct {
+	Tenant      string
+	Environment string
+	TaskID      pgtype.Int8
+	Revision    string
+	Previous    pgtype.Text
+	Decision    string
+	Result      string
+	Detail      string
+	StartedAt   pgtype.Timestamptz
+}
+
+// The result of a release on one environment; a repeat after a restart changes nothing.
+func (q *Queries) RecordDeployment(ctx context.Context, arg RecordDeploymentParams) error {
+	_, err := q.db.Exec(ctx, recordDeployment,
+		arg.Tenant,
+		arg.Environment,
+		arg.TaskID,
+		arg.Revision,
+		arg.Previous,
+		arg.Decision,
+		arg.Result,
+		arg.Detail,
+		arg.StartedAt,
+	)
+	return err
+}
+
+const resetDeployEnvStep = `-- name: ResetDeployEnvStep :exec
+DELETE FROM book.deploy_env_steps WHERE task_id = $1 AND environment = $2 AND step = $3
+`
+
+type ResetDeployEnvStepParams struct {
+	TaskID      int64
+	Environment string
+	Step        string
+}
+
+func (q *Queries) ResetDeployEnvStep(ctx context.Context, arg ResetDeployEnvStepParams) error {
+	_, err := q.db.Exec(ctx, resetDeployEnvStep, arg.TaskID, arg.Environment, arg.Step)
+	return err
+}
+
 const resetDeployStep = `-- name: ResetDeployStep :exec
 DELETE FROM book.deploy_steps WHERE task_id = $1 AND step = $2
 `
@@ -224,6 +302,46 @@ type ResetDeployStepParams struct {
 func (q *Queries) ResetDeployStep(ctx context.Context, arg ResetDeployStepParams) error {
 	_, err := q.db.Exec(ctx, resetDeployStep, arg.TaskID, arg.Step)
 	return err
+}
+
+const startDeployEnvStep = `-- name: StartDeployEnvStep :one
+INSERT INTO book.deploy_env_steps (tenant, task_id, environment, step)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (task_id, environment, step) DO UPDATE SET step = excluded.step
+RETURNING id, tenant, task_id, environment, step, state, revision, previous, ok, detail, started_at, finished_at
+`
+
+type StartDeployEnvStepParams struct {
+	Tenant      string
+	TaskID      int64
+	Environment string
+	Step        string
+}
+
+// A release step on a named environment; as StartDeployStep, a finished step stays as it is.
+func (q *Queries) StartDeployEnvStep(ctx context.Context, arg StartDeployEnvStepParams) (BookDeployEnvStep, error) {
+	row := q.db.QueryRow(ctx, startDeployEnvStep,
+		arg.Tenant,
+		arg.TaskID,
+		arg.Environment,
+		arg.Step,
+	)
+	var i BookDeployEnvStep
+	err := row.Scan(
+		&i.ID,
+		&i.Tenant,
+		&i.TaskID,
+		&i.Environment,
+		&i.Step,
+		&i.State,
+		&i.Revision,
+		&i.Previous,
+		&i.Ok,
+		&i.Detail,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
 }
 
 const startDeployStep = `-- name: StartDeployStep :one

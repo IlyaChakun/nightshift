@@ -7,9 +7,11 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/ilyachakun/nightshift/internal/execution/deployapi"
 )
@@ -23,41 +25,65 @@ const (
 	StepRollback     = "rollback"
 )
 
-// Step is one journal row.
+// Step is one journal row. Env is the environment of a release step; empty for a preview and
+// for the project's single release target.
 type Step struct {
 	Name     string
+	Env      string
 	Done     bool
 	Revision deployapi.Revision
 	Previous deployapi.Revision
 	OK       bool
 	Detail   string
+	Started  time.Time
 }
 
-// Journal stores the deploy steps of tasks.
+// Deployment is the result of a release on one environment (design section 17, "Environments
+// and promotion"): what the UI shows as running where.
+type Deployment struct {
+	Tenant, Env string
+	TaskID      int64
+	Revision    deployapi.Revision
+	Previous    deployapi.Revision
+	Decision    string // DecisionAuto, or "button:<person>"
+	Outcome     ReleaseOutcome
+	Detail      string
+	Started     time.Time
+}
+
+// DecisionAuto is the decision of a release that no person pressed: the first environment, and
+// an auto environment after the one before passed smoke.
+const DecisionAuto = "auto"
+
+// Journal stores the deploy steps of tasks and the deployments they made.
 type Journal interface {
-	// Start records a step before it runs. A step that is already there is returned as it is.
-	Start(ctx context.Context, tenant string, taskID int64, step string) (Step, error)
+	// Start records a step of an environment before it runs. A step that is already there is
+	// returned as it is.
+	Start(ctx context.Context, tenant string, taskID int64, env, step string) (Step, error)
 	Finish(ctx context.Context, taskID int64, s Step) error
 	// ClearPreview forgets the preview steps, so a changed head gets a new preview.
 	ClearPreview(ctx context.Context, taskID int64) error
-	// Reset forgets one step, so it runs again.
-	Reset(ctx context.Context, taskID int64, step string) error
+	// Reset forgets one step of an environment, so it runs again.
+	Reset(ctx context.Context, taskID int64, env, step string) error
+	// Record keeps the result of a release; recording the same one again changes nothing.
+	Record(ctx context.Context, d Deployment) error
 }
 
 // start records a step, and forgets a finished one that belongs to another revision: a task
 // that came back from a rollback releases a new revision and must not reuse the old answers.
 func (r *Runner) start(ctx context.Context, job Job, step string) (Step, error) {
-	st, err := r.Journal.Start(ctx, job.Tenant, job.TaskID, step)
+	env := job.envOf(step)
+	st, err := r.Journal.Start(ctx, job.Tenant, job.TaskID, env, step)
 	if err != nil {
 		return Step{}, fmt.Errorf("deploy: %w", err)
 	}
 	if !st.Done || st.Revision == job.Rev {
 		return st, nil
 	}
-	if err := r.Journal.Reset(ctx, job.TaskID, step); err != nil {
+	if err := r.Journal.Reset(ctx, job.TaskID, env, step); err != nil {
 		return Step{}, fmt.Errorf("deploy: %w", err)
 	}
-	if st, err = r.Journal.Start(ctx, job.Tenant, job.TaskID, step); err != nil {
+	if st, err = r.Journal.Start(ctx, job.Tenant, job.TaskID, env, step); err != nil {
 		return Step{}, fmt.Errorf("deploy: %w", err)
 	}
 	return st, nil
@@ -80,6 +106,8 @@ type Job struct {
 	// Env names the tenant environment a release goes to (ADR 0037); empty is the project's
 	// single release target.
 	Env string
+	// Decision is what let the release go: empty means DecisionAuto.
+	Decision string
 }
 
 // PreviewOutcome says how a preview run ended.
@@ -145,10 +173,6 @@ func (r *Runner) Teardown(ctx context.Context, job Job) error {
 	return nil
 }
 
-// ErrNamedEnvironment means a release to a named environment, which waits for the journal per
-// environment (plan item E2b in docs/plan/environments/README.md).
-var ErrNamedEnvironment = errors.New("deploy: a release to a named environment needs the journal per environment (plan item E2b)")
-
 // ReleaseOutcome says how a release run ended.
 type ReleaseOutcome string
 
@@ -173,11 +197,6 @@ type ReleaseResult struct {
 // Release makes job.Rev live, smokes production and rolls back on its own when the smoke fails.
 // An error means a step could not finish; call Release again and it continues from the journal.
 func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
-	if job.Env != "" {
-		// The journal keys a step by task and step only: a second environment would reuse the
-		// first one's answer and never deploy. Plan item E2b keys it by environment.
-		return ReleaseResult{}, ErrNamedEnvironment
-	}
 	rel, err := r.start(ctx, job, StepRelease)
 	if err != nil {
 		return ReleaseResult{}, err
@@ -200,7 +219,7 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 		default:
 			prev = got.Previous
 		}
-		if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: StepRelease, Revision: job.Rev, Previous: prev, OK: !failed, Detail: sm.Detail}); err != nil {
+		if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: StepRelease, Env: job.Env, Revision: job.Rev, Previous: prev, OK: !failed, Detail: sm.Detail}); err != nil {
 			return ReleaseResult{}, fmt.Errorf("deploy: %w", err)
 		}
 	}
@@ -211,10 +230,10 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 		}
 	}
 	if sm.OK {
-		return ReleaseResult{Outcome: Released, Previous: prev}, nil
+		return r.record(ctx, job, rel, ReleaseResult{Outcome: Released, Previous: prev})
 	}
 	if prev == "" {
-		return ReleaseResult{Outcome: RollbackImpossible, Detail: sm.Detail}, nil
+		return r.record(ctx, job, rel, ReleaseResult{Outcome: RollbackImpossible, Detail: sm.Detail})
 	}
 	rb, err := r.start(ctx, job, StepRollback)
 	if err != nil {
@@ -224,11 +243,32 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 		if err := r.Deployer.Rollback(ctx, job.target(), prev); err != nil {
 			return ReleaseResult{}, fmt.Errorf("deploy: rollback: %w", err)
 		}
-		if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: StepRollback, Revision: job.Rev, Previous: prev, OK: true, Detail: sm.Detail}); err != nil {
+		if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: StepRollback, Env: job.Env, Revision: job.Rev, Previous: prev, OK: true, Detail: sm.Detail}); err != nil {
 			return ReleaseResult{}, fmt.Errorf("deploy: %w", err)
 		}
 	}
-	return ReleaseResult{Outcome: RolledBack, Previous: prev, Detail: sm.Detail}, nil
+	return r.record(ctx, job, rel, ReleaseResult{Outcome: RolledBack, Previous: prev, Detail: sm.Detail})
+}
+
+// record keeps the result of a release as a deployment of its environment, from the release step
+// that started it, and returns res.
+func (r *Runner) record(ctx context.Context, job Job, rel Step, res ReleaseResult) (ReleaseResult, error) {
+	err := r.Journal.Record(ctx, Deployment{
+		Tenant: job.Tenant, Env: job.Env, TaskID: job.TaskID, Revision: job.Rev, Previous: res.Previous,
+		Decision: cmp.Or(job.Decision, DecisionAuto), Outcome: res.Outcome, Detail: res.Detail, Started: rel.Started,
+	})
+	if err != nil {
+		return ReleaseResult{}, fmt.Errorf("deploy: %w", err)
+	}
+	return res, nil
+}
+
+// envOf is the environment a journal step belongs to: none for a preview step.
+func (j Job) envOf(step string) string {
+	if step == StepUp || step == StepSmoke {
+		return ""
+	}
+	return j.Env
 }
 
 // target is the environment a release of the job changes.
@@ -251,7 +291,7 @@ func (r *Runner) smoke(ctx context.Context, job Job, env deployapi.EnvRef, step 
 	if err != nil {
 		return deployapi.SmokeResult{}, fmt.Errorf("deploy: smoke: %w", err)
 	}
-	if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: step, Revision: job.Rev, OK: res.OK, Detail: res.Detail}); err != nil {
+	if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: step, Env: job.envOf(step), Revision: job.Rev, OK: res.OK, Detail: res.Detail}); err != nil {
 		return deployapi.SmokeResult{}, fmt.Errorf("deploy: %w", err)
 	}
 	return res, nil

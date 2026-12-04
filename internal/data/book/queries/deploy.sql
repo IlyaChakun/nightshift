@@ -52,3 +52,24 @@ ORDER BY t.id;
 -- name: GetDeployStep :one
 -- One journal row, read without starting the step: what a release or rollback recorded.
 SELECT * FROM book.deploy_steps WHERE task_id = @task_id AND step = @step;
+
+-- name: RecordDeployment :exec
+-- The result of a release on one environment; a repeat after a restart changes nothing.
+INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at)
+VALUES (@tenant, @environment, @task_id, @revision, @previous, @decision, @result, @detail, @started_at)
+ON CONFLICT ON CONSTRAINT deployments_once DO NOTHING;
+
+-- name: StartDeployEnvStep :one
+-- A release step on a named environment; as StartDeployStep, a finished step stays as it is.
+INSERT INTO book.deploy_env_steps (tenant, task_id, environment, step)
+VALUES (@tenant, @task_id, @environment, @step)
+ON CONFLICT (task_id, environment, step) DO UPDATE SET step = excluded.step
+RETURNING *;
+
+-- name: FinishDeployEnvStep :exec
+UPDATE book.deploy_env_steps
+SET state = 'done', revision = @revision, previous = @previous, ok = @ok, detail = @detail, finished_at = now()
+WHERE task_id = @task_id AND environment = @environment AND step = @step;
+
+-- name: ResetDeployEnvStep :exec
+DELETE FROM book.deploy_env_steps WHERE task_id = @task_id AND environment = @environment AND step = @step;

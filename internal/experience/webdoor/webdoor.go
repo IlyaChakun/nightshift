@@ -165,11 +165,12 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sessions[sha256.Sum256([]byte(value))] = now.Add(sessionTTL)
 	s.mu.Unlock()
-	// Not Secure: the page is plain HTTP on the loopback address, where a browser that does not count
-	// loopback as secure would drop a Secure cookie. HttpOnly and SameSite=Strict hold.
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: see above
+	// Secure only over TLS: the page is plain HTTP on the loopback address today, and Safari drops a
+	// Secure cookie there (WebKit bugs 231035 and 281149, read 2026-12-04), so the owner could never
+	// sign in. HttpOnly and SameSite=Strict always hold.
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure follows the connection, see above
 		Name: Cookie, Value: value, Path: "/door/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		MaxAge: int(sessionTTL.Seconds()),
+		Secure: r.TLS != nil, MaxAge: int(sessionTTL.Seconds()),
 	})
 	w.WriteHeader(http.StatusNoContent)
 }

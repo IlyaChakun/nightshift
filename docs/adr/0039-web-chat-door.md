@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
 ---
 
@@ -15,7 +15,7 @@ How does the browser become a place to talk to Lead without a second conversatio
 
 ## Considered Options
 
-- A web door: a small write API beside the read API that calls `doors.Doors`, and a Chat screen (proposed)
+- A web door: a small write API beside the read API that calls `doors.Doors`, and a Chat screen (chosen)
 - Keep the UI read only; the owner writes to Lead in Slack or through the MCP door
 - A general model chat in the UI that keeps its history at the provider and relays to the factory
 - An existing chat UI in front of the MCP door
@@ -29,7 +29,7 @@ Chosen option: "a web door", because every part of the conversation exists and o
 - **Cards are the chat cards.** A thread shows Lead's question, the spec card and the Decision needed card with their buttons; a decided card shows the choice. Specs, pull requests and previews are links that open in a new tab; the app renders no repository file.
 - **History is the book.** The thread is read from task events and outbox cards through one new masked read route. No new table, and nothing is loaded from a provider: an agent transcript is one job's working record in a harness's own format, kept 90 days, not the dialogue with the owner.
 - **Freshness by polling.** The open thread asks for what came after the last entry every 2 seconds (chosen, not measured) and stops while the tab is hidden. Lead's reply arrives whole when its job ends, so there is no token stream to carry; server-sent events wait until running status lines are wanted.
-- **Local, no login, guarded against other sites.** The app stays on `127.0.0.1`. The write API is off by default, on per tenant, with its own token added by the proxy; it refuses a request that is not same-origin (Go's `http.CrossOriginProtection`), whose `Host` is not the app's loopback address, or whose body is not JSON. The read API keeps its `GET` routes and `SELECT`-only role; the proxy passes other methods to the door's prefix only.
+- **Local, signed in, guarded against other sites.** The app stays on `127.0.0.1`. The write API is off by default and on per tenant. Writing needs a sign-in: the page asks once for a local door token from the secrets directory and keeps a session cookie the page's scripts cannot read; reading needs none, as today. A write is refused when it is not same-origin (Go's `http.CrossOriginProtection`), when its `Host` is not the app's loopback address, or when its body is not JSON. The read API keeps its four layers; the proxy passes other methods to the door's prefix only.
 - **Decisions in reach.** The first slices carry what the remote MCP door carries: add a task, reply, the spec card's and the Decision needed card's buttons. Promote and Hold follow. Settings stay where they are.
 - **Slack stays optional, not removed.** The door works on a Slack tenant too, since cards are read from the outbox, so the owner can use both. A tenant drops Slack with `chat: { adapter: inbox }`, as today; what it loses and what must be fixed first is in the research note.
 
@@ -39,9 +39,9 @@ The slices, their checks and the live check: `docs/plan/ui/W11-web-chat-door.md`
 
 - Good: no relay; a task and its conversation in one place; a new user needs no Slack account.
 - Good: the smallest slice (reading threads) changes no protection.
-- Bad: the UI stops being read only. A page open in the same browser, or a process on the machine, becomes a path to the owner's decisions; the guards above cover the browser, nothing covers a local process, as with the terminal. This relaxes a protection of ADR 0034 and is the owner's decision (`docs/decisions.md`, question 30).
+- Bad: the UI stops being read only, which relaxes a protection of ADR 0034; the owner agreed on 2026-12-04 (`docs/decisions.md`, "Taken"). The guards cover other sites in the browser and the sign-in covers a person or process without the token; a process that can read the secrets directory can decide, as it can through the terminal.
 - Bad: no phone notification without Slack; a browser notification works only while the tab is open.
-- Bad: a feature during the feature freeze (`docs/plan.md`); the owner chose to build it now through the stable factory (`docs/decisions.md`, "Taken").
+- Bad: a feature during the feature freeze; the owner chose to build it now.
 - Bad: more screens and routes to keep masked and tested.
 
 ## Pros and Cons of the Options
@@ -49,7 +49,7 @@ The slices, their checks and the live check: `docs/plan/ui/W11-web-chat-door.md`
 ### Keep the UI read only
 
 - Good: nothing to build; one path for decisions.
-- Good: Slack already removes the assistant hop: the owner can write to Lead there today.
+- Good: Slack already removes the assistant hop.
 - Bad: two tools for one task (Slack to talk, the UI to see); Slack stays a required account in practice.
 
 ### A general model chat that relays to the factory

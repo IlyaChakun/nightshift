@@ -1,8 +1,8 @@
 # K11. What the factory already remembers reaches the next task intact
 
-State: open
+State: proposed
 
-Source: the owner, 2026-12-04 ("памяти нет", there is no memory), and the audit [`docs/research/factory-value.md`](../../research/factory-value.md). These are defects in built work (K3, K5, the memory page), so they fit the feature freeze. Order: K11a, K11c, K11b, K11d. One item, one PR, each through the factory first.
+Source: the owner, 2026-12-04 ("памяти нет", there is no memory), and the audit [`docs/research/factory-value.md`](../../research/factory-value.md). These are defects in built work (K3, K5, the memory page), so they fit the feature freeze. Deferred (the owner, 2026-12-04 14:15 UTC): the plan stays, nothing is built now; the owner may drive it himself. Factory specs for K11a, K11c and K11b were written (tasks 1074 to 1076) and canceled unbuilt. Order when resumed: K11a, K11c, K11b, K11d.
 
 ## Items
 

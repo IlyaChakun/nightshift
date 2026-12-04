@@ -28,13 +28,12 @@ Cross-phase streams that served the MVP keep their folders in `docs/plan/` (arch
 | E7 The owner reads the night in one digest | passed 2026-11-29 (V6) | `docs/live-checks/V6-digest-health-review-plan.md` |
 | A real tenant gets product code through the factory | market-brain tasks 1038, 1051, 1053 and 1054 released, 2026-12-02 to 2026-12-03 | `docs/status.md` |
 
-| The final end-to-end validation | passed 2026-12-04 on `factory-stable-2026-12-04.2` for the tenant path (UI, local deploy, cancel, door, memory); the factory's own task 1071 stopped on a worker defect and, after the fix (#640), reached a pull request with green CI and the Verifier's pass (#659) | [final validation](validation/final-2026-12-04.md) |
+| The final end-to-end validation | passed 2026-12-04 on `factory-stable-2026-12-04.2` for the tenant path (UI, local deploy, cancel, door, memory); the factory's own task 1071 stopped on a worker defect and, after the fix (#640), was built, checked and, after the owner's Approve, merged by the factory (#659, `released` at 14:32 UTC) | [final validation](validation/final-2026-12-04.md) |
 
 Individual live checks: 28 of 98 files in `docs/live-checks/` say `passed` and 1 says `failed` (count of 2026-12-04).
 
 ## What was not checked live
 
-- The merge of the factory's own pull request #659: it waits for the owner's Approve.
 - 69 individual checks are pending, most of them Lead and chat details (N9 to N27) and phase 6 leftovers (P5a, P6a, P6d, P7, P8). They are open items in the follow-ups.
 - The evidence of the validation spans commits 4ddf773 to 5c33066, not one tag; the owner accepted it on 2026-11-29.
 - A real tracker (the projection ran on a twin), voice and #support are not built or not checked.

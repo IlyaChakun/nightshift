@@ -49,6 +49,20 @@ function Shell() {
             {instance.data.version}
           </span>
         )}
+        <nav aria-label="Factory">
+          <Link to="/" activeOptions={{ exact: true }}>
+            All tenants
+          </Link>
+        </nav>
+        {!tenant && (
+          <nav aria-label="Tenants">
+            {data?.tenants.map((t) => (
+              <Link key={t.name} to="/t/$tenant/overview" params={{ tenant: t.name }}>
+                {t.name}
+              </Link>
+            ))}
+          </nav>
+        )}
         {tenant && (
           <>
             <Select.Root

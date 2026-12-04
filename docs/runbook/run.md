@@ -159,10 +159,14 @@ check fails. For a single project use `nightshift tenant doctor` (see Connect a 
 
 A view of the factory in a browser: tenants, tasks with their flow, activity, decisions, spend, health, memory, rules, agents and tools ([ADR 0034](../adr/0034-read-only-web-ui.md), [ADR 0035](../adr/0035-read-ui-technical-decisions.md)), and a Chat screen where you give Lead a task and reply to it ([ADR 0039](../adr/0039-web-chat-door.md)). Every screen but Chat only reads.
 
-1. `sudo deploy/init-secrets.sh` (an upgrade does it) adds `ui_token`, `pg_readapi_password` and `readapi_url`. The next start of `migrate` gives the SELECT-only role `readapi_ro` its login.
+1. `sudo deploy/init-secrets.sh` (an upgrade does it) adds `ui_token`, `ui_door_token`, `pg_readapi_password` and `readapi_url`. The next start of `migrate` gives the SELECT-only role `readapi_ro` its login.
 2. Start it: in `deploy/`, `docker compose --profile ui up -d ui` (stable: `scripts/stable.sh ui "$(scripts/stable.sh current)"`), then open <http://127.0.0.1:3100>. The port is open on this machine only.
 3. If the page shows an error, `docker compose logs nightshift | grep "read API"` says why the API stayed shut (a missing secret, no login yet for the role). `docker compose logs ui` shows the proxy.
 
 The proxy adds the token to `/api/` requests and forwards only `GET` and `HEAD` there, and `POST` only to the chat door under `/door/`; the browser never holds the read API's token.
 
-To write from the Chat screen for a tenant, add `web: { write: true }` to its `tenant.yaml` and restart `nightshift`; `init-secrets.sh` makes the door token `ui_door_token`. The first write asks for it: paste the output of `sudo cat deploy/secrets/ui_door_token`. The session lasts 12 hours or until `nightshift` restarts. A tenant without the switch shows the Chat screen read only. Stop it with `docker compose stop ui`. Rotate `ui_token` as in [Rotate secrets](backup-and-secrets.md#rotate-secrets), then restart `nightshift` and `ui`.
+To write from the Chat screen for a tenant, add `web: { write: true }` to its `tenant.yaml` and restart `nightshift`; `init-secrets.sh` makes the door token `ui_door_token`. The first write asks for it: paste the output of `sudo cat deploy/secrets/ui_door_token`. The session lasts 12 hours or until `nightshift` restarts. A tenant without the switch shows the Chat screen read only.
+
+Working without Slack: set `chat: { adapter: inbox }` and `web: { write: true }` in the tenant's `tenant.yaml`. The Chat screen then carries the whole conversation: new tasks, replies, every card button, Promote and Hold, and the tenant's own messages such as the morning digest under "From Nightshift". What is lost: a notification arrives only while the Chat tab is open (press "Notify me when a card waits" once), quiet hours and reminders have nothing to hold back, and a promotion to a `production` environment has no button outside chat until the owner answers `docs/decisions.md` question 32, so keep chat for a tenant with one.
+
+Stop it with `docker compose stop ui`. Rotate `ui_token` as in [Rotate secrets](backup-and-secrets.md#rotate-secrets), then restart `nightshift` and `ui`.

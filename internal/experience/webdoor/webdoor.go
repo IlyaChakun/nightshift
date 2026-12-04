@@ -27,7 +27,7 @@ import (
 )
 
 // Source is the door recorded with every command from the browser.
-const Source = "web"
+const Source = doors.SourceWeb
 
 // Cookie is the session cookie's name; the browser's scripts cannot read it.
 const Cookie = "ns_door"
@@ -42,6 +42,14 @@ const (
 type Backend interface {
 	AddIdea(ctx context.Context, t config.Tenant, repo, text, source string) (bookdb.BookTask, error)
 	Reply(ctx context.Context, t config.Tenant, taskID int64, text, source string) error
+	Approve(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error
+	Continue(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error
+	Edit(ctx context.Context, t config.Tenant, taskID int64, card int, note, source string) error
+	Reject(ctx context.Context, t config.Tenant, taskID int64, card int, reason, source string) error
+	Revisit(ctx context.Context, t config.Tenant, taskID int64, card int, note, source string) error
+	Cancel(ctx context.Context, t config.Tenant, taskID int64, source string) error
+	Promote(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error
+	Hold(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error
 }
 
 var _ Backend = (*doors.Doors)(nil)
@@ -52,6 +60,7 @@ func Routes() []string {
 		"POST /door/v1/session",
 		"POST /door/v1/tenants/{tenant}/tasks",
 		"POST /door/v1/tenants/{tenant}/tasks/{task}/reply",
+		"POST /door/v1/tenants/{tenant}/tasks/{task}/decide",
 	}
 }
 
@@ -83,6 +92,7 @@ func New(b Backend, tenants map[string]config.Tenant, token string) (http.Handle
 	mux.HandleFunc("POST /door/v1/session", s.signIn)
 	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks", s.signedIn(s.addTask))
 	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks/{task}/reply", s.signedIn(s.reply))
+	mux.HandleFunc("POST /door/v1/tenants/{tenant}/tasks/{task}/decide", s.signedIn(s.decide))
 	return guard(mux), nil
 }
 
@@ -217,6 +227,55 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, t config.Tenant) 
 		return
 	}
 	if done(w, s.b.Reply(r.Context(), t, id, in.Text, Source)) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// decide presses a card's button: the action is the button's, card the version the page read (the
+// promotion's id on a promotion card), note the owner's words for edit, revisit and reject. Each
+// calls the doors method the MCP tool of that name calls; the doors check the card and the state.
+func (s *server) decide(w http.ResponseWriter, r *http.Request, t config.Tenant) {
+	id, ok := taskOf(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Action string `json:"action"`
+		Card   int    `json:"card"`
+		Note   string `json:"note"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Card < 1 {
+		problem(w, http.StatusBadRequest, "bad-card", "Bad request", "card is the version of the card the page shows")
+		return
+	}
+	ctx := r.Context()
+	var err error
+	switch in.Action {
+	case "approve":
+		err = s.b.Approve(ctx, t, id, in.Card, Source)
+	case "continue":
+		err = s.b.Continue(ctx, t, id, in.Card, Source)
+	case "edit":
+		err = s.b.Edit(ctx, t, id, in.Card, in.Note, Source)
+	case "reject":
+		err = s.b.Reject(ctx, t, id, in.Card, in.Note, Source)
+	case "revisit":
+		err = s.b.Revisit(ctx, t, id, in.Card, in.Note, Source)
+	case "cancel_task":
+		err = s.b.Cancel(ctx, t, id, Source)
+	case "promote":
+		err = s.b.Promote(ctx, t, id, in.Card, Source)
+	case "hold":
+		err = s.b.Hold(ctx, t, id, in.Card, Source)
+	default:
+		problem(w, http.StatusBadRequest, "bad-action", "Bad request", "this button is answered in chat or the terminal")
+		return
+	}
+	if done(w, err) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

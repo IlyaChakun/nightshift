@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const chatPromotionEnvironment = `-- name: ChatPromotionEnvironment :one
+SELECT environment FROM book.environment_waiting WHERE id = $1 AND tenant = $2
+`
+
+type ChatPromotionEnvironmentParams struct {
+	ID     int64
+	Tenant string
+}
+
+// ChatPromotionEnvironment names the environment a promotion card decides, while it can still be
+// decided or run; the Chat screen keeps a production card's buttons off.
+func (q *Queries) ChatPromotionEnvironment(ctx context.Context, arg ChatPromotionEnvironmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, chatPromotionEnvironment, arg.ID, arg.Tenant)
+	var environment string
+	err := row.Scan(&environment)
+	return environment, err
+}
+
 const findingsByRule = `-- name: FindingsByRule :many
 SELECT rule_id, count(*)::bigint AS findings
 FROM book.findings
@@ -82,7 +100,9 @@ SELECT t.id, t.title, t.state, t.repo, t.updated_at,
         (SELECT max(e.created_at) FROM book.events e
             WHERE e.task_id = t.id AND e.kind IN ('task_created', 'owner_message')),
         (SELECT max(o.created_at) FROM book.outbox o
-            WHERE o.task_id = t.id AND o.target = 'chat')), t.created_at)::timestamptz AS last_at
+            WHERE o.task_id = t.id AND o.target = 'chat')), t.created_at)::timestamptz AS last_at,
+    EXISTS (SELECT 1 FROM book.environment_waiting w
+        WHERE w.task_id = t.id AND w.state = 'waiting')::boolean AS promotion_waits
 FROM book.tasks t
 WHERE t.tenant = $1
 ORDER BY last_at DESC, t.id DESC
@@ -95,12 +115,13 @@ type ListChatThreadsParams struct {
 }
 
 type ListChatThreadsRow struct {
-	ID        int64
-	Title     string
-	State     string
-	Repo      string
-	UpdatedAt pgtype.Timestamptz
-	LastAt    pgtype.Timestamptz
+	ID             int64
+	Title          string
+	State          string
+	Repo           string
+	UpdatedAt      pgtype.Timestamptz
+	LastAt         pgtype.Timestamptz
+	PromotionWaits bool
 }
 
 // ListChatThreads is a tenant's tasks as the Chat screen's threads, newest message first: the
@@ -121,6 +142,7 @@ func (q *Queries) ListChatThreads(ctx context.Context, arg ListChatThreadsParams
 			&i.Repo,
 			&i.UpdatedAt,
 			&i.LastAt,
+			&i.PromotionWaits,
 		); err != nil {
 			return nil, err
 		}
@@ -234,6 +256,46 @@ func (q *Queries) ListEventsPage(ctx context.Context, arg ListEventsPageParams) 
 			&i.CreatedAt,
 			&i.JobID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTenantChatCards = `-- name: ListTenantChatCards :many
+SELECT id, payload, created_at FROM book.outbox
+WHERE tenant = $1 AND task_id IS NULL AND target = 'chat'
+ORDER BY id DESC
+LIMIT $2
+`
+
+type ListTenantChatCardsParams struct {
+	Tenant  string
+	MaxRows int32
+}
+
+type ListTenantChatCardsRow struct {
+	ID        int64
+	Payload   []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+// ListTenantChatCards is the tenant's own chat messages, newest first: cards without a task, such
+// as the morning digest and the welcome, whatever the chat adapter.
+func (q *Queries) ListTenantChatCards(ctx context.Context, arg ListTenantChatCardsParams) ([]ListTenantChatCardsRow, error) {
+	rows, err := q.db.Query(ctx, listTenantChatCards, arg.Tenant, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTenantChatCardsRow{}
+	for rows.Next() {
+		var i ListTenantChatCardsRow
+		if err := rows.Scan(&i.ID, &i.Payload, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

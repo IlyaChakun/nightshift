@@ -1,7 +1,7 @@
 import { Badge, Button, Card, Flex, Grid, Heading, Text, TextArea, TextField } from "@radix-ui/themes";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { $api } from "../api";
 import type { components } from "../api.gen";
 import { Digest } from "../components/Digest";
@@ -27,6 +27,8 @@ export function Chat() {
     },
   );
   const refresh = () => client.invalidateQueries();
+  const waiting = channel.data?.threads.filter((th) => th.waiting).length;
+  useNotifyWhenMoreWait(tenant, waiting);
 
   // run sends one write. A 401 shows the sign-in and fails the write with a note, so the composer
   // keeps the text and the owner sends it again once signed in.
@@ -95,6 +97,24 @@ export function Chat() {
               </li>
             ))}
           </ul>
+          <NotifyButton />
+          {channel.data && channel.data.messages.length > 0 && (
+            <section aria-labelledby="own">
+              <Heading as="h3" id="own" size="3" mt="3" mb="1">
+                From Nightshift
+              </Heading>
+              <ol className="messages">
+                {channel.data.messages.map((m) => (
+                  <li key={m.key} className="message factory">
+                    <Text size="1" className="muted">
+                      {when(m.at)}
+                    </Text>
+                    <Digest text={m.text} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </section>
         {task ? (
           <Thread tenant={tenant} task={task} run={run} />
@@ -103,6 +123,37 @@ export function Chat() {
         )}
       </Grid>
     </Flex>
+  );
+}
+
+// useNotifyWhenMoreWait shows a browser notification when more cards wait than at the last read,
+// while this tab is open and the owner allowed notifications; without the permission it does nothing.
+function useNotifyWhenMoreWait(tenant: string, waiting: number | undefined) {
+  const last = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (waiting === undefined) return;
+    const before = last.current;
+    last.current = waiting;
+    if (before === undefined || waiting <= before) return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    new Notification(`Nightshift · ${tenant}`, { body: "A card waits for you in the Chat screen." });
+  }, [tenant, waiting]);
+}
+
+function NotifyButton() {
+  const [state, setState] = useState(
+    typeof Notification === "undefined" ? "unsupported" : Notification.permission,
+  );
+  if (state !== "default") return null;
+  return (
+    <Button
+      size="1"
+      variant="soft"
+      mt="2"
+      onClick={async () => setState(await Notification.requestPermission())}
+    >
+      Notify me when a card waits
+    </Button>
   );
 }
 
@@ -128,6 +179,14 @@ function Thread({
     run(async () => {
       await door(`/door/v1/tenants/${encodeURIComponent(tenant)}/tasks/${task}/reply`, { text });
     });
+  const decide = (action: string, card: number, note: string) =>
+    run(async () => {
+      await door(`/door/v1/tenants/${encodeURIComponent(tenant)}/tasks/${task}/decide`, {
+        action,
+        card,
+        note,
+      });
+    });
   return (
     <section aria-labelledby="thread">
       <Flex justify="between" align="center" gap="3" wrap="wrap" mb="2">
@@ -148,7 +207,7 @@ function Thread({
       </Flex>
       <ol className="messages">
         {data.entries.map((e) => (
-          <Message key={e.key} e={e} />
+          <Message key={e.key} e={e} decide={data.write ? decide : undefined} />
         ))}
       </ol>
       {data.write && data.open && <Composer label="Reply to Lead" action="Reply" onSend={reply} />}
@@ -163,7 +222,29 @@ function Thread({
 
 const who: Record<Entry["who"], string> = { owner: "You", lead: "Lead", factory: "Nightshift" };
 
-function Message({ e }: { e: Entry }) {
+type Decide = (action: string, card: number, note: string) => Promise<void>;
+
+// The buttons the chat door answers; edit and revisit need the owner's note, reject takes one.
+const answered = new Set([
+  "approve",
+  "edit",
+  "reject",
+  "continue",
+  "revisit",
+  "cancel_task",
+  "promote",
+  "hold",
+]);
+const noteFor: Record<string, "required" | "optional"> = {
+  edit: "required",
+  revisit: "required",
+  reject: "optional",
+};
+
+function Message({ e, decide }: { e: Entry; decide?: Decide }) {
+  const card = e.card;
+  const buttons =
+    card?.waiting && decide && !card.production && card.buttons.every((b) => answered.has(b.action));
   return (
     <li className={`message ${e.who}`}>
       <Text size="1" className="muted">
@@ -171,15 +252,19 @@ function Message({ e }: { e: Entry }) {
         {e.source && ` · via ${e.source}`}
       </Text>
       <Digest text={e.text} />
-      {e.card?.waiting && e.card.buttons.length > 0 && (
+      {card?.waiting && card.buttons.length > 0 && buttons && decide && (
+        <Buttons card={card} decide={decide} />
+      )}
+      {card?.waiting && card.buttons.length > 0 && !buttons && (
         <Text as="p" size="1">
           <Badge color="amber" highContrast>
             waits for you
           </Badge>{" "}
-          {e.card.buttons.map((b) => b.label).join(", ")}: answer it in chat, the terminal or the MCP door.
+          {card.buttons.map((b) => b.label).join(", ")}: answer it in chat, the terminal or the MCP door
+          {card.production ? " (a production environment is promoted only from chat for now)" : ""}.
         </Text>
       )}
-      {e.card?.waiting && e.card.buttons.length === 0 && (
+      {card?.waiting && card.buttons.length === 0 && (
         <Text as="p" size="1">
           <Badge color="amber" highContrast>
             waits for you
@@ -187,12 +272,88 @@ function Message({ e }: { e: Entry }) {
           Lead asks: reply below.
         </Text>
       )}
-      {e.card?.decided && (
+      {card?.decided && (
         <Text as="p" size="1" className="muted">
           No longer waits.
         </Text>
       )}
     </li>
+  );
+}
+
+function Buttons({ card, decide }: { card: NonNullable<Entry["card"]>; decide: Decide }) {
+  const [open, setOpen] = useState<{ action: string; label: string } | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState("");
+  const press = async (action: string, text: string) => {
+    setBusy(true);
+    setRefused("");
+    try {
+      await decide(action, card.version, text);
+      setOpen(null);
+      setNote("");
+    } catch (err) {
+      setRefused(err instanceof Error ? err.message : "The door refused it.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      <Flex gap="2" mt="2" wrap="wrap" align="center">
+        <Badge color="amber" highContrast>
+          waits for you
+        </Badge>
+        {card.buttons.map((b) => (
+          <Button
+            key={b.action}
+            size="1"
+            variant={
+              b.action === "approve" || b.action === "promote" || b.action === "continue" ? "solid" : "soft"
+            }
+            disabled={busy}
+            onClick={() => (noteFor[b.action] ? setOpen(b) : press(b.action, ""))}
+          >
+            {b.label}
+          </Button>
+        ))}
+      </Flex>
+      {open && (
+        <form
+          aria-label={`${open.label}: note for Lead`}
+          className="composer"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            press(open.action, note);
+          }}
+        >
+          <TextArea
+            aria-label={`${open.label}: note for Lead`}
+            placeholder={noteFor[open.action] === "required" ? "What should Lead change?" : "Why (optional)"}
+            value={note}
+            onChange={(ev) => setNote(ev.target.value)}
+          />
+          <Flex gap="2" mt="2">
+            <Button
+              type="submit"
+              size="1"
+              disabled={busy || (noteFor[open.action] === "required" && note.trim() === "")}
+            >
+              Send {open.label}
+            </Button>
+            <Button type="button" size="1" variant="soft" color="gray" onClick={() => setOpen(null)}>
+              Back
+            </Button>
+          </Flex>
+        </form>
+      )}
+      {refused && (
+        <Text as="p" size="2" color="red" role="alert">
+          {refused}
+        </Text>
+      )}
+    </div>
   );
 }
 

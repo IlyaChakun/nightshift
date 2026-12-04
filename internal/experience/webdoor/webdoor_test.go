@@ -36,6 +36,77 @@ func (f *fake) Reply(_ context.Context, t config.Tenant, id int64, text, source 
 	return nil
 }
 
+func (f *fake) click(what string, t config.Tenant, id int64, card int, note string) error {
+	f.calls = append(f.calls, call{what, t.Name, fmt.Sprint(card, " ", note), "web", id})
+	if card == 1 {
+		return fmt.Errorf("%w: task %d waits on card 2, not 1; read the inbox again", doors.ErrDoor, id)
+	}
+	return nil
+}
+
+func (f *fake) Approve(_ context.Context, t config.Tenant, id int64, card int, _ string) error {
+	return f.click("approve", t, id, card, "")
+}
+
+func (f *fake) Continue(_ context.Context, t config.Tenant, id int64, card int, _ string) error {
+	return f.click("continue", t, id, card, "")
+}
+
+func (f *fake) Edit(_ context.Context, t config.Tenant, id int64, card int, note, _ string) error {
+	return f.click("edit", t, id, card, note)
+}
+
+func (f *fake) Reject(_ context.Context, t config.Tenant, id int64, card int, note, _ string) error {
+	return f.click("reject", t, id, card, note)
+}
+
+func (f *fake) Revisit(_ context.Context, t config.Tenant, id int64, card int, note, _ string) error {
+	return f.click("revisit", t, id, card, note)
+}
+
+func (f *fake) Cancel(_ context.Context, t config.Tenant, id int64, _ string) error {
+	return f.click("cancel", t, id, 0, "")
+}
+
+func (f *fake) Promote(_ context.Context, t config.Tenant, id int64, card int, _ string) error {
+	return f.click("promote", t, id, card, "")
+}
+
+func (f *fake) Hold(_ context.Context, t config.Tenant, id int64, card int, _ string) error {
+	return f.click("hold", t, id, card, "")
+}
+
+// T1: each button reaches the doors method of its name with the card and the note; a refusal is a
+// 409 with the door's words; an unknown action or a missing card never reaches the doors.
+func TestDecide(t *testing.T) {
+	h, f := newDoor(t)
+	c := signIn(t, h)
+	post := func(body string) *httptest.ResponseRecorder {
+		return serve(h, req("POST", "/door/v1/tenants/example-solo/tasks/7/decide", body, func(r *http.Request) { r.AddCookie(c) }))
+	}
+	for _, a := range []string{"approve", "continue", "edit", "reject", "revisit", "cancel_task", "promote", "hold"} {
+		if w := post(`{"action":"` + a + `","card":2,"note":"why"}`); w.Code != http.StatusNoContent {
+			t.Errorf("%s: %d %s", a, w.Code, w.Body)
+		}
+	}
+	want := "[{approve example-solo 2  web 7} {continue example-solo 2  web 7} {edit example-solo 2 why web 7} {reject example-solo 2 why web 7} {revisit example-solo 2 why web 7} {cancel example-solo 0  web 7} {promote example-solo 2  web 7} {hold example-solo 2  web 7}]"
+	if got := fmt.Sprint(f.calls); got != want {
+		t.Errorf("calls\n%s\nwant\n%s", got, want)
+	}
+	if w := post(`{"action":"approve","card":1}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "read the inbox again") {
+		t.Errorf("a replaced card: %d %s", w.Code, w.Body)
+	}
+	n := len(f.calls)
+	for _, body := range []string{`{"action":"merge","card":2}`, `{"action":"approve"}`, `{"action":"approve","card":0}`} {
+		if w := post(body); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", body, w.Code)
+		}
+	}
+	if len(f.calls) != n {
+		t.Errorf("a bad click reached the doors: %v", f.calls[n:])
+	}
+}
+
 func tenants() map[string]config.Tenant {
 	on := config.Tenant{Name: "example-solo"}
 	on.Web.Write = true

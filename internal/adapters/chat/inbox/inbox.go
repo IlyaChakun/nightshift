@@ -33,6 +33,11 @@ func (c *Chat) Post(ctx context.Context, card chatapi.Card) (chatapi.MessageRef,
 	if card.Slot != "" {
 		return card.Thread, nil // a status line: the door's task timeline already shows the state
 	}
+	if card.TaskID == "" {
+		// A tenant's own message (the morning digest, the welcome, a command's answer): its outbox
+		// row is the record, which the web UI's channel lists, so there is nothing to store here.
+		return card.Thread, nil
+	}
 	id, err := strconv.ParseInt(card.TaskID, 10, 64)
 	if err != nil {
 		return chatapi.MessageRef{}, fmt.Errorf("inbox chat: card has no task id: %w", err)

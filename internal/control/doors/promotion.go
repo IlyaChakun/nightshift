@@ -118,3 +118,66 @@ func (in *Inbox) promotionReply(ctx context.Context, q *bookdb.Queries, t config
 	}
 	return in.Outbox.Enqueue(ctx, q, t.Name, task.ID, outbox.ChatTarget, "promotion-click:"+strconv.FormatInt(p.ID, 10), card)
 }
+
+// Promote presses Promote on the promotion card of the task: the revision it names goes to its
+// environment on the conductor's next pass, as the chat button does. card is the promotion the
+// owner read (the card's version); 0 means the one that waits now. A card that was superseded or
+// already decided is refused. From the browser (source "web") a production environment is refused:
+// that button waits for the owner's answer to question 32 of docs/decisions.md.
+func (d *Doors) Promote(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error {
+	return d.promotionClick(ctx, t, taskID, card, dispatch.ActionPromote, source)
+}
+
+// Hold presses Hold on the promotion card: the environment keeps what it runs, and a newer
+// revision brings a new card. The checks are Promote's.
+func (d *Doors) Hold(ctx context.Context, t config.Tenant, taskID int64, card int, source string) error {
+	return d.promotionClick(ctx, t, taskID, card, dispatch.ActionHold, source)
+}
+
+// SourceWeb is the browser's chat door; it may not decide a production environment yet.
+const SourceWeb = "web"
+
+func (d *Doors) promotionClick(ctx context.Context, t config.Tenant, taskID int64, card int, action, source string) error {
+	owner, err := ownerOf(t)
+	if err != nil {
+		return err
+	}
+	q := bookdb.New(d.Pool)
+	if _, err := openTask(ctx, q, t, taskID); err != nil {
+		return err
+	}
+	w, err := q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: t.Name, TaskID: taskID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("%w: task %d waits for no promotion", ErrDoor, taskID)
+	}
+	if err != nil {
+		return fmt.Errorf("doors: %w", err)
+	}
+	if card == 0 {
+		card = int(w.ID)
+	}
+	if card != int(w.ID) {
+		return fmt.Errorf("%w: task %d waits on promotion card %d, not %d; read the inbox again", ErrDoor, taskID, w.ID, card)
+	}
+	if source == SourceWeb && productionEnv(t, w.Environment) {
+		return fmt.Errorf("%w: %s is a production environment; its card is answered in chat until the owner decides question 32", ErrDoor, w.Environment)
+	}
+	in := &Inbox{Pool: d.Pool, Outbox: d.Outbox, Mover: d.Mover}
+	err = in.promotion(ctx, t, chatapi.ChatEvent{
+		Kind: chatapi.ChatButton, User: owner, Action: action, TaskID: strconv.FormatInt(taskID, 10), CardVersion: card, Source: source,
+	})
+	if errors.Is(err, errStaleCard) {
+		return fmt.Errorf("%w: task %d's promotion changed before the %s landed; read the inbox again", ErrDoor, taskID, action)
+	}
+	return err
+}
+
+// productionEnv says whether the tenant marks the environment as serving real users.
+func productionEnv(t config.Tenant, name string) bool {
+	for _, e := range t.Environments {
+		if e.Name == name {
+			return e.Production
+		}
+	}
+	return false
+}

@@ -89,3 +89,54 @@ func TestBookReadsChatThreadsInOrderAndMasked(t *testing.T) {
 		t.Error("another tenant read the thread")
 	}
 }
+
+// T3, W11d and W11e: the channel lists the tenant's own messages once, masked, and a waiting
+// promotion card for a production environment is marked, so the browser shows no buttons on it.
+func TestBookChatTenantMessagesAndProductionCard(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	ro := readOnlyPool(t, db)
+	q := bookdb.New(svc)
+	task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Ship it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leak := "sk-ant-" + strings.Repeat("y", 30)
+	prod, err := q.AddPromotion(ctx, bookdb.AddPromotionParams{Tenant: "example-solo", Environment: "prod", TaskID: task.ID, Revision: strings.Repeat("b", 40), Includes: []int64{task.ID}, Released: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', NULL, 'chat', jsonb_build_object('kind', 'blocker_or_summary', 'text', 'Morning digest ' || $1::text), 'd1', 'sent')`, []any{leak}},
+		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-team', NULL, 'chat', '{"kind":"blocker_or_summary","text":"Other tenant"}', 'd2', 'sent')`, nil},
+		{`UPDATE book.tasks SET state = 'released' WHERE id = $1`, []any{task.ID}},
+		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', $1, 'chat', jsonb_build_object('kind', 'decision_needed', 'version', $2::int, 'text', 'Before prod', 'buttons', '[{"action":"promote","label":"Promote"},{"action":"hold","label":"Hold"}]'::jsonb), 'p1', 'sent')`, []any{task.ID, prod.ID}},
+	} {
+		if _, err := svc.Exec(ctx, st.sql, st.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ten := config.Tenant{Name: "example-solo", Environments: []config.Environment{{Name: "pilot"}, {Name: "prod", Production: true}}}
+	b := &readapi.Book{Pool: ro, Config: map[string]config.Tenant{"example-solo": ten}, Mask: mask.NewMasker()}
+	ch, err := b.ChatChannel(ctx, "example-solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.Messages) != 1 || ch.Messages[0].Text != "Morning digest [masked]" {
+		t.Errorf("tenant messages %+v, want the digest once, masked", ch.Messages)
+	}
+	if len(ch.Threads) != 1 || !ch.Threads[0].Waiting {
+		t.Errorf("threads %+v, want the released task waiting on its promotion", ch.Threads)
+	}
+	v, err := b.ChatThread(ctx, "example-solo", task.ID, time.Time{})
+	if err != nil || len(v.Entries) != 1 || v.Entries[0].Card == nil {
+		t.Fatalf("thread %+v, %v", v.Entries, err)
+	}
+	if c := v.Entries[0].Card; !c.Waiting || !c.Production {
+		t.Errorf("the prod promotion card %+v, want waiting and production", c)
+	}
+}

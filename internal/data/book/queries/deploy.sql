@@ -92,3 +92,48 @@ SELECT result, task_id, revision FROM book.deployments
 WHERE tenant = @tenant AND environment = @environment
 ORDER BY id DESC
 LIMIT 1;
+
+-- name: SupersedePromotions :many
+-- A newer revision of the same repository stopped before the environment: the waiting or held
+-- promotions there give way to it, and their tasks go along (plan item E3b).
+UPDATE book.promotions p
+SET state = 'superseded'
+FROM book.tasks t, book.tasks mine
+WHERE p.task_id = t.id AND mine.id = @task_id
+  AND p.tenant = @tenant AND p.environment = @environment
+  AND t.repo = mine.repo
+  AND p.state IN ('waiting', 'held')
+  AND NOT (p.task_id = @task_id AND p.revision = @revision)
+RETURNING p.task_id, p.includes;
+
+-- name: AddPromotion :one
+-- A revision waits for a person before an environment; a repeat after a restart returns the row
+-- as it is.
+INSERT INTO book.promotions (tenant, environment, task_id, revision, includes, released)
+VALUES (@tenant, @environment, @task_id, @revision, @includes, @released)
+ON CONFLICT ON CONSTRAINT promotions_once DO UPDATE SET tenant = excluded.tenant
+RETURNING *;
+
+-- name: DecidePromotion :one
+-- A person's click on a waiting promotion: promote or held. No row when the card is stale.
+UPDATE book.promotions
+SET state = @state, decision = @decision, decided_at = now()
+WHERE id = @id AND tenant = @tenant AND task_id = @task_id AND state = 'waiting'
+RETURNING *;
+
+-- name: WaitingPromotion :one
+-- The promotion a task's card waits on, for a click that names no card.
+SELECT * FROM book.promotions
+WHERE tenant = @tenant AND task_id = @task_id AND state = 'waiting'
+ORDER BY id DESC
+LIMIT 1;
+
+-- name: PromotionsToRun :many
+-- Promotions a person pressed, oldest first, with the repository that deploys them.
+SELECT p.*, t.repo FROM book.promotions p
+JOIN book.tasks t ON t.id = p.task_id
+WHERE p.tenant = @tenant AND p.state = 'promote'
+ORDER BY p.id;
+
+-- name: FinishPromotion :exec
+UPDATE book.promotions SET state = 'done' WHERE id = @id AND state = 'promote';

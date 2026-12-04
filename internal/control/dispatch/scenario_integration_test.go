@@ -116,6 +116,10 @@ func (r *rig) play(t *testing.T, name, kind string, node yaml.Node) {
 
 func (r *rig) click(ctx context.Context, t *testing.T, card, action string) {
 	t.Helper()
+	if card == "promotion" {
+		r.clickPromotion(ctx, t, action)
+		return
+	}
 	if card != "spec" { // the deploy card: the train merges on the next tick
 		r.advance()
 		return
@@ -203,6 +207,10 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		Lead string
 		// Environments is the live revision per named environment (E3): merge, previous or absent.
 		Environments map[string]string
+		// Waiting is the environment a promotion card of the task waits before ("none" for no
+		// card); Decisions the decision of the last deployment per environment (E3b).
+		Waiting   string
+		Decisions map[string]string
 	}
 	if err := n.Decode(&e); err != nil {
 		t.Fatalf("%s: %v", name, err)
@@ -222,6 +230,7 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 	if len(e.Environments) > 0 {
 		r.expectEnvironments(t, name, e.Environments)
 	}
+	r.expectPromotion(t, name, e.Waiting, e.Decisions)
 	if e.Lead != "" {
 		stats, err := summary.BuildLead(t.Context(), r.c.Pool, r.task.Tenant, time.Now().Add(-time.Hour))
 		if err != nil {

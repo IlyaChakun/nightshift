@@ -1,6 +1,6 @@
 # K11. What the factory already remembers reaches the next task intact
 
-State: proposed
+State: open
 
 Source: the owner, 2026-12-04 ("памяти нет", there is no memory), and the audit [`docs/research/factory-value.md`](../../research/factory-value.md). These are defects in built work (K3, K5, the memory page), so they fit the feature freeze. Order: K11a, K11c, K11b, K11d. One item, one PR, each through the factory first.
 

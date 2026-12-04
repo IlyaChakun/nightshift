@@ -48,8 +48,17 @@ func (m memJournal) Record(_ context.Context, d deploy.Deployment) error {
 	k := "deployment/" + d.Env + "/" + strconv.FormatInt(d.TaskID, 10) + "/" + string(d.Revision)
 	if _, ok := m[k]; !ok {
 		m[k] = &deploy.Step{Name: string(d.Outcome), Env: d.Env, Revision: d.Revision, Previous: d.Previous, Detail: d.Decision}
+		m["last/"+d.Env] = &deploy.Step{Name: string(d.Outcome), Revision: d.Revision, Detail: strconv.FormatInt(d.TaskID, 10)}
 	}
 	return nil
+}
+
+func (m memJournal) Last(_ context.Context, tenant, env string) (deploy.Deployment, error) {
+	if s, ok := m["last/"+env]; ok {
+		id, _ := strconv.ParseInt(s.Detail, 10, 64)
+		return deploy.Deployment{Tenant: tenant, Env: env, TaskID: id, Revision: s.Revision, Outcome: deploy.ReleaseOutcome(s.Name)}, nil
+	}
+	return deploy.Deployment{}, deploy.ErrNoDeployment
 }
 
 // deployments lists the recorded deployments as env:revision:outcome:previous, sorted.

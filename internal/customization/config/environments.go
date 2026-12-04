@@ -46,6 +46,10 @@ type Target struct {
 type Stage struct {
 	Environment
 	Target *Target
+	// Legacy marks the stage that took the project's `capabilities.release`: it deploys as the
+	// single release target (`deployapi.EnvRef.Env` empty), so a tenant that lists environments
+	// keeps the stack and the revision history it had.
+	Legacy bool
 }
 
 // Stages resolves a tenant's environments against a project.yaml that already passed the
@@ -64,12 +68,14 @@ func Stages(t Tenant, project []byte) ([]Stage, error) {
 	}
 	envs := t.Environments
 	targets := doc.Environments
+	legacy := ""
 	if targets == nil && doc.Capabilities != nil && doc.Capabilities.Release != nil {
 		c := doc.Capabilities
 		if len(envs) == 0 {
 			envs = []Environment{{Name: LegacyEnvironment, Promote: PromoteAuto}}
 		}
 		targets = map[string]Target{envs[0].Name: {Release: c.Release, Rollback: c.Rollback, Smoke: c.Smoke}}
+		legacy = envs[0].Name
 	}
 	if len(targets) == 0 {
 		return nil, nil
@@ -79,7 +85,7 @@ func Stages(t Tenant, project []byte) ([]Stage, error) {
 	}
 	out := make([]Stage, 0, len(envs))
 	for _, e := range envs {
-		st := Stage{Environment: e}
+		st := Stage{Environment: e, Legacy: e.Name == legacy}
 		if tg, ok := targets[e.Name]; ok {
 			st.Target = &tg
 		}
@@ -112,20 +118,6 @@ func outside(env, what string, used, allowed []string) []error {
 		}
 	}
 	return errs
-}
-
-// ErrTargetsNotDeployed means a project gives its deploy targets under `environments`, which
-// the conductor does not deploy yet (plan item E3 in docs/plan/environments/README.md): until
-// then such a project keeps its release in `capabilities.release`, which goes to the tenant's
-// first environment.
-var ErrTargetsNotDeployed = errors.New("config: deploy targets under environments are not deployed until promotion is built (plan item E3); keep the release in capabilities.release")
-
-// HasEnvironmentTargets reports whether a project.yaml gives targets under `environments`.
-func HasEnvironmentTargets(project []byte) bool {
-	var doc struct {
-		Environments map[string]yaml.Node `yaml:"environments"`
-	}
-	return yaml.Unmarshal(project, &doc) == nil && len(doc.Environments) > 0
 }
 
 // environmentErrors checks what the schema cannot: environment names are unique in a tenant.

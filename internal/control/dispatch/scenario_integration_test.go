@@ -201,6 +201,8 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		Production string
 		// Lead is the line of Lead's numbers for the tenant (N20).
 		Lead string
+		// Environments is the live revision per named environment (E3): merge, previous or absent.
+		Environments map[string]string
 	}
 	if err := n.Decode(&e); err != nil {
 		t.Fatalf("%s: %v", name, err)
@@ -217,6 +219,9 @@ func (r *rig) expect(t *testing.T, name string, n yaml.Node) {
 		t.Fatalf("%s: the task is in %s, want %s", name, r.task.State, e.State)
 	}
 	r.expectDeploy(t, name, e.Preview, e.Production)
+	if len(e.Environments) > 0 {
+		r.expectEnvironments(t, name, e.Environments)
+	}
 	if e.Lead != "" {
 		stats, err := summary.BuildLead(t.Context(), r.c.Pool, r.task.Tenant, time.Now().Add(-time.Hour))
 		if err != nil {

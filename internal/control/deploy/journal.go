@@ -3,9 +3,11 @@ package deploy
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
@@ -89,4 +91,16 @@ func (j BookJournal) Record(ctx context.Context, d Deployment) error {
 		return fmt.Errorf("journal: record deployment: %w", err)
 	}
 	return nil
+}
+
+// Last implements Journal.
+func (j BookJournal) Last(ctx context.Context, tenant, env string) (Deployment, error) {
+	row, err := j.Q.LastDeployment(ctx, bookdb.LastDeploymentParams{Tenant: tenant, Environment: env})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Deployment{}, ErrNoDeployment
+	}
+	if err != nil {
+		return Deployment{}, fmt.Errorf("journal: last deployment on %s: %w", env, err)
+	}
+	return Deployment{Tenant: tenant, Env: env, TaskID: row.TaskID.Int64, Revision: deployapi.Revision(row.Revision), Outcome: ReleaseOutcome(row.Result)}, nil
 }

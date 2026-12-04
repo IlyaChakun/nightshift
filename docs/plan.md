@@ -36,7 +36,7 @@ Cross-phase owner requests:
 | CI and test speed (ADR 0032) | open | [`plan/ci-health/README.md`](plan/ci-health/README.md) |
 | Read-only web UI (ADR 0034) | open | [`plan/ui/README.md`](plan/ui/README.md) |
 | Upgrades without pausing tenant work (ADR 0036) | open | [`plan/upgrades/README.md`](plan/upgrades/README.md) |
-| Tenant environments (ADR 0037) | proposed | [`plan/environments/README.md`](plan/environments/README.md) |
+| Tenant environments (ADR 0037) | open (stage 1) | [`plan/environments/README.md`](plan/environments/README.md) |
 | Live checks owed by merged work | open | [`plan/live-checks.md`](plan/live-checks.md) |
 
 ## How the plan is kept

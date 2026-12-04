@@ -11,6 +11,7 @@ On the Mac, with the `ui` profile running a tag that holds W11a to W11e, and `we
 7. After a merge, a promotion card for a `button` environment shows Promote and Hold; Hold keeps the environment, Promote deploys on the next pass. A `production: true` environment's card shows no buttons and says it is promoted only from chat.
 8. The sandbox tenant with `chat: { adapter: inbox }`: the next morning digest appears once under "From Nightshift" in the channel; "Notify me when a card waits", then a new card shows a browser notification while the tab is open.
 9. From another site, `curl -X POST -H 'Origin: https://example.com' -H 'Content-Type: application/json' http://127.0.0.1:3100/door/v1/tenants/example-solo/tasks -d '{}'` answers 403; with `-H 'Host: evil.test'`, nginx answers 421.
+10. A merged task whose revision waits for Promote: the task page reads "Now: merged, waits for Promote before `local`", its status message ends with "Waits for a person's Promote before `local`" (and at "✓ Merged" again after Promote), and the chat footer says it waits for Promote or Hold, not that it is finished.
 
 The read routes, the door's guards and the screen are tested on fakes, Postgres and fixtures (`internal/experience/readapi`, `internal/experience/webdoor`, `ui/e2e/chat.spec.ts`). A real browser against a running stack, with real Slack cards, is not.
 

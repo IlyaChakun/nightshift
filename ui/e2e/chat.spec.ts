@@ -99,6 +99,26 @@ test("a draft reply stays with its task when another task is opened", async ({ p
   await expect(page.getByRole("textbox", { name: "Reply to Lead" })).toHaveValue("");
 });
 
+test("a merged task that waits for Promote says so, not that it is finished", async ({ page }) => {
+  await serveFixtures(page);
+  const seven = JSON.parse(
+    readFileSync(new URL("./fixtures/tenants_example-solo_chat_7.json", import.meta.url), "utf8"),
+  );
+  await page.route("**/api/v1/tenants/example-solo/chat/7", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...seven,
+        task: { ...seven.task, state: "released", waits: "local" },
+        open: false,
+      }),
+    }),
+  );
+  await page.goto("/t/example-solo/chat?task=7");
+  await expect(page.getByText(/waits for Promote or Hold before local/)).toBeVisible();
+  await expect(page.getByText(/This task is finished/)).toHaveCount(0);
+});
+
 test("Chat shows why the door refused a reply", async ({ page }) => {
   await serveFixtures(page);
   await serveDoor(page, () => ({

@@ -249,7 +249,13 @@ function Thread({
       </ol>
       <footer className="chat-pane-foot">
         {data.write && data.open && <Composer label="Reply to Lead" action="Reply" onSend={reply} />}
-        {!data.open && (
+        {!data.open && data.task.waits && (
+          <Text as="p" size="1" className="muted">
+            The change is merged and waits for Promote or Hold before {data.task.waits} above. Lead reads no
+            more messages here; give Lead a new task for anything else.
+          </Text>
+        )}
+        {!data.open && !data.task.waits && (
           <Text as="p" size="1" className="muted">
             This task is finished and reads no more messages; give Lead a new task instead.
           </Text>

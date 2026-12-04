@@ -72,7 +72,7 @@ export function Task() {
           Where it is in the flow
         </Heading>
         <Text as="p" size="2" mb="2">
-          Now: <strong>{words(t.state)}</strong>
+          Now: <strong>{t.waits ? `merged, waits for Promote before ${t.waits}` : words(t.state)}</strong>
         </Text>
         <FlowGraph path={data.path.map((p) => p.state)} current={t.state} />
         <ol className="path">

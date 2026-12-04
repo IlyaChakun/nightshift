@@ -216,3 +216,60 @@ test("the channel shows the tenant's own messages", async ({ page }) => {
   const own = page.getByRole("region", { name: "From Nightshift" });
   await expect(own.getByText("Morning digest")).toBeVisible();
 });
+
+test("a notification comes when more cards wait in the same tenant, not when the tenant changes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const shown: string[] = [];
+    (window as unknown as { shown: string[] }).shown = shown;
+    class Fake {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      constructor(title: string) {
+        shown.push(title);
+      }
+    }
+    (window as unknown as { Notification: unknown }).Notification = Fake;
+  });
+  await serveFixtures(page);
+  let waiting = 0;
+  const channel = (t: string) =>
+    page.route(`**/api/v1/tenants/${t}/chat`, (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          write: false,
+          messages: [],
+          threads: Array.from({ length: t === "example-team" ? 2 : waiting }, (_, i) => ({
+            task: {
+              id: i + 1,
+              title: `T${i}`,
+              state: "spec",
+              repo: "example/app",
+              updated: "2026-12-01T10:00:00Z",
+            },
+            last: "2026-12-01T10:00:00Z",
+            waiting: true,
+          })),
+        }),
+      }),
+    );
+  await channel("example-solo");
+  await channel("example-team");
+  await page.goto("/t/example-solo/chat");
+  await expect(page.getByText("No tasks yet.")).toBeVisible();
+  waiting = 1;
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown.length), {
+      timeout: 12_000,
+    })
+    .toBe(1);
+  await page.evaluate(() => {
+    history.pushState({}, "", "/t/example-team/chat");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.getByRole("heading", { name: "Chat · example-team" })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown.length)).toBe(1);
+});

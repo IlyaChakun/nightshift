@@ -11,22 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const chatPromotionEnvironment = `-- name: ChatPromotionEnvironment :one
-SELECT environment FROM book.environment_waiting WHERE id = $1 AND tenant = $2
+const chatPromotion = `-- name: ChatPromotion :one
+SELECT environment, state FROM book.environment_waiting WHERE id = $1 AND tenant = $2
 `
 
-type ChatPromotionEnvironmentParams struct {
+type ChatPromotionParams struct {
 	ID     int64
 	Tenant string
 }
 
-// ChatPromotionEnvironment names the environment a promotion card decides, while it can still be
-// decided or run; the Chat screen keeps a production card's buttons off.
-func (q *Queries) ChatPromotionEnvironment(ctx context.Context, arg ChatPromotionEnvironmentParams) (string, error) {
-	row := q.db.QueryRow(ctx, chatPromotionEnvironment, arg.ID, arg.Tenant)
-	var environment string
-	err := row.Scan(&environment)
-	return environment, err
+type ChatPromotionRow struct {
+	Environment string
+	State       string
+}
+
+// ChatPromotion is the promotion a card decides, while it waits, is held or runs; no row once it
+// was superseded or finished. The Chat screen offers its buttons only while it waits, and never for
+// a production environment.
+func (q *Queries) ChatPromotion(ctx context.Context, arg ChatPromotionParams) (ChatPromotionRow, error) {
+	row := q.db.QueryRow(ctx, chatPromotion, arg.ID, arg.Tenant)
+	var i ChatPromotionRow
+	err := row.Scan(&i.Environment, &i.State)
+	return i, err
 }
 
 const findingsByRule = `-- name: FindingsByRule :many
@@ -268,7 +274,7 @@ func (q *Queries) ListEventsPage(ctx context.Context, arg ListEventsPageParams) 
 
 const listTenantChatCards = `-- name: ListTenantChatCards :many
 SELECT id, payload, created_at FROM book.outbox
-WHERE tenant = $1 AND task_id IS NULL AND target = 'chat'
+WHERE tenant = $1 AND task_id IS NULL AND target = 'chat' AND NOT (payload ? 'slot')
 ORDER BY id DESC
 LIMIT $2
 `

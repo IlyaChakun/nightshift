@@ -168,12 +168,16 @@ func (b *Book) conversation(ctx context.Context, tenant string, id int64, state 
 		c := cards[i].Card
 		asks := len(c.Buttons) > 0 || c.Kind == string(chatapi.CardQuestion) || c.Kind == string(chatapi.CardDecisionNeeded)
 		newest := cards[i].Who == "lead" && !slices.ContainsFunc(cards[i+1:], func(e ChatEntry) bool { return e.Who == "lead" })
-		switch {
-		case newest && asks && open(state, c) && !lastOwner.After(cards[i].At):
-			c.Waiting = true
-			if c.Production, err = b.production(ctx, tenant, c); err != nil {
+		open := flow.Open(flow.State(state))
+		if isPromotion(c) {
+			// A promotion card outlives the task's flow; the promotion's own state says if it waits.
+			if open, c.Production, err = b.promotion(ctx, tenant, c); err != nil {
 				return nil, err
 			}
+		}
+		switch {
+		case newest && asks && open && !lastOwner.After(cards[i].At):
+			c.Waiting = true
 		case len(c.Buttons) > 0:
 			c.Decided = true
 		}
@@ -183,30 +187,26 @@ func (b *Book) conversation(ctx context.Context, tenant string, id int64, state 
 	return out, nil
 }
 
-// open says whether a task in state can still take the card's answer. A promotion card waits after
-// the task was released, which ends the task's own flow.
-func open(state string, c *ChatCard) bool {
-	return flow.Open(flow.State(state)) || slices.ContainsFunc(c.Buttons, func(b ChatButton) bool { return b.Action == "promote" })
+func isPromotion(c *ChatCard) bool {
+	return slices.ContainsFunc(c.Buttons, func(b ChatButton) bool { return b.Action == "promote" })
 }
 
-// production says whether a promotion card decides an environment the tenant marks production.
-func (b *Book) production(ctx context.Context, tenant string, c *ChatCard) (bool, error) {
-	if !slices.ContainsFunc(c.Buttons, func(b ChatButton) bool { return b.Action == "promote" }) {
-		return false, nil
-	}
-	env, err := bookdb.New(b.Pool).ChatPromotionEnvironment(ctx, bookdb.ChatPromotionEnvironmentParams{ID: int64(c.Version), Tenant: tenant})
+// promotion says whether a promotion card still waits for a person, and whether it decides an
+// environment the tenant marks production. A superseded or finished promotion waits for nothing.
+func (b *Book) promotion(ctx context.Context, tenant string, c *ChatCard) (waits, production bool, err error) {
+	p, err := bookdb.New(b.Pool).ChatPromotion(ctx, bookdb.ChatPromotionParams{ID: int64(c.Version), Tenant: tenant})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("readapi: promotion: %w", err)
+		return false, false, fmt.Errorf("readapi: promotion: %w", err)
 	}
 	for _, e := range b.Config[tenant].Environments {
-		if e.Name == env {
-			return e.Production, nil
+		if e.Name == p.Environment {
+			production = e.Production
 		}
 	}
-	return false, nil
+	return p.State == "waiting", production, nil
 }
 
 // ownerEntries are the owner's words on the task, and the time of the last.

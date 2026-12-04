@@ -113,6 +113,7 @@ func TestBookChatTenantMessagesAndProductionCard(t *testing.T) {
 	}{
 		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', NULL, 'chat', jsonb_build_object('kind', 'blocker_or_summary', 'text', 'Morning digest ' || $1::text), 'd1', 'sent')`, []any{leak}},
 		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-team', NULL, 'chat', '{"kind":"blocker_or_summary","text":"Other tenant"}', 'd2', 'sent')`, nil},
+		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', NULL, 'chat', '{"kind":"blocker_or_summary","slot":"status","text":"a status line"}', 'd3', 'sent')`, nil},
 		{`UPDATE book.tasks SET state = 'released' WHERE id = $1`, []any{task.ID}},
 		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', $1, 'chat', jsonb_build_object('kind', 'decision_needed', 'version', $2::int, 'text', 'Before prod', 'buttons', '[{"action":"promote","label":"Promote"},{"action":"hold","label":"Hold"}]'::jsonb), 'p1', 'sent')`, []any{task.ID, prod.ID}},
 	} {
@@ -138,5 +139,16 @@ func TestBookChatTenantMessagesAndProductionCard(t *testing.T) {
 	}
 	if c := v.Entries[0].Card; !c.Waiting || !c.Production {
 		t.Errorf("the prod promotion card %+v, want waiting and production", c)
+	}
+	// Review of W11d: a superseded promotion's card kept its buttons on the released task.
+	if _, err := svc.Exec(ctx, `UPDATE book.promotions SET state = 'superseded' WHERE id = $1`, prod.ID); err != nil {
+		t.Fatal(err)
+	}
+	v, err = b.ChatThread(ctx, "example-solo", task.ID, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := v.Entries[0].Card; c.Waiting || !c.Decided {
+		t.Errorf("a superseded promotion card %+v, want decided, not waiting", c)
 	}
 }

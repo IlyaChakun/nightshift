@@ -157,15 +157,16 @@ WHERE t.tenant = @tenant
 ORDER BY last_at DESC, t.id DESC
 LIMIT @max_rows;
 
--- ChatPromotionEnvironment names the environment a promotion card decides, while it can still be
--- decided or run; the Chat screen keeps a production card's buttons off.
--- name: ChatPromotionEnvironment :one
-SELECT environment FROM book.environment_waiting WHERE id = @id AND tenant = @tenant;
+-- ChatPromotion is the promotion a card decides, while it waits, is held or runs; no row once it
+-- was superseded or finished. The Chat screen offers its buttons only while it waits, and never for
+-- a production environment.
+-- name: ChatPromotion :one
+SELECT environment, state FROM book.environment_waiting WHERE id = @id AND tenant = @tenant;
 
 -- ListTenantChatCards is the tenant's own chat messages, newest first: cards without a task, such
 -- as the morning digest and the welcome, whatever the chat adapter.
 -- name: ListTenantChatCards :many
 SELECT id, payload, created_at FROM book.outbox
-WHERE tenant = @tenant AND task_id IS NULL AND target = 'chat'
+WHERE tenant = @tenant AND task_id IS NULL AND target = 'chat' AND NOT (payload ? 'slot')
 ORDER BY id DESC
 LIMIT @max_rows;

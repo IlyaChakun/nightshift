@@ -129,11 +129,12 @@ export function Chat() {
 // useNotifyWhenMoreWait shows a browser notification when more cards wait than at the last read,
 // while this tab is open and the owner allowed notifications; without the permission it does nothing.
 function useNotifyWhenMoreWait(tenant: string, waiting: number | undefined) {
-  const last = useRef<number | undefined>(undefined);
+  // The count is kept per tenant: opening another tenant is not a new card.
+  const last = useRef<{ tenant: string; waiting: number } | undefined>(undefined);
   useEffect(() => {
     if (waiting === undefined) return;
-    const before = last.current;
-    last.current = waiting;
+    const before = last.current?.tenant === tenant ? last.current.waiting : undefined;
+    last.current = { tenant, waiting };
     if (before === undefined || waiting <= before) return;
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     new Notification(`Nightshift · ${tenant}`, { body: "A card waits for you in the Chat screen." });

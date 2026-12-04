@@ -1,6 +1,6 @@
 # An acceptance job keeps its screenshots
 
-Plan item V4 of `docs/plan/mvp-validation/`; decision: ADR 0029.
+Plan item V4 of `docs/mvp/validation/`; decision: ADR 0029.
 
 Run on a real stack after an upgrade to the merge commit: rebuild the worker image, then let a synthetic UI task reach Verifier acceptance on its preview. Expected:
 

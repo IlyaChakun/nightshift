@@ -1,6 +1,6 @@
 # The digest gives plain health reasons, counts the Verifier's review and names every open plan part
 
-Plan item V6 of `docs/plan/mvp-validation/`; design: `docs/design/11-observability.md` (the digest).
+Plan item V6 of `docs/mvp/validation/`; design: `docs/design/11-observability.md` (the digest).
 
 Failed run, 2026-11-29 on `factory-stable-2026-11-28.9` (1e1e442), by the Mac thread's account, evidence `~/nightshift-evals/2026-11-29/` on the Mac, not read here. Three defects in `nightshift digest example-solo`:
 

@@ -8,5 +8,7 @@ Plan: `docs/plan/knowledge/README.md`, item K6; design section 28. Runs on the o
 
 Expect: step 1 names 3 cards; steps 2 and 3 list `[learning] lesson:...` for both tenants, and neither lists the other tenant's task outcome. Not proven on fakes: the image's `/lessons` folder, and how a real request's words find a card.
 
+Run 2026-12-04, 10:57 UTC, read by the validation thread from a claude.ai project through the connectors `Nightshift` and `Nightshift market-brain` (the stable tag was not read from there): step 3 passed. `search` for "protected paths" listed the `learning` hit `lesson:spec-asks-for-protected-paths` on both connectors, and the factory's connector listed no task outcome of the other tenant. Not run: step 1 (the start log) and step 2 (`/ns search` in chat).
+
 Where: outside
 Status: pending

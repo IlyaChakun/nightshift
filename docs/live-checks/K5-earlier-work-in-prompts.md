@@ -8,5 +8,7 @@ Plan: `docs/plan/knowledge/README.md`, item K5; design section 13. Runs on the o
 
 Expect: step 2 shows a `builder` and later a `verifier` row naming `task:<id>` of the earlier task; step 3 shows that task's outcome line, at most 150 words in the part. Not proven on fakes: whether real goals find the right outcomes, and whether Builder uses them.
 
+Run 2026-12-04, read by the validation thread from a claude.ai project through the connectors `Nightshift` and `Nightshift market-brain` (the stable tag was not read from there): step 2 seen in the timeline of market-brain task 1070 (2026-12-04, 01:50 to 02:35 UTC): `context.earlier` entries for its Builder jobs 337, 338 and 340 and its Verifier jobs 339 and 341 name `task:1068`, `task:1066` and others. Not run: step 3 (the prompt part and its length), and whether Builder used them.
+
 Where: model
 Status: pending

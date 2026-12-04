@@ -49,12 +49,12 @@ This file is the overview: the vision, the map of planes and the decisions that 
 | Stage | Today | Direction |
 |---|---|---|
 | Intent | An idea or task in chat; Lead questions it in the `grilling` state before any work (section 7) | Objective management: a measurable outcome that Control splits into tasks and tracks to its result; no research yet |
-| Product understanding | The project memory page, PRDs and decisions (sections 13, 28) | Product intelligence: a tenant-scoped product charter ([PR #340](https://github.com/IlyaChakun/nightshift/pull/340)) |
+| Product understanding | The project memory page of owner facts; PRDs and decisions in the project repository, not indexed; no product or component description (sections 13, 28) | Product intelligence: a tenant-scoped product charter ([PR #340](https://github.com/IlyaChakun/nightshift/pull/340)) |
 | Spec and build | Lead's spec on the owner's Approve; Builder in the worker (sections 6, 7) | Change impact analysis ([PR #344](https://github.com/IlyaChakun/nightshift/pull/344)) |
 | Verify and accept | The quality loop, Verifier and the review policy (sections 8, 11) | |
 | Release | The merge train and production on a person's button, with rollback (section 7) | |
 | Operate | Smoke and health checks after a release, the watchdog (section 27) | Production intelligence ([PR #346](https://github.com/IlyaChakun/nightshift/pull/346)) |
-| Learn | Findings and the fix ladder (section 10) | Controlled experiments ([PR #350](https://github.com/IlyaChakun/nightshift/pull/350)), cross-tenant promotion ([PR #351](https://github.com/IlyaChakun/nightshift/pull/351)) |
+| Learn | Findings are recorded; the fix ladder and nightly learn are not built (section 10) | Controlled experiments ([PR #350](https://github.com/IlyaChakun/nightshift/pull/350)), cross-tenant promotion ([PR #351](https://github.com/IlyaChakun/nightshift/pull/351)) |
 
 The factory is built in planes. Each plane owns one kind of responsibility, its state and the rules for changing that state; ADR 0026 records the planes and the rules, and architecture tests that enforce them come next (stream `docs/plan/architecture/`).
 
@@ -142,6 +142,8 @@ Folder names under `internal/` follow the planes: `experience`, `control`, `exec
 | Isolation, secrets, production rollback | No | Yes |
 | Learn from the owner's edits and from mistakes | No | findings → rules |
 
+The right column is the design. The rows about the queue, chat, gates, isolation and rollback ran live. Memory across tasks is stored and shows no gain yet, and learning from edits and mistakes is not built (state per goal: `docs/vision.md`).
+
 The risk of overengineering is real. So the plan goes in phases, and phases 0–3 are the minimal core that already pays off: Slack → PR with checks → the owner's button. Each next phase starts only when its absence hurts.
 
 **What a user of the factory gets.** Nightshift is self-hosted: one `docker compose up` on the user's machine or VM, not a hosted service and not an app builder for new projects. It works on existing repositories. The user talks to it through Slack, a terminal or their own Claude client (section 15). They customize it with files in their own repository (instructions, skills, rules, checks, toolchain), changed through pull requests like any code (section 17), and with `tenant.yaml` in their instance. A read-only web UI shows what it does (section 15).
@@ -150,7 +152,7 @@ The risk of overengineering is real. So the plan goes in phases, and phases 0–
 
 1. **A standalone product.** Its own repository and versioned images. Nothing about specific projects in the factory code.
 2. **A new project is connected by config** in any instance, with its own chat, tracker, repository, stack and governance profile, without changing factory code (section 17).
-3. **The factory improves itself** from the owner's feedback, check results and audits, but cannot weaken its own gates without the owner's decision (section 10).
+3. **The factory improves itself** from the owner's feedback, check results and audits, but cannot weaken its own gates without the owner's decision (section 10; the gates hold today, the improvement loop is not built).
 
 ## 2. Principles
 

@@ -40,6 +40,7 @@ readapi_pw=$(keep pg_readapi_password)
 put pg_readapi_password "$ns_uid" "$readapi_pw"   # migrate sets it on readapi_ro, the web UI's SELECT-only role
 put readapi_url "$ns_uid" "postgres://readapi_ro:$readapi_pw@postgres:5432/book?sslmode=disable"
 put ui_token "$ns_uid" "$(rand)"   # bearer token of the read API; the ui profile's proxy adds it, 48 characters
+put ui_door_token "$ns_uid" "$(rand)"   # sign-in of the web chat door; the person types it once in the browser
 put pg_grafana_password "$ns_uid" "$(rand)"   # migrate sets it on grafana_ro; lgtm (root) reads it too
 put grafana_admin_password 0 "$(rand)"   # Grafana user admin; lgtm runs as root
 if [ ! -e "$dir/worker_token" ]; then

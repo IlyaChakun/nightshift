@@ -6,6 +6,7 @@ Experience plane (ADR 0026, design file `docs/design/01-experience.md`): the doo
 |---|---|
 | `mcpdoor` | the inbox doors as MCP tools, local and remote (bearer token) |
 | `readapi` | the read-only JSON API of the web UI (`schemas/readapi.yaml`) |
+| `webdoor` | the web UI's chat door: `POST` routes that call `doors.Doors` with source `web`, behind a sign-in and same-origin, Host and JSON guards (ADR 0039) |
 
 The chat doors (`adapters/chat/slackapp`, `adapters/chat/inbox`) are adapters and stay under `internal/adapters/`.
 

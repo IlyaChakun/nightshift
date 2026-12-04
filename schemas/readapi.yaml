@@ -162,6 +162,29 @@ paths:
         "200": { description: Environments, content: { application/json: { schema: { $ref: "#/components/schemas/Environments" } } } }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/chat:
+    get:
+      operationId: getChatChannel
+      summary: The tenant's channel on the Chat screen (ADR 0039) - its tasks as threads, newest message first, which ones wait for the owner, and whether the browser may write
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Channel, content: { application/json: { schema: { $ref: "#/components/schemas/ChatChannel" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/chat/{task}:
+    get:
+      operationId: getChatThread
+      summary: One task's conversation, oldest first - the owner's words and the chat cards with their buttons, the one that waits and the decided ones
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+        - { name: task, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: after, in: query, required: false, schema: { type: string, format: date-time }, description: "only the entries after this time, the last entry read" }
+      responses:
+        "200": { description: Thread, content: { application/json: { schema: { $ref: "#/components/schemas/ChatThread" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -703,3 +726,58 @@ components:
               name: { type: string }
               repository: { type: string, enum: [worktree, read only] }
               skills: { type: array, items: { type: string } }
+    ChatChannel:
+      type: object
+      additionalProperties: false
+      required: [write, threads]
+      properties:
+        write: { type: boolean, description: "the tenant's web.write: the browser may add tasks and answer cards" }
+        threads:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [task, last, waiting]
+            properties:
+              task: { $ref: "#/components/schemas/TaskItem" }
+              last: { type: string, format: date-time }
+              waiting: { type: boolean, description: "a card of this task waits for the owner" }
+    ChatThread:
+      type: object
+      additionalProperties: false
+      required: [task, open, write, entries]
+      properties:
+        task: { $ref: "#/components/schemas/TaskItem" }
+        pr_url: { type: string }
+        open: { type: boolean, description: "the task is not finished, so it still reads replies" }
+        write: { type: boolean }
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, who, text, key]
+            properties:
+              at: { type: string, format: date-time }
+              who: { type: string, enum: [owner, lead, factory] }
+              text: { type: string }
+              source: { type: string, description: "the door the owner's words came through" }
+              key: { type: string, description: "unique within the thread" }
+              card:
+                type: object
+                additionalProperties: false
+                required: [kind, version, buttons, waiting, decided]
+                properties:
+                  kind: { type: string }
+                  version: { type: integer }
+                  buttons:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [action, label]
+                      properties:
+                        action: { type: string }
+                        label: { type: string }
+                  waiting: { type: boolean }
+                  decided: { type: boolean }

@@ -589,8 +589,9 @@ func TestUIProfile(t *testing.T) {
 
 }
 
-// TestUIProxyPassesOnlyGet checks the nginx file of the ui profile: GET and HEAD only, a CSP that
-// names only the page itself, the token read from a file, and no upstream but the read API.
+// TestUIProxyPassesOnlyGet checks the nginx file of the ui profile: GET and HEAD only, POST only under
+// /door/, a CSP that names only the page itself, the token read from a file and added under /api/
+// only, and no upstream but nightshift's read API port, which serves the chat door under /door/.
 func TestUIProxyPassesOnlyGet(t *testing.T) {
 	t.Parallel()
 	conf, err := os.ReadFile("ui/nginx.conf")
@@ -599,7 +600,11 @@ func TestUIProxyPassesOnlyGet(t *testing.T) {
 	}
 	text := string(conf)
 	for _, want := range []string{
-		`if ($request_method !~ ^(GET|HEAD)$) { return 405; }`,
+		`if ($wrong_method) { return 405; }`,
+		`if ($host !~ ^(127\.0\.0\.1|localhost|\[::1\])$) { return 421; }`,
+		`default 1;`,
+		`"~^(GET|HEAD) " 0;`,
+		`"~^POST /door/" 0;`,
 		`default-src 'self'`,
 		`include /tmp/ui-token.conf;`,
 	} {
@@ -612,8 +617,13 @@ func TestUIProxyPassesOnlyGet(t *testing.T) {
 			t.Errorf("ui/nginx.conf sets an upstream %s; only the read API is allowed", m[1])
 		}
 	}
-	if got := regexp.MustCompile(`proxy_pass\s+(\S+);`).FindAllStringSubmatch(text, -1); len(got) != 1 || got[0][1] != "$readapi" {
-		t.Errorf("ui/nginx.conf must have one proxy_pass, to the variable that names the read API: %v", got)
+	for _, got := range regexp.MustCompile(`proxy_pass\s+(\S+);`).FindAllStringSubmatch(text, -1) {
+		if got[1] != "$readapi" {
+			t.Errorf("ui/nginx.conf proxies to %s; only the variable that names the read API is allowed", got[1])
+		}
+	}
+	if n := strings.Count(text, "include /tmp/ui-token.conf;"); n != 1 || !regexp.MustCompile(`location /api/ \{\s+include /tmp/ui-token.conf;`).MatchString(text) {
+		t.Error("ui/nginx.conf must add the read API's token under /api/ only, never to the chat door")
 	}
 	if strings.Contains(text, "Bearer ") {
 		t.Error("ui/nginx.conf holds a token; start.sh writes it at run time")

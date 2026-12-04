@@ -276,6 +276,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tenant's channel on the Chat screen (ADR 0039) - its tasks as threads, newest message first, which ones wait for the owner, and whether the browser may write */
+        get: operations["getChatChannel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tenants/{tenant}/chat/{task}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One task's conversation, oldest first - the owner's words and the chat cards with their buttons, the one that waits and the decided ones */
+        get: operations["getChatThread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -647,6 +681,45 @@ export interface components {
                 /** @enum {string} */
                 repository: "worktree" | "read only";
                 skills: string[];
+            }[];
+        };
+        ChatChannel: {
+            /** @description the tenant's web.write: the browser may add tasks and answer cards */
+            write: boolean;
+            threads: {
+                task: components["schemas"]["TaskItem"];
+                /** Format: date-time */
+                last: string;
+                /** @description a card of this task waits for the owner */
+                waiting: boolean;
+            }[];
+        };
+        ChatThread: {
+            task: components["schemas"]["TaskItem"];
+            pr_url?: string;
+            /** @description the task is not finished, so it still reads replies */
+            open: boolean;
+            write: boolean;
+            entries: {
+                /** Format: date-time */
+                at: string;
+                /** @enum {string} */
+                who: "owner" | "lead" | "factory";
+                text: string;
+                /** @description the door the owner's words came through */
+                source?: string;
+                /** @description unique within the thread */
+                key: string;
+                card?: {
+                    kind: string;
+                    version: number;
+                    buttons: {
+                        action: string;
+                        label: string;
+                    }[];
+                    waiting: boolean;
+                    decided: boolean;
+                };
             }[];
         };
     };
@@ -1055,6 +1128,59 @@ export interface operations {
                     "application/json": components["schemas"]["Environments"];
                 };
             };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getChatChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatChannel"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getChatThread: {
+        parameters: {
+            query?: {
+                /** @description only the entries after this time, the last entry read */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                tenant: string;
+                task: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatThread"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
         };

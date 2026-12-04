@@ -76,6 +76,62 @@ func (q *Queries) LastOwnerMessage(ctx context.Context, tenant string) (pgtype.T
 	return at, err
 }
 
+const listChatThreads = `-- name: ListChatThreads :many
+SELECT t.id, t.title, t.state, t.repo, t.updated_at,
+    COALESCE(GREATEST(
+        (SELECT max(e.created_at) FROM book.events e
+            WHERE e.task_id = t.id AND e.kind IN ('task_created', 'owner_message')),
+        (SELECT max(o.created_at) FROM book.outbox o
+            WHERE o.task_id = t.id AND o.target = 'chat')), t.created_at)::timestamptz AS last_at
+FROM book.tasks t
+WHERE t.tenant = $1
+ORDER BY last_at DESC, t.id DESC
+LIMIT $2
+`
+
+type ListChatThreadsParams struct {
+	Tenant  string
+	MaxRows int32
+}
+
+type ListChatThreadsRow struct {
+	ID        int64
+	Title     string
+	State     string
+	Repo      string
+	UpdatedAt pgtype.Timestamptz
+	LastAt    pgtype.Timestamptz
+}
+
+// ListChatThreads is a tenant's tasks as the Chat screen's threads, newest message first: the
+// time of the owner's last words or the last chat card, or the task's creation without either.
+func (q *Queries) ListChatThreads(ctx context.Context, arg ListChatThreadsParams) ([]ListChatThreadsRow, error) {
+	rows, err := q.db.Query(ctx, listChatThreads, arg.Tenant, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChatThreadsRow{}
+	for rows.Next() {
+		var i ListChatThreadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.State,
+			&i.Repo,
+			&i.UpdatedAt,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocumentsByKind = `-- name: ListDocumentsByKind :many
 SELECT id, kind, title, body, source_url, status, coalesce(quoted_at, created_at)::timestamptz AS at
 FROM book.documents

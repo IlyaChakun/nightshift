@@ -30,6 +30,7 @@ var planes = map[string]plane{
 	"internal/experience/mcpdoor":                       exp,
 	"internal/experience/mcpdoor/toolset":               exp,
 	"internal/experience/readapi":                       exp,
+	"internal/experience/webdoor":                       exp,
 	"internal/adapters/chat/slackapp":                   exp,
 	"internal/adapters/chat/inbox":                      exp,
 	"internal/observability/summary":                    observability,

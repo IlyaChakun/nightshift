@@ -19,7 +19,7 @@ The owner wants to see in a browser what the factory does: tenants, tasks, agent
 
 Chosen option: "a JSON read API and a standalone React app", because the owner asked for it and Go functions (`summary`, `doors`) already read the data, so the API is thin wrappers and the app holds no business logic.
 
-- **Read only.** Approve, cancel, reply and settings stay in Slack, the terminal and the MCP door, so a decision has one path and one set of checks. A card waiting for the owner is shown with a link to where it is answered, never a button. How the code holds this, in four layers: ADR 0035.
+- **Read only.** Every screen but Chat reads only; settings stay in Slack, the terminal and the MCP door. The Chat screen writes through a door of its own with the doors' checks ([ADR 0039](0039-web-chat-door.md)). Outside Chat, a card waiting for the owner is shown with a link to where it is answered, never a button. How the code holds this, in four layers: ADR 0035.
 - **Same read models as the doors.** Timelines are masked, search and memory go through the one reader as reader `door`, and nothing returns a transcript, a token, a secret or a raw row. Prompts are the role files in the image.
 - **What matters, not every field** (owner, 2026-12-03). Each screen answers one question, its heading. Lists show title, state, age and cost; long text opens on a click. Events use the timeline's plain words; no payload JSON, ids, hashes or leases.
 - **The contract lives in code, not in a document.** `schemas/readapi.yaml` is the only list of routes and fields, and `ui/` the only list of screens; no design text repeats them. The checks that keep them true: ADR 0035.

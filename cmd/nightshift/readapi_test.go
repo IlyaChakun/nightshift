@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,7 +64,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 	addr := freeAddr(t)
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(t.Context())
-	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr, "")
+	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, nil, t.TempDir(), t.TempDir(), addr, "")
 	if ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", addr); err != nil {
 		t.Fatalf("the API listens without a token: %v", err)
 	} else {
@@ -72,7 +73,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 
 	uiSecret(t, dir, secretUIToken, testUIToken)
 	uiSecret(t, dir, secretReadAPIDB, "postgres://readapi_ro:x@127.0.0.1:1/book")
-	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), addr, "")
+	startReadAPI(ctx, &wg, log, inst, config.Secrets{Dir: dir}, nil, t.TempDir(), t.TempDir(), addr, "")
 	if got := readAPIStatus(t, "http://"+addr+"/api/v1/flow", ""); got != http.StatusUnauthorized {
 		t.Errorf("no token: %d, want 401", got)
 	}
@@ -83,7 +84,7 @@ func TestReadAPIStartsOnlyWithItsToken(t *testing.T) {
 	wg.Wait()
 
 	// A non-loopback address keeps it shut.
-	startReadAPI(t.Context(), &wg, log, inst, config.Secrets{Dir: dir}, t.TempDir(), t.TempDir(), "0.0.0.0:0", "")
+	startReadAPI(t.Context(), &wg, log, inst, config.Secrets{Dir: dir}, nil, t.TempDir(), t.TempDir(), "0.0.0.0:0", "")
 	wg.Wait()
 }
 
@@ -97,5 +98,35 @@ func TestOnHostAddr(t *testing.T) {
 	}
 	if _, err := onHostAddr(t.Context(), "127.0.0.1:8099", "nightshift-readapi", one("8.8.8.8")); err == nil {
 		t.Fatal("a public address must be refused")
+	}
+}
+
+// The chat door answers under /door/ only with its own secret; the read API's token never opens
+// it, and without the secret /door/ falls to the read API, which refuses it.
+func TestWebDoorBesideReadAPI(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	inst := &config.Instance{Tenants: map[string]config.Tenant{}}
+	dir := t.TempDir()
+	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	post := func(h http.Handler) int {
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "http://127.0.0.1:3100/door/v1/session", strings.NewReader(`{"token":"`+testUIToken+`"}`))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if got := post(withWebDoor(t.Context(), log, api, nil, inst, config.Secrets{Dir: dir})); got != http.StatusTeapot {
+		t.Errorf("without the secret: %d, want the read API", got)
+	}
+	uiSecret(t, dir, secretDoorToken, strings.Repeat("d", 40))
+	h := withWebDoor(t.Context(), log, api, nil, inst, config.Secrets{Dir: dir})
+	if got := post(h); got != http.StatusUnauthorized {
+		t.Errorf("the read API's token at the door: %d, want 401", got)
+	}
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "http://127.0.0.1:3100/api/v1/flow", nil)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusTeapot {
+		t.Errorf("/api/ with the door on: %d, want the read API", w.Code)
 	}
 }

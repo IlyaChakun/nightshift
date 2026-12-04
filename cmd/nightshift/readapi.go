@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -20,18 +21,20 @@ import (
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/experience/mcpdoor"
 	"github.com/ilyachakun/nightshift/internal/experience/readapi"
+	"github.com/ilyachakun/nightshift/internal/experience/webdoor"
 )
 
 // Secrets of the read API: its bearer token, and the connection string of its SELECT-only role.
 const (
 	secretUIToken   = "ui_token"
-	secretReadAPIDB = "readapi_url" //nolint:gosec // the name of a secret file, not a credential
+	secretReadAPIDB = "readapi_url"   //nolint:gosec // the name of a secret file, not a credential
+	secretDoorToken = "ui_door_token" //nolint:gosec // the name of a secret file, not a credential
 )
 
 // startReadAPI serves the read-only JSON API of the web UI (ADR 0034, 0035) on a loopback
 // address. It stays off without --ui-listen or without the ui_token secret, and a failure shuts
 // only the API, never the factory.
-func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, rolesDir, standardsDir, listen, host string, known ...string) {
+func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, inst *config.Instance, sec config.Secrets, door webdoor.Backend, rolesDir, standardsDir, listen, host string, known ...string) {
 	if listen == "" {
 		return
 	}
@@ -64,6 +67,7 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		}
 		return
 	}
+	h = withWebDoor(ctx, log, h, door, inst, sec)
 	if host != "" {
 		if listen, err = onHostAddr(ctx, listen, host, lookupIPv4); err != nil {
 			log.ErrorContext(ctx, "read API cannot bind", "host", host, "error", err)
@@ -89,6 +93,40 @@ func startReadAPI(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, ins
 		pool.Close()
 	})
 	log.InfoContext(ctx, "read API listening", "addr", listen)
+}
+
+// withWebDoor serves the web UI's chat door (ADR 0039) under /door/ beside the read API, when the
+// ui_door_token secret exists; without it, or with a token too short, only the read API answers.
+// The door has its own sign-in; the read API's bearer token never opens it.
+func withWebDoor(ctx context.Context, log *slog.Logger, api http.Handler, door webdoor.Backend, inst *config.Instance, sec config.Secrets) http.Handler {
+	raw, err := sec.Read(secretDoorToken)
+	if errors.Is(err, fs.ErrNotExist) {
+		return api
+	}
+	var wd http.Handler
+	if err == nil {
+		wd, err = webdoor.New(door, inst.Tenants, strings.TrimSpace(raw))
+	}
+	if err != nil {
+		log.ErrorContext(ctx, "web chat door stays shut", "error", err)
+		return api
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/door/", wd)
+	mux.Handle("/", api)
+	log.InfoContext(ctx, "web chat door open", "tenants", writeTenants(inst.Tenants))
+	return mux
+}
+
+// writeTenants names the tenants whose browser may write.
+func writeTenants(all map[string]config.Tenant) []string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		if all[name].Web.Write {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // onHostAddr is listen's port on the one private address of host: a container network the UI proxy

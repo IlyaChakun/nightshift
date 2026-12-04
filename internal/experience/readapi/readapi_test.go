@@ -127,6 +127,32 @@ func (fake) Decisions(_ context.Context, tenant string, _ time.Time) (readapi.De
 	}, nil
 }
 
+func (fake) ChatChannel(_ context.Context, tenant string) (readapi.ChatChannel, error) {
+	if tenant != "example-solo" {
+		return readapi.ChatChannel{}, readapi.ErrNotFound
+	}
+	return readapi.ChatChannel{Write: true, Threads: []readapi.ChatThread{
+		{Task: readapi.TaskItem{ID: 7, Title: "Add a health page", State: "spec", Repo: "example/app", Updated: at}, Last: at.Add(time.Hour), Waiting: true},
+		{Task: readapi.TaskItem{ID: 5, Title: "Fix the footer", State: "released", Repo: "example/app", Updated: at.Add(-time.Hour)}, Last: at.Add(-time.Hour)},
+	}}, nil
+}
+
+func (fake) ChatThread(_ context.Context, tenant string, id int64, _ time.Time) (readapi.ChatThreadView, error) {
+	if tenant != "example-solo" || id != 7 {
+		return readapi.ChatThreadView{}, readapi.ErrNotFound
+	}
+	return readapi.ChatThreadView{
+		Task: readapi.TaskItem{ID: 7, Title: "Add a health page", State: "spec", Repo: "example/app", Updated: at}, Open: true, Write: true,
+		Entries: []readapi.ChatEntry{
+			{At: at, Who: "owner", Text: "Add a health page", Source: "web", Key: "e1"},
+			{At: at.Add(10 * time.Minute), Who: "lead", Text: "Should /health check the database?", Key: "c1", Card: &readapi.ChatCard{Kind: "question", Version: 1, Buttons: []readapi.ChatButton{}}},
+			{At: at.Add(20 * time.Minute), Who: "owner", Text: "Yes, and say ok", Source: "chat", Key: "e2"},
+			{At: at.Add(time.Hour), Who: "lead", Text: "Spec ready: a health page. See https://example.test/example/app/pull/12", Key: "c2", Card: &readapi.ChatCard{Kind: "spec_for_approval", Version: 2, Waiting: true,
+				Buttons: []readapi.ChatButton{{Action: "approve", Label: "Approve"}, {Action: "edit", Label: "Edit"}, {Action: "reject", Label: "Reject"}}}},
+		},
+	}, nil
+}
+
 func (fake) Spend(_ context.Context, _ time.Time, days int, _ string) (readapi.Spend, error) {
 	line := readapi.SpendLine{Name: "builder", CostUSD: 4.5, Tokens: 120000, Jobs: 9}
 	return readapi.Spend{
@@ -223,18 +249,22 @@ func TestEveryOtherMethodIs405(t *testing.T) {
 func TestProblems(t *testing.T) {
 	h := handler(t)
 	for path, want := range map[string]int{
-		"/api/v1/tenants/example-solo/tasks?days=0":       400,
-		"/api/v1/tenants/example-solo/tasks?days=31":      400,
-		"/api/v1/tenants/other/tasks":                     404,
-		"/api/v1/tenants/example-solo/tasks/x":            400,
-		"/api/v1/tenants/example-solo/tasks/8":            404,
-		"/api/v1/tenants/example-solo/search":             400,
-		"/api/v1/tenants/example-solo/activity?group=x":   400,
-		"/api/v1/tenants/example-solo/activity?before=-1": 400,
-		"/api/v1/tenants/example-solo/decisions?days=99":  400,
-		"/api/v1/spend?days=0":                            400,
-		"/api/v1/tenants/other/overview":                  404,
-		"/api/v1/tenants/other/environments":              404,
+		"/api/v1/tenants/example-solo/tasks?days=0":           400,
+		"/api/v1/tenants/example-solo/tasks?days=31":          400,
+		"/api/v1/tenants/other/tasks":                         404,
+		"/api/v1/tenants/example-solo/tasks/x":                400,
+		"/api/v1/tenants/example-solo/tasks/8":                404,
+		"/api/v1/tenants/example-solo/search":                 400,
+		"/api/v1/tenants/example-solo/activity?group=x":       400,
+		"/api/v1/tenants/example-solo/activity?before=-1":     400,
+		"/api/v1/tenants/example-solo/decisions?days=99":      400,
+		"/api/v1/spend?days=0":                                400,
+		"/api/v1/tenants/example-solo/chat/7?after=yesterday": 400,
+		"/api/v1/tenants/example-solo/chat/0":                 400,
+		"/api/v1/tenants/example-solo/chat/8":                 404,
+		"/api/v1/tenants/nobody/chat":                         404,
+		"/api/v1/tenants/other/overview":                      404,
+		"/api/v1/tenants/other/environments":                  404,
 	} {
 		w := do(h, "GET", path, token)
 		if w.Code != want || w.Header().Get("Content-Type") != "application/problem+json" {
@@ -307,6 +337,7 @@ var schemaOf = map[string]string{
 	"/api/v1/tenants/example-solo/memory": "Memory", "/api/v1/tenants/example-solo/search?q=health": "SearchResult",
 	"/api/v1/tenants/example-solo/activity": "Activity", "/api/v1/tenants/example-solo/decisions": "Decisions", "/api/v1/spend": "Spend",
 	"/api/v1/rules": "Rules", "/api/v1/tools": "Tools", "/api/v1/tenants/example-solo/environments": "Environments",
+	"/api/v1/tenants/example-solo/chat": "ChatChannel", "/api/v1/tenants/example-solo/chat/7": "ChatThread",
 }
 
 // TestResponsesMatchContractAndFixtures validates every response against the contract and keeps

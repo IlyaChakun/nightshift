@@ -1,0 +1,67 @@
+{
+  "task": {
+    "id": 7,
+    "title": "Add a health page",
+    "state": "spec",
+    "repo": "example/app",
+    "updated": "2026-12-01T10:00:00Z"
+  },
+  "open": true,
+  "write": true,
+  "entries": [
+    {
+      "at": "2026-12-01T10:00:00Z",
+      "who": "owner",
+      "text": "Add a health page",
+      "source": "web",
+      "key": "e1"
+    },
+    {
+      "at": "2026-12-01T10:10:00Z",
+      "who": "lead",
+      "text": "Should /health check the database?",
+      "card": {
+        "kind": "question",
+        "version": 1,
+        "buttons": [],
+        "waiting": false,
+        "decided": false
+      },
+      "key": "c1"
+    },
+    {
+      "at": "2026-12-01T10:20:00Z",
+      "who": "owner",
+      "text": "Yes, and say ok",
+      "source": "chat",
+      "key": "e2"
+    },
+    {
+      "at": "2026-12-01T11:00:00Z",
+      "who": "lead",
+      "text": "Spec ready: a health page. See https://example.test/example/app/pull/12",
+      "card": {
+        "kind": "spec_for_approval",
+        "version": 2,
+        "buttons": [
+          {
+            "action": "approve",
+            "label": "Approve"
+          },
+          {
+            "action": "edit",
+            "label": "Edit"
+          },
+          {
+            "action": "reject",
+            "label": "Reject"
+          }
+        ],
+        "waiting": true,
+        "decided": false
+      },
+      "key": "c2"
+    }
+  ]
+}
+

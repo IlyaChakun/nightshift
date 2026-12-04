@@ -79,3 +79,30 @@ th {
   padding: 8px;
   border-radius: 6px;
 }
+.threads,
+.messages {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.threads li {
+  padding: 8px;
+  border-bottom: 1px solid var(--gray-4);
+  overflow-wrap: anywhere;
+}
+.threads li[aria-current="true"] {
+  background: var(--accent-3);
+}
+.message {
+  padding: 8px 12px;
+  margin: 6px 0;
+  border-radius: 8px;
+  background: var(--gray-3);
+  overflow-wrap: anywhere;
+}
+.message.owner {
+  background: var(--accent-3);
+}
+.composer {
+  margin: 8px 0 12px;
+}

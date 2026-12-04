@@ -1,0 +1,28 @@
+{
+  "write": true,
+  "threads": [
+    {
+      "task": {
+        "id": 7,
+        "title": "Add a health page",
+        "state": "spec",
+        "repo": "example/app",
+        "updated": "2026-12-01T10:00:00Z"
+      },
+      "last": "2026-12-01T11:00:00Z",
+      "waiting": true
+    },
+    {
+      "task": {
+        "id": 5,
+        "title": "Fix the footer",
+        "state": "released",
+        "repo": "example/app",
+        "updated": "2026-12-01T09:00:00Z"
+      },
+      "last": "2026-12-01T09:00:00Z",
+      "waiting": false
+    }
+  ]
+}
+

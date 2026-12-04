@@ -140,3 +140,17 @@ SELECT count(*)::bigint AS runs,
        max(j.finished_at)::timestamptz AS last_finish
 FROM book.jobs j
 WHERE j.task_id = @task_id;
+
+-- ListChatThreads is a tenant's tasks as the Chat screen's threads, newest message first: the
+-- time of the owner's last words or the last chat card, or the task's creation without either.
+-- name: ListChatThreads :many
+SELECT t.id, t.title, t.state, t.repo, t.updated_at,
+    COALESCE(GREATEST(
+        (SELECT max(e.created_at) FROM book.events e
+            WHERE e.task_id = t.id AND e.kind IN ('task_created', 'owner_message')),
+        (SELECT max(o.created_at) FROM book.outbox o
+            WHERE o.task_id = t.id AND o.target = 'chat')), t.created_at)::timestamptz AS last_at
+FROM book.tasks t
+WHERE t.tenant = @tenant
+ORDER BY last_at DESC, t.id DESC
+LIMIT @max_rows;

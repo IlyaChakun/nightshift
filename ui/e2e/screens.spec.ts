@@ -319,6 +319,7 @@ test("every route of the contract is used by some screen", async ({ page }) => {
     "overview",
     "tasks",
     "tasks/7",
+    "chat?task=7",
     "activity",
     "decisions",
     "spend",

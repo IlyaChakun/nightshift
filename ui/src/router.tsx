@@ -12,6 +12,7 @@ import {
 import { $api } from "./api";
 import { Activity } from "./routes/activity";
 import { Agents } from "./routes/agents";
+import { Chat } from "./routes/chat";
 import { Decisions } from "./routes/decisions";
 import { Environments } from "./routes/environments";
 import { Health } from "./routes/health";
@@ -82,6 +83,9 @@ function Shell() {
             <nav aria-label="Screens">
               <Link to="/t/$tenant/overview" params={{ tenant }}>
                 Overview
+              </Link>
+              <Link to="/t/$tenant/chat" params={{ tenant }} search={{}}>
+                Chat
               </Link>
               <Link to="/t/$tenant/tasks" params={{ tenant }} search={{ days: 7 }}>
                 Tasks
@@ -192,12 +196,22 @@ const rulesRoute = createRoute({ getParentRoute: () => tenantRoute, path: "rules
 const agentsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "agents", component: Agents });
 const toolsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tools", component: Tools });
 const tenantsRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tenants", component: Tenants });
+const chatRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "chat",
+  validateSearch: (s: Record<string, unknown>): { task?: number } => {
+    const n = Number(s.task);
+    return { task: Number.isInteger(n) && n > 0 ? n : undefined };
+  },
+  component: Chat,
+});
 const taskRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tasks/$task", component: Task });
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
   tenantRoute.addChildren([
     overviewRoute,
+    chatRoute,
     tasksRoute,
     taskRoute,
     activityRoute,

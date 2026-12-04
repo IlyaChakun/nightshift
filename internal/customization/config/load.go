@@ -104,6 +104,10 @@ type Tenant struct {
 		// ToolsOff names the door tools this tenant does not offer.
 		ToolsOff []string `yaml:"tools_off"`
 	} `yaml:"mcp"`
+	// Web is the web UI's chat door (ADR 0039): Write lets the browser add tasks and answer cards.
+	Web struct {
+		Write bool `yaml:"write"`
+	} `yaml:"web"`
 	Providers map[string][]string `yaml:"providers"`
 	OnLimit   struct {
 		MaxWait  string `yaml:"max_wait"`

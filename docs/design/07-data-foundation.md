@@ -82,7 +82,7 @@ services:
   nightshift:                               # Go: Slack, polling, dispatcher, outbox, gates, merge, release
     <<: *hardened
     user: "10001"
-    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, readapi_url]   # the only service with chat, GitHub and door secrets
+    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, ui_door_token, readapi_url]   # the only service with chat, GitHub and door secrets
     networks: [core, jobs, internet, deploy, door, readapi]   # readapi: the read API for the web UI binds nightshift-readapi there
 
   backup:                                   # pg_dump hourly, restore test weekly
@@ -169,6 +169,7 @@ secrets:                                    # files in deploy/secrets/, mode 040
   pg_readapi_password: { file: ./secrets/pg_readapi_password }   # readapi_ro, which only selects; migrate sets its login
   readapi_url: { file: ./secrets/readapi_url }                   # postgres://readapi_ro:<password>@postgres:5432/book
   ui_token: { file: ./secrets/ui_token }                         # bearer token of the read API; the ui proxy adds it
+  ui_door_token: { file: ./secrets/ui_door_token }               # sign-in of the web chat door; the person types it once
   pg_grafana_password: { file: ./secrets/pg_grafana_password }   # grafana_ro, which reads only the dash_* views
   grafana_admin_password: { file: ./secrets/grafana_admin_password }   # Grafana user admin
   chat_bot_token: { file: ./secrets/chat_bot_token }             # pasted by the owner; one chat app per instance

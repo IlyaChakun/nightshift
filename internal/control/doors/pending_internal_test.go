@@ -12,8 +12,8 @@ import (
 // Review of W11a: a status line queued after Lead's question hid the question from the inbox.
 func TestPendingCardSkipsStatusLines(t *testing.T) {
 	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
-	row := func(id int64, payload string, min int) bookdb.ListTaskChatCardsRow {
-		return bookdb.ListTaskChatCardsRow{ID: id, Payload: []byte(payload), CreatedAt: pgtype.Timestamptz{Time: at.Add(time.Duration(min) * time.Minute), Valid: true}}
+	row := func(id int64, payload string, minutes int) bookdb.ListTaskChatCardsRow {
+		return bookdb.ListTaskChatCardsRow{ID: id, Payload: []byte(payload), CreatedAt: pgtype.Timestamptz{Time: at.Add(time.Duration(minutes) * time.Minute), Valid: true}}
 	}
 	cards := []bookdb.ListTaskChatCardsRow{
 		row(1, `{"kind":"question","version":3,"text":"Which page?"}`, 0),

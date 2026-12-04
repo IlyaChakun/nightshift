@@ -1,0 +1,5 @@
+# Briefs the Verifier on this repository with the rules Builder was given.
+instructions:
+  - .nightshift/roles/repo-skills.md
+  - internal/AGENTS.md
+  - docs/AGENTS.md

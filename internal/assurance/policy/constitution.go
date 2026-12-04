@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -161,7 +162,8 @@ func ProjectGuard(show func(ctx context.Context, mirror, sha, name string) (stri
 
 // projectFile is the part of .nightshift/project.yaml that names files which run with more
 // rights than the agent has: the commands of `setup` and `verify`, the commands and compose
-// recipes of the preview and deploy capabilities, and the project's own `protected` list.
+// recipes of the preview and deploy capabilities and of each environment's deploy target, and
+// the project's own `protected` list.
 type projectFile struct {
 	Protected    []string `yaml:"protected"`
 	Setup        string   `yaml:"setup"`
@@ -172,6 +174,11 @@ type projectFile struct {
 		Rollback any `yaml:"rollback"`
 		Smoke    any `yaml:"smoke"`
 	} `yaml:"capabilities"`
+	Environments map[string]struct {
+		Release  any `yaml:"release"`
+		Rollback any `yaml:"rollback"`
+		Smoke    any `yaml:"smoke"`
+	} `yaml:"environments"`
 }
 
 func readProjectFile(doc string) (projectFile, error) {
@@ -182,10 +189,16 @@ func readProjectFile(doc string) (projectFile, error) {
 	return f, nil
 }
 
-// deploy returns the commands and the compose recipe files of the deploy capabilities. A string
-// is a project command, an object has `up` and `down` commands (kind script) or a `file` recipe.
+// deploy returns the commands and the compose recipe files of the deploy capabilities and of the
+// environments' targets, in name order. A string is a project command, an object has `up` and
+// `down` commands (kind script) or a `file` recipe.
 func (f projectFile) deploy() (commands, recipes []string) {
-	for _, v := range []any{f.Capabilities.Preview, f.Capabilities.Release, f.Capabilities.Rollback, f.Capabilities.Smoke} {
+	ops := []any{f.Capabilities.Preview, f.Capabilities.Release, f.Capabilities.Rollback, f.Capabilities.Smoke}
+	for _, name := range slices.Sorted(maps.Keys(f.Environments)) {
+		e := f.Environments[name]
+		ops = append(ops, e.Release, e.Rollback, e.Smoke)
+	}
+	for _, v := range ops {
 		switch x := v.(type) {
 		case string:
 			commands = append(commands, x)

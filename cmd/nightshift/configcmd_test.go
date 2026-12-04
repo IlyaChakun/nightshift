@@ -145,7 +145,7 @@ func TestConfigValidateEnvironments(t *testing.T) {
 		wantCode            int
 	}{
 		{"the legacy release goes to the first environment", "", `warning: .nightshift/project.yaml: environment "prod" has no deploy target`, exitOK},
-		{"targets under environments wait for promotion", "environments: { local: { release: ./l.sh }, prod: { release: ./p.sh } }\n", "not deployed until promotion is built (plan item E3)", exitFailure},
+		{"a target per listed environment", "environments: { local: { release: ./l.sh }, prod: { release: ./p.sh } }\n", "ok: ", exitOK},
 		{"an environment the tenant does not list", "environments: { staging: { release: ./s.sh } }\n", `environment "staging": tenant example-solo does not list it`, exitFailure},
 		{"a host the tenant did not allow", "environments: { local: { release: ./l.sh, hosts: [db.example.test] } }\n", "host db.example.test is not in the tenant's list", exitFailure},
 	}

@@ -1,0 +1,24 @@
+# promotion along a tenant's environments on the deploy twin (design section 17, "Environments
+# and promotion"; plan item E3): local and dev are auto and held before, so Merge takes the merge
+# commit to both; pilot is auto but has no deployment that held, so it waits for a person, and
+# prod (a button) is not reached. No model runs after the merge.
+given:
+  tenant: example-solo
+  review_mode: all
+  deploy:
+    environments:
+      - { name: local, promote: auto, held: true }
+      - { name: dev, promote: auto, held: true }
+      - { name: pilot, promote: auto }
+      - { name: prod, promote: button, held: true }
+steps:
+  - chat: { channel: planning, user: owner, text: "Add CSV export" }
+  - agent: { role: lead, result: fixtures/lead-spec.json }
+  - click: { card: spec, action: approve }
+  - agent: { role: builder, patch: fixtures/csv-export.patch, result: fixtures/builder-done.json }
+  - ci: { status: success }
+  - agent: { role: verifier, result: { verdict: pass, summary: "Spec met, hidden scenarios pass." } }
+  - expect: { state: human_review, preview: healthy }
+  - github_review: { state: approved }
+  - click: { card: deploy, action: merge }
+  - expect: { state: released, preview: absent, environments: { local: merge, dev: merge, pilot: absent, prod: previous } }

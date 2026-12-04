@@ -11,11 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDeployFailure = `-- name: AddDeployFailure :exec
+INSERT INTO book.deploy_failures (tenant, environment, revision, task_id, kind, followup_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type AddDeployFailureParams struct {
+	Tenant      string
+	Environment string
+	Revision    string
+	TaskID      int64
+	Kind        string
+	FollowupID  int64
+}
+
+func (q *Queries) AddDeployFailure(ctx context.Context, arg AddDeployFailureParams) error {
+	_, err := q.db.Exec(ctx, addDeployFailure,
+		arg.Tenant,
+		arg.Environment,
+		arg.Revision,
+		arg.TaskID,
+		arg.Kind,
+		arg.FollowupID,
+	)
+	return err
+}
+
 const addPromotion = `-- name: AddPromotion :one
 INSERT INTO book.promotions (tenant, environment, task_id, revision, includes, released)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT ON CONSTRAINT promotions_once DO UPDATE SET tenant = excluded.tenant
-RETURNING id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at
+RETURNING id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at, attempts, attempted_at
 `
 
 type AddPromotionParams struct {
@@ -51,6 +77,8 @@ func (q *Queries) AddPromotion(ctx context.Context, arg AddPromotionParams) (Boo
 		&i.Decision,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Attempts,
+		&i.AttemptedAt,
 	)
 	return i, err
 }
@@ -95,7 +123,7 @@ const decidePromotion = `-- name: DecidePromotion :one
 UPDATE book.promotions
 SET state = $1, decision = $2, decided_at = now()
 WHERE id = $3 AND tenant = $4 AND task_id = $5 AND state = 'waiting'
-RETURNING id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at
+RETURNING id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at, attempts, attempted_at
 `
 
 type DecidePromotionParams struct {
@@ -128,8 +156,30 @@ func (q *Queries) DecidePromotion(ctx context.Context, arg DecidePromotionParams
 		&i.Decision,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Attempts,
+		&i.AttemptedAt,
 	)
 	return i, err
+}
+
+const deployFailureSeen = `-- name: DeployFailureSeen :one
+SELECT EXISTS (
+    SELECT 1 FROM book.deploy_failures WHERE tenant = $1 AND environment = $2 AND revision = $3
+)
+`
+
+type DeployFailureSeenParams struct {
+	Tenant      string
+	Environment string
+	Revision    string
+}
+
+// Whether a task was already opened for this failed deploy.
+func (q *Queries) DeployFailureSeen(ctx context.Context, arg DeployFailureSeenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deployFailureSeen, arg.Tenant, arg.Environment, arg.Revision)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const finishDeployEnvStep = `-- name: FinishDeployEnvStep :exec
@@ -392,10 +442,23 @@ func (q *Queries) ListTasksWithStalePreview(ctx context.Context, arg ListTasksWi
 	return items, nil
 }
 
+const promotionAttempt = `-- name: PromotionAttempt :one
+UPDATE book.promotions SET attempts = attempts + 1, attempted_at = now() WHERE id = $1 AND state = 'promote' RETURNING attempts
+`
+
+// A promoted release that could not finish on the platform: one more attempt.
+func (q *Queries) PromotionAttempt(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRow(ctx, promotionAttempt, id)
+	var attempts int32
+	err := row.Scan(&attempts)
+	return attempts, err
+}
+
 const promotionsToRun = `-- name: PromotionsToRun :many
-SELECT p.id, p.tenant, p.environment, p.task_id, p.revision, p.includes, p.released, p.state, p.decision, p.created_at, p.decided_at, t.repo FROM book.promotions p
+SELECT p.id, p.tenant, p.environment, p.task_id, p.revision, p.includes, p.released, p.state, p.decision, p.created_at, p.decided_at, p.attempts, p.attempted_at, t.repo FROM book.promotions p
 JOIN book.tasks t ON t.id = p.task_id
 WHERE p.tenant = $1 AND p.state = 'promote'
+  AND (p.attempted_at IS NULL OR p.attempted_at < now() - make_interval(mins => 2 * p.attempts))
 ORDER BY p.id
 `
 
@@ -411,10 +474,13 @@ type PromotionsToRunRow struct {
 	Decision    pgtype.Text
 	CreatedAt   pgtype.Timestamptz
 	DecidedAt   pgtype.Timestamptz
+	Attempts    int32
+	AttemptedAt pgtype.Timestamptz
 	Repo        string
 }
 
-// Promotions a person pressed, oldest first, with the repository that deploys them.
+// Promotions a person pressed, oldest first, with the repository that deploys them. After a
+// refused attempt the next waits two minutes per attempt so far.
 func (q *Queries) PromotionsToRun(ctx context.Context, tenant string) ([]PromotionsToRunRow, error) {
 	rows, err := q.db.Query(ctx, promotionsToRun, tenant)
 	if err != nil {
@@ -436,6 +502,8 @@ func (q *Queries) PromotionsToRun(ctx context.Context, tenant string) ([]Promoti
 			&i.Decision,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Attempts,
+			&i.AttemptedAt,
 			&i.Repo,
 		); err != nil {
 			return nil, err
@@ -509,6 +577,17 @@ type ResetDeployStepParams struct {
 // A step that belonged to another revision runs again.
 func (q *Queries) ResetDeployStep(ctx context.Context, arg ResetDeployStepParams) error {
 	_, err := q.db.Exec(ctx, resetDeployStep, arg.TaskID, arg.Step)
+	return err
+}
+
+const retryPromotion = `-- name: RetryPromotion :exec
+UPDATE book.promotions SET state = 'waiting', attempts = 0, attempted_at = NULL, decision = NULL, decided_at = NULL
+WHERE id = $1 AND state = 'promote'
+`
+
+// A promoted release that the platform refused too often waits for a person's Promote again.
+func (q *Queries) RetryPromotion(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, retryPromotion, id)
 	return err
 }
 
@@ -637,7 +716,7 @@ func (q *Queries) SupersedePromotions(ctx context.Context, arg SupersedePromotio
 }
 
 const waitingPromotion = `-- name: WaitingPromotion :one
-SELECT id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at FROM book.promotions
+SELECT id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at, attempts, attempted_at FROM book.promotions
 WHERE tenant = $1 AND task_id = $2 AND state = 'waiting'
 ORDER BY id DESC
 LIMIT 1
@@ -664,6 +743,8 @@ func (q *Queries) WaitingPromotion(ctx context.Context, arg WaitingPromotionPara
 		&i.Decision,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Attempts,
+		&i.AttemptedAt,
 	)
 	return i, err
 }

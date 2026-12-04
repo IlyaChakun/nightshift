@@ -1,6 +1,7 @@
 package deploy_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -166,5 +167,18 @@ func TestPromoteFromAButtonRecordsThePerson(t *testing.T) {
 	res, err = deploy.PromoteFrom(ctx, deploy.Job{Tenant: "example-team", TaskID: 2, Rev: "r2"}, st, 0, "button:example-owner")
 	if err != nil || res.Ran || res.Failed != "local" || res.Outcome != deploy.RolledBack {
 		t.Errorf("a failed button release on the first stage must be Failed, not the task's result: %+v, %v", res, err)
+	}
+}
+
+// An error names the stage where it happened, not the one a person promoted (review of #646).
+func TestPromoteFromNamesTheStageThatErred(t *testing.T) {
+	t.Parallel()
+	d, edge, j := fake.New(), fake.New(), memJournal{}
+	st := []deploy.Stage{stages(d, j)[2], {Env: "edge", Name: "edge", Auto: true, Runner: &deploy.Runner{Journal: j, Deployer: edge}}}
+	seed(t, j, "edge")
+	edge.FailNext("release", errors.New("host unreachable"))
+	res, err := deploy.PromoteFrom(ctx, promoteJob, st, 0, "button:example-owner")
+	if err == nil || res.Errored != "edge" || d.Live("prod") != "r1" {
+		t.Fatalf("PromoteFrom = %+v, %v; want the error on edge after prod took r1", res, err)
 	}
 }

@@ -29,6 +29,7 @@ var repeatSafe = map[string]string{
 	"chat.go Outbox.Enqueue":         "where a reply is sent, the outbox key makes a second message a no-op",
 	"chatcmd.go Outbox.Enqueue":      "an answer to a chat command: the key holds the time of the command, so a redelivery repeats it; without a time a repeat gives a second answer card, nothing else (commands change the book only)",
 	"lead.go Outbox.Enqueue":         "the outbox key makes a second message a no-op",
+	"promotion.go Outbox.Enqueue":    "the outbox key holds the promotion id, so a card or a note after a promotion is queued once (TestPromotionCardIsBoundToItsRevision)",
 	"statusline.go Outbox.Enqueue":   "the status key holds the task version, the stall key too, so a repeat queues nothing; the chat edits one message in place",
 	"morning.go Outbox.Enqueue":      "the outbox key carries the day, so one digest per tenant and day",
 	"welcome.go Outbox.Enqueue":      "the outbox key is the tenant's name, so one welcome per tenant ever (TestWelcomeGoesOnceToANewTenantOnly)",

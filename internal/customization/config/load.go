@@ -111,7 +111,9 @@ type Tenant struct {
 	} `yaml:"on_limit"`
 	Review   Review   `yaml:"review"`
 	Schedule Schedule `yaml:"schedule"`
-	Budget   struct {
+	// Environments lists where a merged revision is deployed, in promotion order (ADR 0037).
+	Environments []Environment `yaml:"environments"`
+	Budget       struct {
 		// Weight is the tenant's share of the workers against other tenants; zero means 1.
 		Weight float64    `yaml:"weight"`
 		Task   TaskBudget `yaml:"task"`
@@ -263,6 +265,7 @@ func (inst *Instance) check() error {
 	}
 	for _, name := range names {
 		t := inst.Tenants[name]
+		errs = append(errs, t.environmentErrors()...)
 		roles := make([]string, 0, len(t.Providers))
 		for role := range t.Providers {
 			roles = append(roles, role)

@@ -17,7 +17,8 @@ import (
 
 // configCmd handles `nightshift config validate`: the whole configuration of an instance
 // and a project checkout, checked before the service is restarted or a PR is opened. It
-// reads files only, so it needs no secrets and no network, and runs on a laptop.
+// reads files only, so it needs no secrets and no network, and runs on a laptop. With both, and
+// a tenant, it also checks the project's deploy targets against the tenant's environments.
 func configCmd(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "validate" {
 		_, _ = fmt.Fprintln(stderr, "nightshift config: usage: config validate [--config <dir>] [--repo-dir <checkout>] [--tenant <name>] [--stacks <dir>]")
@@ -40,6 +41,7 @@ func configCmd(args []string, stdout, stderr io.Writer) int {
 		failed = failed || bad
 		_, _ = fmt.Fprintln(stdout, line)
 	}
+	var tenantCfg *config.Tenant
 	if configSet || *repoDir == "" {
 		inst, err := config.LoadInstance(v, *dir)
 		switch {
@@ -49,24 +51,13 @@ func configCmd(args []string, stdout, stderr io.Writer) int {
 			report(fmt.Sprintf("error: tenant %q is not in instance %s (it has: %v)", *tenant, inst.Name, slices.Sorted(maps.Keys(inst.Tenants))), true)
 		default:
 			report(fmt.Sprintf("ok: instance %s, tenants %v", inst.Name, slices.Sorted(maps.Keys(inst.Tenants))), false)
+			if t, ok := inst.Tenants[*tenant]; ok {
+				tenantCfg = &t
+			}
 		}
 	}
 	if *repoDir != "" {
-		// The checkout is untrusted: a root refuses every path, symlinks included, that
-		// leaves it, so a link cannot make the command read or probe a file outside.
-		root, err := os.OpenRoot(*repoDir)
-		if err != nil {
-			report("error: "+*repoDir+": "+flatten(err), true)
-			return exitFailure
-		}
-		defer func() { _ = root.Close() }()
-		repo := root.FS()
-		packs, err := packNames(*stacksDir, repo)
-		if err != nil {
-			report("error: "+*repoDir+"/.nightshift/stacks: "+flatten(err), true)
-			return exitFailure
-		}
-		problems := onboard.ValidateProject(repo, v, packs, *tenant)
+		problems := validateCheckout(*repoDir, *stacksDir, *tenant, tenantCfg, v)
 		for _, p := range problems {
 			report(p.String(), !p.Warning)
 		}
@@ -78,6 +69,28 @@ func configCmd(args []string, stdout, stderr io.Writer) int {
 		return exitFailure
 	}
 	return exitOK
+}
+
+// validateCheckout checks a project checkout, and its deploy targets against the tenant when
+// one is loaded.
+func validateCheckout(repoDir, stacksDir, tenant string, tenantCfg *config.Tenant, v *config.Validator) []onboard.Problem {
+	// The checkout is untrusted: a root refuses every path, symlinks included, that
+	// leaves it, so a link cannot make the command read or probe a file outside.
+	root, err := os.OpenRoot(repoDir)
+	if err != nil {
+		return []onboard.Problem{{File: repoDir, Message: flatten(err)}}
+	}
+	defer func() { _ = root.Close() }()
+	repo := root.FS()
+	packs, err := packNames(stacksDir, repo)
+	if err != nil {
+		return []onboard.Problem{{File: repoDir + "/.nightshift/stacks", Message: flatten(err)}}
+	}
+	problems := onboard.ValidateProject(repo, v, packs, tenant)
+	if tenantCfg != nil && !onboard.HasErrors(problems) {
+		problems = append(problems, onboard.ValidateEnvironments(repo, *tenantCfg)...)
+	}
+	return problems
 }
 
 func hasTenant(inst *config.Instance, name string) bool {

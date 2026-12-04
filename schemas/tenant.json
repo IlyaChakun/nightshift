@@ -58,6 +58,22 @@
         }
       }
     },
+    "environments": {
+      "description": "Where a merged revision of main is deployed, in this order (design section 17, Environments and promotion; ADR 0037). Absent: the project's capabilities.release, if any, is one auto environment named release. The project gives each a target; it cannot add one.",
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "promote"],
+        "properties": {
+          "name": { "$ref": "#/$defs/slug" },
+          "promote": { "enum": ["auto", "button"], "description": "auto: deployed after the environment before it passed smoke; button: waits for a person's decision bound to revision and environment." },
+          "production": { "type": "boolean", "description": "Serves real users: always promote: button." },
+          "secrets": { "type": "array", "uniqueItems": true, "description": "Names of the secrets a deploy to this environment may read; never values.", "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } },
+          "hosts": { "type": "array", "uniqueItems": true, "description": "The exact hosts a deploy to this environment may reach.", "items": { "$ref": "#/$defs/host" } }
+        },
+        "if": { "required": ["production"], "properties": { "production": { "const": true } } },
+        "then": { "properties": { "promote": { "const": "button" } } }
+      }
+    },
     "capacity": {
       "type": "object", "additionalProperties": false,
       "properties": { "tasks": { "type": "integer", "minimum": 1 }, "previews": { "type": "integer", "minimum": 0 }, "preview_hours": { "type": "integer", "minimum": 1, "maximum": 8760 } }
@@ -154,6 +170,7 @@
     },
     "effort": { "description": "Reasoning effort. claude runs a level the model lacks at the highest one below it; codex passes the level as it is.", "enum": ["low", "medium", "high", "xhigh", "max"] },
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "host": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:[0-9]{1,5})?$" },
     "clock": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
     "action": { "enum": ["auto", "notify", "review", "review_design_and_pr"] },
     "adapter": {

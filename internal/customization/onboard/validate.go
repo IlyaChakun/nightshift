@@ -108,3 +108,30 @@ func pathExists(repo fs.FS, rel string) bool {
 func flatten(err error) string {
 	return strings.Join(strings.Fields(err.Error()), " ")
 }
+
+// ValidateEnvironments checks the deploy targets of a project file that passed ValidateProject
+// against the tenant's environments (design section 17, "Environments and promotion"): every
+// error is a reference the project may not make. An environment without a target is a warning:
+// promotion stops before it until the project adds its recipe.
+func ValidateEnvironments(repo fs.FS, t config.Tenant) []Problem {
+	const file = ".nightshift/project.yaml"
+	doc, err := fs.ReadFile(repo, file)
+	if err != nil {
+		return []Problem{{File: file, Message: "the file is missing"}}
+	}
+	stages, err := config.Stages(t, doc)
+	if err != nil {
+		var out []Problem
+		for line := range strings.SplitSeq(err.Error(), "\n") {
+			out = append(out, Problem{File: file, Message: line})
+		}
+		return out
+	}
+	var out []Problem
+	for _, st := range stages {
+		if st.Target == nil {
+			out = append(out, Problem{File: file, Warning: true, Message: fmt.Sprintf("environment %q has no deploy target: promotion stops before it", st.Name)})
+		}
+	}
+	return out
+}

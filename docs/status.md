@@ -1,8 +1,8 @@
 # Status
 
-> Phases 0–4 are built; phase 5 (Lead) meets its Done criterion on fakes and local Postgres, and its supervisor, timeline and model pins ran live. Phase 6 met its Done criterion: the MVP validation passed on the owner's Mac on 2026-11-29 (V0 to V6, `docs/plan/mvp-validation/README.md`); its leftovers (P3, P6e, a preview back on demand) are in `docs/plan/phase-6/README.md`. What still owes a live check: `docs/plan/live-checks.md`. Next: market-brain, the first real tenant, has product code merged through the factory (tasks 1038, 1051, 1053, 1054, 2026-12-02 to 2026-12-03); the live checks and its next steps come first.
+> The MVP (phases 0–6) closed on 2026-12-04: `docs/mvp/README.md` says what was built and checked live. Its open items, mostly live checks of built work, are in `docs/plan/mvp-followups/README.md`; what still owes a live check is in `docs/plan/live-checks.md`. market-brain, the first real tenant, has released product code through the factory since 2026-12-02. Current phase: 7; the factory develops itself through its stable instance.
 
-Rewrite only when something true across phases changes. Limit: 40 lines and 600 words (skill `write-docs`). No history. Updated: 2026-12-03.
+Rewrite only when something true across phases changes. Limit: 40 lines and 600 words (skill `write-docs`). No history. Updated: 2026-12-04.
 
 Each phase's last done, next step and open work are in the "Status" block at the top of its `README.md` under `docs/plan/` (index: `docs/plan.md`). Update yours there, not here: this file is shared by every thread.
 

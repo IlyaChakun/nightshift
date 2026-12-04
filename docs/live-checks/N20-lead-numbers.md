@@ -1,6 +1,6 @@
 # Lead's numbers match the timelines
 
-Plan: `docs/plan/phase-5/N20-lead-quality-numbers.md`; research: `docs/research/lead-quality.md`. Runs on the owner's Mac stable instance, on a tag that holds N20, against the market-brain tenant (read only).
+Plan: `docs/plan/mvp-followups/N20-lead-quality-numbers.md`; research: `docs/research/lead-quality.md`. Runs on the owner's Mac stable instance, on a tag that holds N20, against the market-brain tenant (read only).
 
 1. Run `nightshift status` for the tenant over a window that holds market-brain tasks 1037 and 1038 (2026-12-02, 10:00 to 18:07 UTC), and read the door's `counters` tool for the same window.
 2. Read both tasks with `nightshift status --task 1037` and `--task 1038`, and count the spec cards, Edits, Revisits and `lead.rejected` by hand.

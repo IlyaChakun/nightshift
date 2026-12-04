@@ -2,7 +2,7 @@
 
 State: proposed
 
-Source: `docs/research/mvp-validation-timeline.md`. #483 was green at 16:46 Zurich on 2026-11-28 and merged at 18:30: the owning thread ended its turn on a scheduled check, and `main` moved twice under it.
+Source: `docs/mvp/validation/timeline.md`. #483 was green at 16:46 Zurich on 2026-11-28 and merged at 18:30: the owning thread ended its turn on a scheduled check, and `main` moved twice under it.
 
 Scope:
 

@@ -1,6 +1,6 @@
 # Phase 4 — Standards and the document quality loop
 
-Owned by the session working on this phase; another session asks it and does not edit this file. Rules and limits: `docs/plan.md`.
+Closed with the MVP on 2026-12-04 ([summary](../README.md)). Its open items moved to [`docs/plan/mvp-followups/README.md`](../../plan/mvp-followups/README.md); this file is the record of what the phase did.
 
 Done when: see design section 22: a synthetic Rust project passes `tenant doctor` and `verify` without a pack; a planted weak PRD gets L1 and L4 findings; planted code defects are caught by L1 or L4; the polygon runs by `evals/selection.yaml`. Closed 2026-11-25; the leftovers below stay open.
 
@@ -9,10 +9,6 @@ Done when: see design section 22: a synthetic Rust project passes `tenant doctor
 - Last done: Done criterion met 2026-11-25 (packs, doc-lint, `skills sync`, polygon, the harness judge).
 - Next: leftovers only (Vale and lychee, the standards book index, the 10-task polygon set, gates ADR 0014).
 - Open: nothing blocks it.
-
-## Items
-
-- [ ] K1. `feat(check): doc-lint finds two ADRs with one number` — parallel tasks of a tenant pick the same next number under different names, and git merges that without a conflict; the finding fails the later PR once it is rebased on the base branch, as `scripts/repo-check.sh` does for this repository; T1.
 
 ## Scope and open work
 

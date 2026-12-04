@@ -15,7 +15,7 @@ Source: the owner, 2026-12-03 ("almost every report says it was not checked live
 
 1. market-brain's rule, `docs/engineering.md` section 2.2: one Playwright smoke in the MVP; per-step scenarios start at 0.1.6.
 2. Builder's worker has no Docker, so its report says "Not run: `docker compose up`, Playwright" even when the PR's CI ran both minutes later.
-3. Nightshift's CI has no compose stack: only the deployer on a real engine. [`S1`](../mvp-validation/S1-ci-compose-smoke.md) would add it and is still proposed.
+3. Nightshift's CI has no compose stack: only the deployer on a real engine. [`S1`](../mvp-followups/CS1-ci-compose-smoke.md) would add it and is still proposed.
 4. Model checks wait for an upgrade; [`J8`](J8-nightly-journeys.md) is not built.
 
 ## Steps, in order

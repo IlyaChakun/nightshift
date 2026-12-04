@@ -2,20 +2,16 @@
 
 The owner's one-page plan: each phase, its state and folder. "Done" criteria: `docs/design.md`, section 22. Limit: 60 lines and 800 words.
 
-## Current phase: 5 — Lead: planning and support
+## Current phase: 7 — Self-improvement
 
-Phases 0–4 are closed in code; phase 6 leftovers run beside phase 5 (decision 16). Open owner decisions: `docs/decisions.md`.
+The MVP (phases 0–6) closed on 2026-12-04: [`mvp/README.md`](mvp/README.md) says what was built and what was checked live, with one folder per phase. Their open items, mostly live checks of built work, are in [`plan/mvp-followups/README.md`](plan/mvp-followups/README.md) and come first. From now on the factory develops itself through its stable instance (skill `run-stable-factory`). Open owner decisions: `docs/decisions.md`.
 
 ## Phases
 
 | Phase | State | Work, status and Done criterion |
 |---|---|---|
-| 0–2 Skeleton, book, runner | closed | none open; live drill passed 2026-11-25 |
-| 3 Builder, checks, gates | built | [`plan/phase-3/README.md`](plan/phase-3/README.md) |
-| 4 Standards and the document quality loop | closed | [`plan/phase-4/README.md`](plan/phase-4/README.md) |
-| 5 Lead: planning and support | current | [`plan/phase-5/README.md`](plan/phase-5/README.md) |
-| 6 Verifier, preview, production | Done criterion met live 2026-11-29; leftovers | [`plan/phase-6/README.md`](plan/phase-6/README.md) |
-| 7 Self-improvement | frozen | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
+| 0–6 The MVP | closed 2026-12-04 | [`mvp/README.md`](mvp/README.md); open items in [`plan/mvp-followups/README.md`](plan/mvp-followups/README.md) |
+| 7 Self-improvement | current, not started | [`plan/phase-7/README.md`](plan/phase-7/README.md) |
 | 8 The `team` profile | frozen | [`plan/phase-8/README.md`](plan/phase-8/README.md) |
 | 9 Hybrid search on | frozen | [`plan/phase-9/README.md`](plan/phase-9/README.md) |
 | 10 New projects, multi-repository tasks, dark mode | frozen | [`plan/phase-10/README.md`](plan/phase-10/README.md) |
@@ -30,7 +26,6 @@ Cross-phase owner requests:
 | Short documents and their budgets | frozen (D4) | [`plan/docs-budget/README.md`](plan/docs-budget/README.md) |
 | Architecture planes in code | done 2026-11-28 | [`plan/architecture/README.md`](plan/architecture/README.md) |
 | Go code quality | open (G8 live check) | [`plan/go-quality/README.md`](plan/go-quality/README.md) |
-| MVP validation on the Mac | closed 2026-11-29 | [`plan/mvp-validation/README.md`](plan/mvp-validation/README.md) |
 | Journeys before upgrades | open | [`plan/journeys/README.md`](plan/journeys/README.md) |
 | Memory and planned steps | open | [`plan/knowledge/README.md`](plan/knowledge/README.md) |
 | CI and test speed (ADR 0032) | open | [`plan/ci-health/README.md`](plan/ci-health/README.md) |

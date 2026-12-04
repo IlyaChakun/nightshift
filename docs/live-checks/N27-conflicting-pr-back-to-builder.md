@@ -1,6 +1,6 @@
 # A pull request that conflicts with main goes back to Builder
 
-Plan: `docs/plan/phase-5/README.md`, item N27; source: market-brain task 1068 (2026-12-04). Runs on the owner's Mac stable instance, on a tag that holds N27, in the sandbox channel.
+Plan: `docs/plan/mvp-followups/README.md`, item N27; source: market-brain task 1068 (2026-12-04). Runs on the owner's Mac stable instance, on a tag that holds N27, in the sandbox channel.
 
 1. Post a small task that adds a line to a file, for example `docs/notes.md`, and let it reach `checks` with an open pull request.
 2. Before its CI reports, or with CI paused, merge a commit to the sandbox repository's main that changes the same line.

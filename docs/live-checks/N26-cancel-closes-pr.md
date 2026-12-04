@@ -1,6 +1,6 @@
 # Cancel closes the task's pull request
 
-Plan: `docs/plan/phase-5/README.md`, item N26; source: market-brain task 1068 (2026-12-04). Runs on the owner's Mac stable instance, on a tag that holds N26, in the sandbox channel.
+Plan: `docs/plan/mvp-followups/README.md`, item N26; source: market-brain task 1068 (2026-12-04). Runs on the owner's Mac stable instance, on a tag that holds N26, in the sandbox channel.
 
 1. Post a small task and let it reach `checks` with an open pull request.
 2. Cancel it with the Cancel button or `nightshift cancel <id>`.

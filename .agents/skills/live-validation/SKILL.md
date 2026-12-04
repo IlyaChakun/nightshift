@@ -5,7 +5,7 @@ description: Run a live validation or live check on the owner's machine (the Mac
 
 # Live validation
 
-Rules for the session that runs live checks on the owner's machine (`docs/plan/mvp-validation/README.md`, `docs/plan/live-checks.md`). They come from the audit of 2026-11-28, where the owner asked four times why he had to click.
+Rules for the session that runs live checks on the owner's machine (`docs/mvp/validation/README.md`, `docs/plan/live-checks.md`). They come from the audit of 2026-11-28, where the owner asked four times why he had to click.
 
 ## Before you ask the owner for a click
 
@@ -37,6 +37,6 @@ In the same turn:
 
 ## Rounds
 
-- Run every stage that does not depend on a failed one, and stop at the end of the round (`docs/plan/mvp-validation/S3-round-rules.md`).
+- Run every stage that does not depend on a failed one, and stop at the end of the round (`docs/mvp/validation/S3-round-rules.md`).
 - A fix found by a round goes to the coordinator with the evidence. After it merges, upgrade with `deploy/upgrade.sh` and rerun only from the first stage it touches.
 - Record each result with its evidence (task id, commit, log line) in the entry it covers, as it happens.

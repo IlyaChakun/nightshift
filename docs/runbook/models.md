@@ -37,7 +37,7 @@ and the provider's `key_env` names it.
   with `at-`. Only ChatGPT Business and Enterprise workspaces can create one, and only when an admin
   allows it ([Access tokens](https://learn.chatgpt.com/docs/enterprise/access-tokens), seen 2026-11-29
   in a search excerpt, page not opened). Plus and Pro have none: on those plans `codex-sub` cannot run
-  yet (proposed item [S4b](../plan/phase-5/S4b-codex-plan-login.md)). Check the token on the Mac first:
+  yet (proposed item [S4b](../plan/mvp-followups/S4b-codex-plan-login.md)). Check the token on the Mac first:
   `printf '%s' "$TOKEN" | CODEX_HOME=$(mktemp -d) codex login --with-access-token`, then
   `printf '%s' "$TOKEN" > deploy/secrets/harness/CODEX_ACCESS_TOKEN`. The adapter passes no API key and
   forces the ChatGPT login, so a run never bills the API; one session at a time (design section 12).

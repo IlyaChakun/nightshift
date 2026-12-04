@@ -53,7 +53,7 @@ Proposed option: "Knowledge files in the tenant repository", because git already
 ### No knowledge layer
 
 - Good: the least work; removes the memory page, notes and lesson cards, which cost attention and show no gain.
-- Bad: the factory then never beats a plain session on a single task, and keeps only unattended batches and gates as its reasons to exist. It is the fallback, by the stop rule of K12a.
+- Bad: the factory then never beats a plain session on a single task, and keeps only unattended batches and gates as its reasons to exist. The owner ruled it out on 2026-12-04 (decision 29): a K12a without gain rejects this format, not the knowledge layer.
 
 ## More Information
 

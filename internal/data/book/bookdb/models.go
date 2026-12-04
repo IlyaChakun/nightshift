@@ -264,6 +264,20 @@ type BookOutbox struct {
 	SentAt         pgtype.Timestamptz
 }
 
+type BookPromotion struct {
+	ID          int64
+	Tenant      string
+	Environment string
+	TaskID      int64
+	Revision    string
+	Includes    []int64
+	Released    []string
+	State       string
+	Decision    pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	DecidedAt   pgtype.Timestamptz
+}
+
 type BookSetting struct {
 	Tenant    string
 	Key       string

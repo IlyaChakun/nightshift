@@ -1,0 +1,26 @@
+# the promotion card (design section 17, "Environments and promotion"; plan item E3b): local is
+# auto and takes the merge; pilot is a button, so a card waits before it; Promote releases the
+# revision there with the person's decision and stops again before prod, where Hold keeps the
+# revision that ran before. No model runs after the merge.
+given:
+  tenant: example-solo
+  review_mode: all
+  deploy:
+    environments:
+      - { name: local, promote: auto, held: true }
+      - { name: pilot, promote: button, held: true }
+      - { name: prod, promote: button, held: true }
+steps:
+  - chat: { channel: planning, user: owner, text: "Add CSV export" }
+  - agent: { role: lead, result: fixtures/lead-spec.json }
+  - click: { card: spec, action: approve }
+  - agent: { role: builder, patch: fixtures/csv-export.patch, result: fixtures/builder-done.json }
+  - ci: { status: success }
+  - agent: { role: verifier, result: { verdict: pass, summary: "Spec met, hidden scenarios pass." } }
+  - github_review: { state: approved }
+  - click: { card: deploy, action: merge }
+  - expect: { state: released, environments: { local: merge, pilot: previous, prod: previous }, waiting: pilot, decisions: { local: auto } }
+  - click: { card: promotion, action: promote }
+  - expect: { environments: { local: merge, pilot: merge, prod: previous }, waiting: prod, decisions: { pilot: "button:U1" } }
+  - click: { card: promotion, action: hold }
+  - expect: { environments: { pilot: merge, prod: previous }, waiting: none, decisions: { prod: auto } }

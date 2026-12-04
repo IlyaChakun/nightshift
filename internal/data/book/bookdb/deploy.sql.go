@@ -11,6 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addPromotion = `-- name: AddPromotion :one
+INSERT INTO book.promotions (tenant, environment, task_id, revision, includes, released)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT ON CONSTRAINT promotions_once DO UPDATE SET tenant = excluded.tenant
+RETURNING id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at
+`
+
+type AddPromotionParams struct {
+	Tenant      string
+	Environment string
+	TaskID      int64
+	Revision    string
+	Includes    []int64
+	Released    []string
+}
+
+// A revision waits for a person before an environment; a repeat after a restart returns the row
+// as it is.
+func (q *Queries) AddPromotion(ctx context.Context, arg AddPromotionParams) (BookPromotion, error) {
+	row := q.db.QueryRow(ctx, addPromotion,
+		arg.Tenant,
+		arg.Environment,
+		arg.TaskID,
+		arg.Revision,
+		arg.Includes,
+		arg.Released,
+	)
+	var i BookPromotion
+	err := row.Scan(
+		&i.ID,
+		&i.Tenant,
+		&i.Environment,
+		&i.TaskID,
+		&i.Revision,
+		&i.Includes,
+		&i.Released,
+		&i.State,
+		&i.Decision,
+		&i.CreatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
 const clearDeploySteps = `-- name: ClearDeploySteps :exec
 DELETE FROM book.deploy_steps WHERE task_id = $1 AND step IN ('up', 'smoke')
 `
@@ -44,6 +88,47 @@ func (q *Queries) CountLivePreviews(ctx context.Context, arg CountLivePreviewsPa
 	row := q.db.QueryRow(ctx, countLivePreviews, arg.TaskID, arg.Tenant)
 	var i CountLivePreviewsRow
 	err := row.Scan(&i.Others, &i.Own)
+	return i, err
+}
+
+const decidePromotion = `-- name: DecidePromotion :one
+UPDATE book.promotions
+SET state = $1, decision = $2, decided_at = now()
+WHERE id = $3 AND tenant = $4 AND task_id = $5 AND state = 'waiting'
+RETURNING id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at
+`
+
+type DecidePromotionParams struct {
+	State    string
+	Decision pgtype.Text
+	ID       int64
+	Tenant   string
+	TaskID   int64
+}
+
+// A person's click on a waiting promotion: promote or held. No row when the card is stale.
+func (q *Queries) DecidePromotion(ctx context.Context, arg DecidePromotionParams) (BookPromotion, error) {
+	row := q.db.QueryRow(ctx, decidePromotion,
+		arg.State,
+		arg.Decision,
+		arg.ID,
+		arg.Tenant,
+		arg.TaskID,
+	)
+	var i BookPromotion
+	err := row.Scan(
+		&i.ID,
+		&i.Tenant,
+		&i.Environment,
+		&i.TaskID,
+		&i.Revision,
+		&i.Includes,
+		&i.Released,
+		&i.State,
+		&i.Decision,
+		&i.CreatedAt,
+		&i.DecidedAt,
+	)
 	return i, err
 }
 
@@ -100,6 +185,15 @@ func (q *Queries) FinishDeployStep(ctx context.Context, arg FinishDeployStepPara
 		arg.TaskID,
 		arg.Step,
 	)
+	return err
+}
+
+const finishPromotion = `-- name: FinishPromotion :exec
+UPDATE book.promotions SET state = 'done' WHERE id = $1 AND state = 'promote'
+`
+
+func (q *Queries) FinishPromotion(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, finishPromotion, id)
 	return err
 }
 
@@ -298,6 +392,62 @@ func (q *Queries) ListTasksWithStalePreview(ctx context.Context, arg ListTasksWi
 	return items, nil
 }
 
+const promotionsToRun = `-- name: PromotionsToRun :many
+SELECT p.id, p.tenant, p.environment, p.task_id, p.revision, p.includes, p.released, p.state, p.decision, p.created_at, p.decided_at, t.repo FROM book.promotions p
+JOIN book.tasks t ON t.id = p.task_id
+WHERE p.tenant = $1 AND p.state = 'promote'
+ORDER BY p.id
+`
+
+type PromotionsToRunRow struct {
+	ID          int64
+	Tenant      string
+	Environment string
+	TaskID      int64
+	Revision    string
+	Includes    []int64
+	Released    []string
+	State       string
+	Decision    pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	DecidedAt   pgtype.Timestamptz
+	Repo        string
+}
+
+// Promotions a person pressed, oldest first, with the repository that deploys them.
+func (q *Queries) PromotionsToRun(ctx context.Context, tenant string) ([]PromotionsToRunRow, error) {
+	rows, err := q.db.Query(ctx, promotionsToRun, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PromotionsToRunRow{}
+	for rows.Next() {
+		var i PromotionsToRunRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.Environment,
+			&i.TaskID,
+			&i.Revision,
+			&i.Includes,
+			&i.Released,
+			&i.State,
+			&i.Decision,
+			&i.CreatedAt,
+			&i.DecidedAt,
+			&i.Repo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordDeployment = `-- name: RecordDeployment :exec
 INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -431,6 +581,89 @@ func (q *Queries) StartDeployStep(ctx context.Context, arg StartDeployStepParams
 		&i.Detail,
 		&i.StartedAt,
 		&i.FinishedAt,
+	)
+	return i, err
+}
+
+const supersedePromotions = `-- name: SupersedePromotions :many
+UPDATE book.promotions p
+SET state = 'superseded'
+FROM book.tasks t, book.tasks mine
+WHERE p.task_id = t.id AND mine.id = $1
+  AND p.tenant = $2 AND p.environment = $3
+  AND t.repo = mine.repo
+  AND p.state IN ('waiting', 'held')
+  AND NOT (p.task_id = $1 AND p.revision = $4)
+RETURNING p.task_id, p.includes
+`
+
+type SupersedePromotionsParams struct {
+	TaskID      int64
+	Tenant      string
+	Environment string
+	Revision    string
+}
+
+type SupersedePromotionsRow struct {
+	TaskID   int64
+	Includes []int64
+}
+
+// A newer revision of the same repository stopped before the environment: the waiting or held
+// promotions there give way to it, and their tasks go along (plan item E3b).
+func (q *Queries) SupersedePromotions(ctx context.Context, arg SupersedePromotionsParams) ([]SupersedePromotionsRow, error) {
+	rows, err := q.db.Query(ctx, supersedePromotions,
+		arg.TaskID,
+		arg.Tenant,
+		arg.Environment,
+		arg.Revision,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SupersedePromotionsRow{}
+	for rows.Next() {
+		var i SupersedePromotionsRow
+		if err := rows.Scan(&i.TaskID, &i.Includes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const waitingPromotion = `-- name: WaitingPromotion :one
+SELECT id, tenant, environment, task_id, revision, includes, released, state, decision, created_at, decided_at FROM book.promotions
+WHERE tenant = $1 AND task_id = $2 AND state = 'waiting'
+ORDER BY id DESC
+LIMIT 1
+`
+
+type WaitingPromotionParams struct {
+	Tenant string
+	TaskID int64
+}
+
+// The promotion a task's card waits on, for a click that names no card.
+func (q *Queries) WaitingPromotion(ctx context.Context, arg WaitingPromotionParams) (BookPromotion, error) {
+	row := q.db.QueryRow(ctx, waitingPromotion, arg.Tenant, arg.TaskID)
+	var i BookPromotion
+	err := row.Scan(
+		&i.ID,
+		&i.Tenant,
+		&i.Environment,
+		&i.TaskID,
+		&i.Revision,
+		&i.Includes,
+		&i.Released,
+		&i.State,
+		&i.Decision,
+		&i.CreatedAt,
+		&i.DecidedAt,
 	)
 	return i, err
 }

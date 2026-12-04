@@ -221,6 +221,9 @@ func (t *Ticker) stepTenant(ctx context.Context, name string, tenant config.Tena
 		if err := t.For(tenant).AskEscalated(ctx, tenant); err != nil {
 			t.Log.ErrorContext(ctx, "conductor: escalation cards failed", "tenant", name, "error", err)
 		}
+		if err := t.For(tenant).RunPromotions(ctx, tenant); err != nil {
+			t.Log.ErrorContext(ctx, "conductor: promotions failed; the next pass tries again", "tenant", name, "error", err)
+		}
 	}
 	return versions(tasks)
 }

@@ -76,6 +76,9 @@ type Conductor struct {
 	// Deploys returns the deploy steps of the task's tenant, and false when the tenant has no
 	// preview capability (design section 17). Without it a task passes the preview state at once.
 	Deploys func(ctx context.Context, t config.Tenant, task bookdb.BookTask) (*deploy.Runner, bool, error)
+	// Stages returns the way of a merged revision of a repository along the tenant's
+	// environments (design section 17, "Environments and promotion"); nil means no promotion.
+	Stages func(ctx context.Context, repo string) ([]deploy.Stage, error)
 	// Standards is the standards pack (the `standards` directory); without it the L0
 	// checklist is empty.
 	Standards fs.FS

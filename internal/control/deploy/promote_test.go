@@ -143,3 +143,28 @@ func TestPromoteTheSingleTargetIgnoresAButton(t *testing.T) {
 		t.Fatalf("Promote = %+v, %v; production %q", res, err, d.Production())
 	}
 }
+
+// A person's Promote releases the waiting stage with their decision, then the auto stages after
+// it go on by themselves; a failure there is Failed and never decides the task.
+func TestPromoteFromAButtonRecordsThePerson(t *testing.T) {
+	t.Parallel()
+	d, j := fake.New(), memJournal{}
+	st := []deploy.Stage{stages(d, j)[0], stages(d, j)[2], {Env: "edge", Name: "edge", Auto: true, Runner: stages(d, j)[0].Runner}}
+	seed(t, j, "local", "edge")
+	res, err := deploy.Promote(ctx, promoteJob, st)
+	if err != nil || res.Waiting != "prod" {
+		t.Fatalf("Promote = %+v, %v", res, err)
+	}
+	res, err = deploy.PromoteFrom(ctx, promoteJob, st, 1, "button:example-owner")
+	if err != nil || res.Ran || !slices.Equal(res.Released, []string{"prod", "edge"}) || d.Live("prod") != "r1" || d.Live("edge") != "r1" {
+		t.Fatalf("PromoteFrom = %+v, %v; prod %q edge %q", res, err, d.Live("prod"), d.Live("edge"))
+	}
+	if got := j["deployment/prod/1/r1"]; got == nil || got.Detail != "button:example-owner" {
+		t.Errorf("prod was decided by %+v, want the person", got)
+	}
+	d.SetSmoke(deployapi.EnvRef{Env: "local"}, deployapi.SmokeResult{Detail: "local answers 500"})
+	res, err = deploy.PromoteFrom(ctx, deploy.Job{Tenant: "example-team", TaskID: 2, Rev: "r2"}, st, 0, "button:example-owner")
+	if err != nil || res.Ran || res.Failed != "local" {
+		t.Errorf("a failed button release on the first stage must be Failed, not the task's result: %+v, %v", res, err)
+	}
+}

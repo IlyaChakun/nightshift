@@ -1,6 +1,6 @@
 # A chat with Lead in the web UI: what exists and what is missing
 
-> Verdict: worth building as a door over what exists (ADR 0039, proposed). The conversation, its history and its checks are already in the core; the missing parts are one read route, a small write API and one screen. The real costs are a writable UI on the local machine and no phone notification without Slack. Asked by the owner on 2026-12-04; serves G1 and G2 of `docs/vision.md`.
+> Verdict: worth building as a door over what exists (ADR 0039). The conversation, its history and its checks are already in the core; the missing parts are one read route, a small write API and one screen. The real costs are a writable UI on the local machine and no phone notification without Slack. Asked by the owner on 2026-12-04; serves G1 and G2 of `docs/vision.md`.
 
 ## What already exists
 
@@ -35,7 +35,7 @@ The app is served on `127.0.0.1` with no login; the proxy adds the API token, so
 - **Another site in the same browser** sends a `POST` to the loopback address (cross-site request forgery), or points its own name at `127.0.0.1` (DNS rebinding). Answer: refuse a request that is not same-origin, using `http.CrossOriginProtection` of the Go standard library (present in the repository's Go version, checked with `go doc`); refuse a `Host` other than the app's loopback address; accept JSON bodies only. The `Host` check against rebinding is general knowledge here, **unverified** by a source read in this session.
 - **A local process** can call the page as the browser does. Nothing in the app stops it, as nothing stops a local process from running the terminal door. The remote MCP door has the same property for whoever holds its token.
 
-A login becomes necessary the day the app is reached from another machine; that stays out of scope, as in ADR 0034.
+The owner allowed writing on 2026-12-04; ADR 0039 adds a sign-in with a local token for it. Access from another machine stays out of scope, as in ADR 0034.
 
 ## Dropping Slack for a tenant
 

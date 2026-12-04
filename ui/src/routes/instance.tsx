@@ -14,11 +14,12 @@ export function Instance() {
   return (
     <Flex direction="column" gap="4">
       <Heading as="h1" size="6">
-        The whole factory
+        Factory: all tenants
       </Heading>
       <Text className="muted">
-        Every tenant of this instance: what waits for the owner, what runs now and the last 24 hours. Open a
-        tenant for its tasks, spend and health.
+        This is the main screen: every tenant of this instance, what waits for the owner, what runs now and
+        the last 24 hours. Pick a tenant in the bar above or in the table to open its tabs: Overview, Tasks,
+        Activity, Decisions, Spend, Health and more.
       </Text>
       <Flex gap="3" wrap="wrap">
         <Card>

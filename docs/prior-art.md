@@ -127,6 +127,10 @@ GitHub environments and OIDC, Vault and OpenBao, SOPS, Flux, Argo CD: `docs/rese
 - We do not take: a secret store service or our own OIDC issuer now.
 - Influenced: ADR 0037, design section 17, plan stream `environments`.
 
+### Durable project knowledge and self-improving skills (checked 2026-12-04)
+
+Sources and what we take: `docs/research/factory-value.md`, "Prior art". Influenced: ADR 0038.
+
 ## Mentioned, not researched
 
 - [Clio](https://arxiv.org/abs/2412.13678): cited in ADR 0016; only its title was opened.

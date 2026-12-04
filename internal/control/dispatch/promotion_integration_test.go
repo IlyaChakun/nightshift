@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/deploy"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
@@ -268,13 +270,7 @@ func TestAFirstDeployOfATerminalTaskAsksInItsOwnThread(t *testing.T) {
 		t.Fatalf("the task's thread is %q (%v), want the owner's chat, adopted by the first card", got.ThreadRef.String, err)
 	}
 	d := &doors.Doors{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
-	pending, err := d.Inbox(ctx, r.tenant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(pending, func(p doors.Pending) bool { return p.TaskID == task.ID && p.Version == card.Version }) {
-		t.Fatalf("the inbox does not list the promotion card of the released task: %+v", pending)
-	}
+	inboxListsPromotion(t, r, d, task, card.Version)
 	line, err := summary.TaskOf(ctx, r.c.Pool, task.Tenant, task.ID)
 	if err != nil || line.State != "released" || line.Waits != "local" {
 		t.Fatalf("the task reads %+v (%v); want it released and waiting before local", line, err)
@@ -291,5 +287,28 @@ func TestAFirstDeployOfATerminalTaskAsksInItsOwnThread(t *testing.T) {
 	line, err = summary.TaskOf(ctx, r.c.Pool, task.Tenant, task.ID)
 	if err != nil || line.Waits != "pilot" {
 		t.Fatalf("after local the task reads %+v (%v); want it waiting before pilot", line, err)
+	}
+}
+
+// inboxListsPromotion: the inbox lists the promotion card of a released task, also after the owner
+// wrote in its thread, since the card still waits for its button (review of #664).
+func inboxListsPromotion(t *testing.T, r *rig, d *doors.Doors, task bookdb.BookTask, version int) {
+	t.Helper()
+	ctx := t.Context()
+	lists := func() bool {
+		pending, err := d.Inbox(ctx, r.tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(pending, func(p doors.Pending) bool { return p.TaskID == task.ID && p.Version == version })
+	}
+	if !lists() {
+		t.Fatal("the inbox does not list the promotion card of the released task")
+	}
+	if _, err := r.q.AppendEvent(ctx, bookdb.AppendEventParams{Tenant: task.Tenant, TaskID: pgtype.Int8{Int64: task.ID, Valid: true}, Kind: "owner_message", Actor: "chat:U1", Payload: []byte(`{"text":"when?"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if !lists() {
+		t.Fatal("after the owner wrote, the inbox drops the waiting promotion")
 	}
 }

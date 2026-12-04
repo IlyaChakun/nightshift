@@ -177,6 +177,7 @@ type BookEnvironmentWaiting struct {
 	Revision    string
 	State       string
 	CreatedAt   pgtype.Timestamptz
+	Includes    []int64
 }
 
 type BookEvent struct {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -79,20 +80,6 @@ func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 	if err != nil {
 		return nil, fmt.Errorf("doors: %w", err)
 	}
-	waits, err := q.TaskPromotionWaits(ctx, t.Name)
-	if err != nil {
-		return nil, fmt.Errorf("doors: %w", err)
-	}
-	for _, w := range waits {
-		if slices.ContainsFunc(tasks, func(x bookdb.BookTask) bool { return x.ID == w.TaskID }) {
-			continue
-		}
-		task, err := q.GetTask(ctx, w.TaskID)
-		if err != nil {
-			return nil, fmt.Errorf("doors: %w", err)
-		}
-		tasks = append(tasks, task)
-	}
 	var out []Pending
 	for _, task := range tasks {
 		events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
@@ -105,6 +92,43 @@ func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 		}
 		if p, ok := pendingCard(task, events, cards); ok {
 			out = append(out, p)
+		}
+	}
+	return d.promotionCards(ctx, q, t, out)
+}
+
+// promotionCards adds the card of each released task whose revision waits for a Promote: the
+// card that names the waiting promotion, whatever was written in the thread after it.
+func (d *Doors) promotionCards(ctx context.Context, q *bookdb.Queries, t config.Tenant, out []Pending) ([]Pending, error) {
+	waits, err := q.TaskPromotionWaits(ctx, t.Name)
+	if err != nil {
+		return nil, fmt.Errorf("doors: %w", err)
+	}
+	for _, w := range waits {
+		if slices.ContainsFunc(out, func(p Pending) bool { return p.TaskID == w.TaskID }) {
+			continue
+		}
+		p, err := q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: t.Name, TaskID: w.TaskID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // an earlier task the waiting revision carries: the card is on that revision's task
+		}
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		task, err := q.GetTask(ctx, w.TaskID)
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		cards, err := q.ListTaskChatCards(ctx, pgtype.Int8{Int64: task.ID, Valid: true})
+		if err != nil {
+			return nil, fmt.Errorf("doors: %w", err)
+		}
+		for _, row := range slices.Backward(cards) {
+			var c chatapi.Card
+			if json.Unmarshal(row.Payload, &c) == nil && c.Version == int(p.ID) && slices.ContainsFunc(c.Buttons, func(b chatapi.Button) bool { return b.Action == dispatch.ActionPromote }) {
+				out = append(out, Pending{TaskID: task.ID, Title: task.Title, Version: c.Version, Kind: c.Kind, Text: c.Text, Buttons: c.Buttons})
+				break
+			}
 		}
 	}
 	return out, nil

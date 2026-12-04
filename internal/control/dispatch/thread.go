@@ -55,10 +55,11 @@ func cardThread(ctx context.Context, q *bookdb.Queries, t config.Tenant, task bo
 		return chatapi.MessageRef{}, fmt.Errorf("conductor: give task %d a thread: %w", task.ID, err)
 	}
 	if n == 0 { // a door gave it one meanwhile
-		if task, err = q.GetTask(ctx, task.ID); err != nil {
+		now, err := q.GetTask(ctx, task.ID)
+		if err != nil {
 			return chatapi.MessageRef{}, fmt.Errorf("conductor: task %d: %w", task.ID, err)
 		}
-		return ThreadOf(task)
+		return ThreadOf(now)
 	}
 	task.ThreadRef = pgtype.Text{String: ref, Valid: true}
 	return ThreadOf(task)

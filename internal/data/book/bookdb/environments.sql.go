@@ -100,10 +100,14 @@ func (q *Queries) LatestDeployments(ctx context.Context, tenant string) ([]Lates
 }
 
 const taskPromotionWaits = `-- name: TaskPromotionWaits :many
-SELECT DISTINCT ON (task_id) task_id, environment
-FROM book.environment_waiting
-WHERE tenant = $1 AND state = 'waiting'
-ORDER BY task_id, id DESC
+SELECT DISTINCT ON (x.task_id) x.task_id::bigint AS task_id, x.environment
+FROM (
+    SELECT unnest(array_prepend(w.task_id, w.includes)) AS task_id, w.environment, w.id
+    FROM book.environment_waiting w
+    WHERE w.tenant = $1 AND w.state = 'waiting'
+) x
+JOIN book.tasks t ON t.id = x.task_id AND t.state = 'released'
+ORDER BY x.task_id, x.id DESC
 `
 
 type TaskPromotionWaitsRow struct {
@@ -111,8 +115,9 @@ type TaskPromotionWaitsRow struct {
 	Environment string
 }
 
-// The environment each task of the tenant waits before for a person's Promote, the newest wait of
-// a task when it has more than one. A released task listed here is merged, not deployed there yet.
+// The environment each released task of the tenant waits before for a person's Promote: the task
+// of a waiting revision and the earlier tasks it carries, the newest wait of a task when it has
+// more than one. A task the flow took back (rolled back, building again) waits for no Promote.
 func (q *Queries) TaskPromotionWaits(ctx context.Context, tenant string) ([]TaskPromotionWaitsRow, error) {
 	rows, err := q.db.Query(ctx, taskPromotionWaits, tenant)
 	if err != nil {

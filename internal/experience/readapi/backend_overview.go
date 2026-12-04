@@ -228,16 +228,17 @@ func (b *Book) Search(ctx context.Context, tenant, words string) ([]Found, error
 	return out, nil
 }
 
-// promotionsWaiting adds the merged revisions that wait for a person's Promote to what waits for
-// the owner: the card is in the task's chat thread (live round E7, 2026-12-04).
+// promotionsWaiting adds the merged tasks whose revision waits for a person's Promote to what
+// waits for the owner: the card is in the chat thread of the waiting revision's task (live round
+// E7, 2026-12-04).
 func (b *Book) promotionsWaiting(ctx context.Context, q *bookdb.Queries, tenant string, o *Overview) error {
-	waits, err := q.WaitingPromotions(ctx, tenant)
+	waits, err := q.TaskPromotionWaits(ctx, tenant)
 	if err != nil {
 		return fmt.Errorf("readapi: waiting promotions: %w", err)
 	}
 	where := b.Config[tenant].Chat.Adapter
 	for _, w := range waits {
-		if w.State != "waiting" || slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
+		if slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
 			continue
 		}
 		t, err := q.GetTask(ctx, w.TaskID)
@@ -246,8 +247,8 @@ func (b *Book) promotionsWaiting(ctx context.Context, q *bookdb.Queries, tenant 
 		}
 		it := b.item(t.ID, t.Title, t.State, t.Repo, int(t.PrNumber.Int32), t.UpdatedAt.Time)
 		it.Waits = w.Environment
-		text := fmt.Sprintf("Revision %s waits for Promote or Hold before %s.", short(w.Revision), w.Environment)
-		o.Waiting = append(o.Waiting, Waiting{Task: it, Since: w.CreatedAt.Time, Text: text, Where: where})
+		text := "Merged; it waits for Promote or Hold before " + w.Environment + "."
+		o.Waiting = append(o.Waiting, Waiting{Task: it, Since: t.UpdatedAt.Time, Text: text, Where: where})
 	}
 	return nil
 }

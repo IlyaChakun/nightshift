@@ -432,8 +432,21 @@ func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Exec(ctx, `INSERT INTO book.promotions (tenant, environment, task_id, revision, state) VALUES
-		('example-solo', 'prod', $1, $2, 'waiting'), ('example-solo', 'prod', $3, $4, 'held')`, task.ID, c, api.ID, strings.Repeat("d", 40)); err != nil {
+	carried, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add an icon"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/web", Title: "Rolled back"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `UPDATE book.tasks SET state = CASE WHEN id = $1 THEN 'rolled_back' ELSE 'released' END WHERE id IN ($1, $2, $3, $4)`, back.ID, task.ID, api.ID, carried.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `INSERT INTO book.promotions (tenant, environment, task_id, revision, state, includes) VALUES
+		('example-solo', 'prod', $1, $2, 'waiting', ARRAY[$5::bigint]), ('example-solo', 'prod', $3, $4, 'held', '{}'),
+		('example-solo', 'pilot', $5, $6, 'superseded', '{}'), ('example-solo', 'pilot', $7, $6, 'waiting', '{}')`,
+		task.ID, c, api.ID, strings.Repeat("d", 40), carried.ID, strings.Repeat("e", 40), back.ID); err != nil {
 		t.Fatal(err)
 	}
 	tenant := config.Tenant{Name: "example-solo", Environments: []config.Environment{{Name: "local", Promote: "auto"}, {Name: "pilot", Promote: "button"}, {Name: "prod", Promote: "button", Production: true}}}
@@ -456,7 +469,7 @@ func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
 	if prod.Live != nil || !prod.Production || len(prod.Waiting) != 2 || prod.Waiting[0].Revision != "ccccccc" || prod.Waiting[1].State != "held" {
 		t.Errorf("prod %+v waiting %+v", prod, prod.Waiting)
 	}
-	checkWaitsBeforeProd(t, b, task.ID, api.ID)
+	checkWaitsBeforeProd(t, b, task.ID, api.ID, carried.ID)
 	if _, err := ro.Exec(ctx, `SELECT decision FROM book.deployments`); err == nil {
 		t.Error("the read-only role reads the deployments table, with a person's id and the platform output")
 	}
@@ -466,8 +479,9 @@ func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
 }
 
 // checkWaitsBeforeProd: the task whose revision waits before prod reads as waiting in every
-// screen, not as done (live round E7, 2026-12-04); the held one waits for nobody.
-func checkWaitsBeforeProd(t *testing.T, b *readapi.Book, waiting, held int64) {
+// screen, not as done (live round E7, 2026-12-04), and so does the earlier task its revision
+// carries (review of #664); the held one and a rolled-back one wait for nobody.
+func checkWaitsBeforeProd(t *testing.T, b *readapi.Book, waiting, held, carried int64) {
 	t.Helper()
 	ctx := t.Context()
 	tasks, err := b.Tasks(ctx, "example-solo", time.Now().Add(-time.Hour))
@@ -475,7 +489,7 @@ func checkWaitsBeforeProd(t *testing.T, b *readapi.Book, waiting, held int64) {
 		t.Fatal(err)
 	}
 	for _, it := range tasks {
-		if want := map[int64]string{waiting: "prod"}[it.ID]; it.Waits != want {
+		if want := map[int64]string{waiting: "prod", carried: "prod"}[it.ID]; it.Waits != want {
 			t.Errorf("task %d waits %q in the list, want %q", it.ID, it.Waits, want)
 		}
 	}

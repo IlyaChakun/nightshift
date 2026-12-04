@@ -17,7 +17,7 @@ Expected:
 
 The tests `TestDoorIdeaOnAChatTenantPostsInItsPlanningChannel`, `TestIdeaThreadUsesTheTenantsChannel` and `TestAdoptThreadsRecordsTheFirstCardsThread` cover the logic on the chat twin.
 
-Run 2026-12-04, read by the validation thread through the claude.ai door and the Slack connector (the stable tag was not read from there): step 1 passed. Task 1071 was added with `task_add` on the factory's own tenant at 10:58:48 UTC; Lead's spec card arrived as a new message with its three buttons in the tenant's planning channel at 11:00:22 UTC. Not run: an answer in the thread, later cards as replies, and the failed outbox rows.
+Run 2026-12-04, read by the validation thread through the claude.ai door and the Slack connector (the stable tag was not read from there): step 1 passed. Task 1071 was added with `task_add` on the factory's own tenant at 10:58:48 UTC; Lead's spec card arrived as a new message with its three buttons in the tenant's planning channel at 11:00:22 UTC. The later cards of the task (the second spec card after Edit, "Approved. Builder starts now.", the status card and "Decision needed") are replies in that message's thread (read through the Slack connector, 13:05 UTC). `book.outbox` rows 691 to 698 of the task are all `sent` with no error on `factory-stable-2026-12-04.2` (160b376) (by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read). Not run: an owner's answer written in the thread; the task's decisions were made through the door.
 
 Where: outside
 Status: pending

@@ -6,5 +6,7 @@ Run on a real stack with the `claude` harness: queue a Builder job on a syntheti
 
 The unit tests `TestAgentCanReadTheStandards` (runner, fake harness) and `TestChecklistPathsAreInTheWorker` (repository files and the Dockerfile) cover the logic only.
 
+Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: in part. As uid 20001 in the worker, `/standards/industry/go/style.md` is readable and `touch /standards/x` fails with "Read-only file system". Not seen: the checklist line and the agent's transcript, which need a Go task (the sandbox is not a Go stack).
+
 Where: model
 Status: pending

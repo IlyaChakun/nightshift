@@ -132,8 +132,22 @@ LIMIT 1;
 -- Promotions a person pressed, oldest first, with the repository that deploys them.
 SELECT p.*, t.repo FROM book.promotions p
 JOIN book.tasks t ON t.id = p.task_id
-WHERE p.tenant = @tenant AND p.state = 'promote'
+WHERE p.tenant = @tenant AND p.state = 'promote' AND p.attempts < 3
 ORDER BY p.id;
 
 -- name: FinishPromotion :exec
 UPDATE book.promotions SET state = 'done' WHERE id = @id AND state = 'promote';
+
+-- name: PromotionAttempt :one
+-- A promoted release that could not finish on the platform: one more attempt.
+UPDATE book.promotions SET attempts = attempts + 1 WHERE id = @id RETURNING attempts;
+
+-- name: DeployFailureSeen :one
+-- Whether a task was already opened for this failed deploy.
+SELECT EXISTS (
+    SELECT 1 FROM book.deploy_failures WHERE tenant = @tenant AND environment = @environment AND revision = @revision
+);
+
+-- name: AddDeployFailure :exec
+INSERT INTO book.deploy_failures (tenant, environment, revision, task_id, kind, followup_id)
+VALUES (@tenant, @environment, @revision, @task_id, @kind, @followup_id);

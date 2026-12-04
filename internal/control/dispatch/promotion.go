@@ -41,7 +41,7 @@ func (c *Conductor) PromoteMerge(ctx context.Context, t config.Tenant, repo stri
 	if err != nil {
 		return deploy.ReleaseResult{}, false, err
 	}
-	if err := c.promoted(ctx, t, job, stages, res, nil); err != nil {
+	if err := c.promoted(ctx, t, repo, job, stages, res, nil); err != nil {
 		// The release itself is done and journaled; only the card is missing. The train must not
 		// count a revision that runs as a failed release (review of #641).
 		c.log().ErrorContext(ctx, "promotion card not recorded", "tenant", t.Name, "task", taskID, "waiting", res.Waiting, "error", err)
@@ -84,9 +84,9 @@ func (c *Conductor) runPromotion(ctx context.Context, t config.Tenant, q *bookdb
 		// The environment left tenant.yaml or lost its target since the card: nothing to deploy.
 		res.Failed, res.Detail = p.Environment, "the environment has no deploy target any more"
 	} else if res, err = deploy.PromoteFrom(ctx, job, stages, from, p.Decision.String); err != nil {
-		return err
+		return c.platformFailed(ctx, t, q, p, err)
 	}
-	if err := c.promoted(ctx, t, job, stages, res, &p); err != nil {
+	if err := c.promoted(ctx, t, p.Repo, job, stages, res, &p); err != nil {
 		return err
 	}
 	if err := q.FinishPromotion(ctx, p.ID); err != nil {
@@ -95,13 +95,34 @@ func (c *Conductor) runPromotion(ctx context.Context, t config.Tenant, q *bookdb
 	return nil
 }
 
+// platformFailed counts a promoted release that could not finish on the platform. After
+// platformAttempts the promotion stops and Lead gets a task with the log; until then it runs again
+// on the next pass.
+func (c *Conductor) platformFailed(ctx context.Context, t config.Tenant, q *bookdb.Queries, p bookdb.PromotionsToRunRow, cause error) error {
+	n, err := q.PromotionAttempt(ctx, p.ID)
+	if err != nil {
+		return errors.Join(cause, fmt.Errorf("conductor: count attempt: %w", err))
+	}
+	if n < platformAttempts {
+		return cause
+	}
+	f := deployFailure{Env: p.Environment, Revision: p.Revision, Kind: failurePlatform, Log: cause.Error(), TaskID: p.TaskID}
+	return errors.Join(cause, c.openDeployFailure(ctx, t.Name, p.Repo, f))
+}
+
 // promoted tells the task's thread how far the revision went after a person's promotion (done is
 // that promotion), and posts the card where the way stops for a person.
-func (c *Conductor) promoted(ctx context.Context, t config.Tenant, job deploy.Job, stages []deploy.Stage, res deploy.PromoteResult, done *bookdb.PromotionsToRunRow) error {
+func (c *Conductor) promoted(ctx context.Context, t config.Tenant, repo string, job deploy.Job, stages []deploy.Stage, res deploy.PromoteResult, done *bookdb.PromotionsToRunRow) error {
 	if res.Failed != "" {
-		// The task with the masked log is plan item E4.
 		c.log().WarnContext(ctx, "promotion failed", "tenant", job.Tenant, "task", job.TaskID, "revision", job.Rev,
 			"released", res.Released, "failed", res.Failed, "detail", res.Detail)
+	}
+	if res.Failed != "" && res.Outcome != "" {
+		// A revision that failed its smoke after it took an environment: a task with the log.
+		f := deployFailure{Env: res.Failed, Revision: string(job.Rev), Kind: failureSmoke, Log: res.Detail, TaskID: job.TaskID, Outcome: res.Outcome}
+		if err := c.openDeployFailure(ctx, t.Name, repo, f); err != nil {
+			return err
+		}
 	}
 	q := bookdb.New(c.Pool)
 	task, err := q.GetTask(ctx, job.TaskID)

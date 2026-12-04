@@ -101,6 +101,17 @@ type BookDeployEnvStep struct {
 	FinishedAt  pgtype.Timestamptz
 }
 
+type BookDeployFailure struct {
+	ID          int64
+	Tenant      string
+	Environment string
+	Revision    string
+	TaskID      int64
+	Kind        string
+	FollowupID  int64
+	CreatedAt   pgtype.Timestamptz
+}
+
 type BookDeployStep struct {
 	ID         int64
 	Tenant     string
@@ -276,6 +287,7 @@ type BookPromotion struct {
 	Decision    pgtype.Text
 	CreatedAt   pgtype.Timestamptz
 	DecidedAt   pgtype.Timestamptz
+	Attempts    int32
 }
 
 type BookSetting struct {

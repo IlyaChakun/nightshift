@@ -399,3 +399,32 @@ func TestTheDoorsEditAndRejectASpec(t *testing.T) {
 		t.Fatalf("a Reject of a rejected task: %v", err)
 	}
 }
+
+// Plan item W11e: a tenant-level card (the morning digest) to an inbox tenant was an error of the
+// adapter, so the outbox kept retrying it. It is delivered once and stays one outbox row, which
+// the web UI's channel lists.
+func TestATenantCardReachesAnInboxTenantOnce(t *testing.T) {
+	r, _ := leadRig(t)
+	ctx := t.Context()
+	r.c.Outbox = &outbox.Outbox{
+		Pool: r.c.Pool, Mask: mask.NewMasker(),
+		Senders: map[string]outbox.Sender{outbox.ChatTarget: outbox.ChatSender{"example-solo": inbox.New(r.c.Pool)}},
+	}
+	card := []byte(`{"tenant":"example-solo","kind":"blocker_or_summary","text":"*Morning digest*"}`)
+	for range 2 {
+		if err := r.c.Outbox.Enqueue(ctx, r.q, "example-solo", 0, outbox.ChatTarget, "digest:example-solo:2026-12-04", card); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.c.Outbox.Flush(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := r.q.ListTenantChatCards(ctx, bookdb.ListTenantChatCardsParams{Tenant: "example-solo", MaxRows: 10})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("tenant cards %d (%v), want 1", len(rows), err)
+	}
+	var status string
+	if err := r.c.Pool.QueryRow(ctx, `SELECT status FROM book.outbox WHERE id = $1`, rows[0].ID).Scan(&status); err != nil || status != "sent" {
+		t.Fatalf("the digest is %q (%v), want sent", status, err)
+	}
+}

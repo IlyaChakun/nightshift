@@ -149,8 +149,24 @@ SELECT t.id, t.title, t.state, t.repo, t.updated_at,
         (SELECT max(e.created_at) FROM book.events e
             WHERE e.task_id = t.id AND e.kind IN ('task_created', 'owner_message')),
         (SELECT max(o.created_at) FROM book.outbox o
-            WHERE o.task_id = t.id AND o.target = 'chat')), t.created_at)::timestamptz AS last_at
+            WHERE o.task_id = t.id AND o.target = 'chat')), t.created_at)::timestamptz AS last_at,
+    EXISTS (SELECT 1 FROM book.environment_waiting w
+        WHERE w.task_id = t.id AND w.state = 'waiting')::boolean AS promotion_waits
 FROM book.tasks t
 WHERE t.tenant = @tenant
 ORDER BY last_at DESC, t.id DESC
+LIMIT @max_rows;
+
+-- ChatPromotion is the promotion a card decides, while it waits, is held or runs; no row once it
+-- was superseded or finished. The Chat screen offers its buttons only while it waits, and never for
+-- a production environment.
+-- name: ChatPromotion :one
+SELECT environment, state FROM book.environment_waiting WHERE id = @id AND tenant = @tenant;
+
+-- ListTenantChatCards is the tenant's own chat messages, newest first: cards without a task, such
+-- as the morning digest and the welcome, whatever the chat adapter.
+-- name: ListTenantChatCards :many
+SELECT id, payload, created_at FROM book.outbox
+WHERE tenant = @tenant AND task_id IS NULL AND target = 'chat' AND NOT (payload ? 'slot')
+ORDER BY id DESC
 LIMIT @max_rows;

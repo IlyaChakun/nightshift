@@ -22,6 +22,8 @@ documents(id, tenant_id, kind, source_url, title, body, quoted_at, visibility,
 -- visibility: all | lead_verifier (Builder does not see hidden scenarios)
 ```
 
+**State.** Built: the project memory page, task outcomes, earlier work in prompts, factory lessons, agent notes as unverified documents, search from chat, the terminal and the MCP door. Not built: the indexer of project documents, so no `decision`, `adr`, `prd` or `standard` document is written; the search eval; an embedder. No task is shown to end better for it (`docs/research/factory-value.md`).
+
 **Memory types map to what exists; there is no separate "agent brain".** Working memory is the harness session and its handoff (section 12); facts the owner would otherwise be asked again live on the project memory page (below); episodic memory is the book (`events`, findings, reviews), transcripts in `artifacts` and `task_outcome` documents; semantic memory is ADRs, PRDs, `docs/` and decisions; procedural memory is standards, skills, `AGENTS.md` and `LEARNINGS.md`, changed only by learn through the fix ladder (section 10).
 
 **Scopes.** Factory knowledge and tenant knowledge are separate scopes, each with its own home and writer (section 28).

@@ -22,6 +22,8 @@ flowchart LR
   act -->|"rule metrics"| fnd
 ```
 
+**State.** Built: findings from checks and the Verifier, the protected paths (item 8), the stable instance (item 9) and clustering in `internal/evolution/learn`, which nothing calls. Not built: nightly learn, validation and trial rules, the weekly audit, `/ns feedback`, the counters and reports (items 3 to 7 and 10 to 12; phase 7). The polygon holds one task.
+
 **1. Everything becomes a finding:** source, `rule_id` (or `new`), category (code, design, docs, test, security, process, prompt), severity, evidence, **the layer that caught it** and **the cheapest layer that could have**. A cheap model classifies the owner's review comments and Edits (the owner corrects it with a reaction); `/ns feedback <text>` or 👎 on any factory message also makes a finding.
 
 **2. The key metric is escapes:** a defect caught later than it could have been (by the owner, in production, by Verifier instead of a linter) means shifting a check left. "Could have caught" counts only once the new rule fires on the original commit; until then the escape is `unverified` and out of the metric. Learn aims to reduce escapes and owner comments per task.

@@ -279,6 +279,24 @@ func (q *Queries) ResolveCIFindings(ctx context.Context, arg ResolveCIFindingsPa
 	return err
 }
 
+const resolveConflictFindings = `-- name: ResolveConflictFindings :exec
+UPDATE book.findings SET status = 'fixed'
+WHERE task_id = $1 AND status = 'open' AND rule_id IN ('pr.conflict', 'patch.conflict_markers')
+  AND handoff_job_id IS NOT NULL AND handoff_job_id <= $2
+`
+
+type ResolveConflictFindingsParams struct {
+	TaskID       int64
+	CheckedJobID pgtype.Int8
+}
+
+// A pushed Builder round that a conflict finding (a conflicting pull request, or conflict
+// markers an earlier round left) was handed to resolves it: the push carries no markers.
+func (q *Queries) ResolveConflictFindings(ctx context.Context, arg ResolveConflictFindingsParams) error {
+	_, err := q.db.Exec(ctx, resolveConflictFindings, arg.TaskID, arg.CheckedJobID)
+	return err
+}
+
 const resolveJobFindings = `-- name: ResolveJobFindings :exec
 UPDATE book.findings AS old SET status = 'fixed'
 FROM book.jobs AS source, book.jobs AS checked

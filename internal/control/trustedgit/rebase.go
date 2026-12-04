@@ -183,3 +183,36 @@ func (g *Git) Changes(ctx context.Context, mirror, base, branch string) (paths [
 	}
 	return paths, lines, nil
 }
+
+// BranchChange is what a branch changes since it left the base branch, as a binary-safe patch
+// against their merge base, and the paths that both the branch and the base branch changed
+// since then: where a conflict between them can be. A Builder round that must redo the work on
+// the current base starts from the patch.
+func (g *Git) BranchChange(ctx context.Context, mirror, base, branch string) (patch []byte, both []string, err error) {
+	if !refRe.MatchString(branch) || !gitops.IsBranch(base) {
+		return nil, nil, fmt.Errorf("trustedgit: bad branch %q or base %q", branch, base)
+	}
+	b, br := "refs/heads/"+base, "refs/heads/"+branch
+	out, err := g.RunUntrimmed(ctx, mirror, nil, nil, "diff", "--binary", "--no-ext-diff", "--no-color", b+"..."+br)
+	if err != nil {
+		return nil, nil, err
+	}
+	ours, err := g.Run(ctx, mirror, nil, nil, "diff", "--name-only", "--no-renames", "-z", b+"..."+br)
+	if err != nil {
+		return nil, nil, err
+	}
+	theirs, err := g.Run(ctx, mirror, nil, nil, "diff", "--name-only", "--no-renames", "-z", br+"..."+b)
+	if err != nil {
+		return nil, nil, err
+	}
+	changed := map[string]bool{}
+	for p := range strings.SplitSeq(theirs, "\x00") {
+		changed[p] = p != ""
+	}
+	for p := range strings.SplitSeq(ours, "\x00") {
+		if changed[p] {
+			both = append(both, p)
+		}
+	}
+	return []byte(out), both, nil
+}

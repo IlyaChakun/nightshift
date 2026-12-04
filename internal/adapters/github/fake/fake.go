@@ -67,6 +67,9 @@ type PR struct {
 	Labels    []string
 	Reviewers []string
 	Comments  []string // bodies of the conversation comments, oldest first
+	// Conflicting makes the twin report mergeable_state "dirty", as GitHub does for a head that
+	// conflicts with the base branch.
+	Conflicting bool
 }
 
 type status struct{ Context, State, Description string }
@@ -221,12 +224,26 @@ func mergedBy(p *PR) any {
 	return map[string]string{"login": p.MergedBy}
 }
 
+// mergeableState is GitHub's answer for an open pull request: draft for a draft, as GitHub
+// may answer even when it conflicts, dirty on a conflict, else clean. The mergeable field says
+// whether it conflicts in every case.
+func mergeableState(p *PR) string {
+	switch {
+	case p.Draft:
+		return "draft"
+	case p.Conflicting:
+		return "dirty"
+	}
+	return "clean"
+}
+
 func (s *Server) prDoc(p *PR) map[string]any {
 	return map[string]any{
 		"number": p.Number, "state": p.State, "draft": p.Draft, "merged": p.Merged,
 		"merge_commit_sha": mergeSHA(p), "merged_by": mergedBy(p),
 		"html_url": fmt.Sprintf("https://github.test/%s/pull/%d", p.Repo, p.Number),
 		"node_id":  "PR_" + key(p.Repo, p.Number), "head": map[string]string{"sha": s.head(p)},
+		"mergeable_state": mergeableState(p), "mergeable": !p.Conflicting,
 	}
 }
 
@@ -782,6 +799,16 @@ func (s *Server) SetState(repo string, n int, state string) {
 	defer s.mu.Unlock()
 	if p, ok := s.prs[key(repo, n)]; ok && !p.Merged {
 		p.State = state
+	}
+}
+
+// SetConflicting marks a pull request as conflicting with its base branch, or clears it, as
+// GitHub does after the base branch moved.
+func (s *Server) SetConflicting(repo string, n int, conflicting bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.prs[key(repo, n)]; ok {
+		p.Conflicting = conflicting
 	}
 }
 

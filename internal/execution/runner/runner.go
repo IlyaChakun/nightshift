@@ -478,10 +478,18 @@ func (r *Runner) prepare(ctx context.Context, job jobsapi.Job, attempt string) (
 	} else if err := r.Git.Checkout(ctx, mirror, dest, job.BaseSHA); err != nil {
 		return "", err
 	} else if len(job.StartPatch) > 0 {
-		// The earlier round's work is a head start, not a must: a patch that no longer applies
-		// leaves the round on the base, as before it was kept.
+		// The earlier work is a head start, not a must. A patch made on an older commit merges
+		// three-way, leaving conflict markers for the agent to resolve (a pull request that
+		// conflicts with main, market-brain task 1068); a patch that cannot apply at all leaves
+		// the round on the base, as before it was kept.
 		if err := r.Git.Apply(ctx, dest, job.StartPatch); err != nil {
-			r.log().WarnContext(ctx, "kept work not applied", "task", job.TaskID, "err", err)
+			conflicts, err3 := r.Git.ApplyWithConflicts(ctx, dest, job.StartPatch)
+			switch {
+			case err3 != nil:
+				r.log().WarnContext(ctx, "kept work not applied", "task", job.TaskID, "err", err3)
+			case len(conflicts) > 0:
+				r.log().InfoContext(ctx, "kept work applied with conflicts", "task", job.TaskID, "paths", conflicts)
+			}
 		}
 	}
 	if err := r.prepareTmp(ctx, dest); err != nil {

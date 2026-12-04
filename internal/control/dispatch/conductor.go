@@ -242,10 +242,8 @@ func (c *Conductor) checks(ctx context.Context, t config.Tenant, task bookdb.Boo
 	if err != nil {
 		return fmt.Errorf("conductor: ci of task %d: %w", task.ID, err)
 	}
-	if why := ciNotStarted(res, task, c.now()); why != "" {
-		// A fix to the patch cannot start CI, so Builder gets nothing. The task stays in checks
-		// and moves on by itself once CI reports after the owner's fix.
-		return c.tellCINotStarted(ctx, t, task, why)
+	if done, err := c.noCI(ctx, t, task, res); done || err != nil {
+		return err
 	}
 	switch res.State {
 	case codehost.CIPending:
@@ -279,6 +277,22 @@ func (c *Conductor) checks(ctx context.Context, t config.Tenant, task bookdb.Boo
 		}
 	}
 	return err
+}
+
+// noCI handles a head whose CI cannot decide: a pull request that conflicts with the base gets
+// no pull_request CI, and any result of other checks on it is moot, so it goes back to Builder;
+// CI the code host refused or never started is the owner's to fix. done is true when the step
+// is over for this tick.
+func (c *Conductor) noCI(ctx context.Context, t config.Tenant, task bookdb.BookTask, res codehost.CIResult) (done bool, err error) {
+	if back, err := c.backOnConflict(ctx, t, task); back || err != nil {
+		return true, err
+	}
+	if why := ciNotStarted(res, task, c.now()); why != "" {
+		// A fix to the patch cannot start CI, so Builder gets nothing. The task stays in checks
+		// and moves on by itself once CI reports after the owner's fix.
+		return true, c.tellCINotStarted(ctx, t, task, why)
+	}
+	return false, nil
 }
 
 // prNumber is the pull request of the task, zero when none was opened yet.

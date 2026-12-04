@@ -174,6 +174,25 @@ func (g *Git) Apply(ctx context.Context, dir string, patch []byte) error {
 	return err
 }
 
+// ApplyWithConflicts applies the patch with a three-way merge, for a patch made on an older
+// commit of the same history. Where both sides changed the same lines git leaves conflict
+// markers in the file, and conflicts lists those paths; the call still succeeds, so an agent
+// can resolve them. An error means nothing could be applied.
+func (g *Git) ApplyWithConflicts(ctx context.Context, dir string, patch []byte) (conflicts []string, err error) {
+	_, applyErr := g.run(ctx, dir, patch, nil, "apply", "--3way", "--whitespace=nowarn", "-")
+	if applyErr == nil {
+		return nil, nil
+	}
+	out, err := g.run(ctx, dir, nil, nil, "diff", "--name-only", "--diff-filter=U", "-z")
+	if err != nil || out == "" {
+		return nil, applyErr
+	}
+	for p := range strings.SplitSeq(strings.TrimRight(out, "\x00"), "\x00") {
+		conflicts = append(conflicts, p)
+	}
+	return conflicts, nil
+}
+
 // shellQuote makes s one word of the shell command git runs for --upload-pack.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"

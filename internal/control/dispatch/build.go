@@ -145,6 +145,9 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 		}
 		return c.escalate(ctx, t, task, job, flow.Escalate, "Builder is blocked: "+res.BlockedReason)
 	}
+	if err := c.flagMarkers(ctx, task, job); err != nil {
+		return err
+	}
 	found, err := q.ListJobFindings(ctx, pgtype.Int8{Int64: job.ID, Valid: true})
 	if err != nil {
 		return fmt.Errorf("conductor: %w", err)
@@ -197,7 +200,12 @@ func (c *Conductor) consume(ctx context.Context, t config.Tenant, task bookdb.Bo
 	// Move first: a crash between the two leaves the job unconsumed, and checks() consumes it
 	// before it sends the task back, so the old patch is never applied twice.
 	if err = c.moveWithFindingUpdates(ctx, t, task, flow.PROpened, head, func(q *bookdb.Queries) error {
-		return q.ResolveJobFindings(ctx, bookdb.ResolveJobFindingsParams{TaskID: task.ID, CheckedJobID: job.ID})
+		if err := q.ResolveJobFindings(ctx, bookdb.ResolveJobFindingsParams{TaskID: task.ID, CheckedJobID: job.ID}); err != nil {
+			return err
+		}
+		// The push put the branch on the job's base: a conflict found on the old head is gone,
+		// and the code host decides again on the new one.
+		return q.ResolveConflictFindings(ctx, bookdb.ResolveConflictFindingsParams{TaskID: task.ID, CheckedJobID: pgtype.Int8{Int64: job.ID, Valid: true}})
 	}); err != nil {
 		return err
 	}
@@ -602,7 +610,12 @@ func (c *Conductor) enqueueBuilder(ctx context.Context, task bookdb.BookTask) er
 	}
 	spec, request, handoff := c.specOf(ctx, task), c.requestOf(ctx, task), c.handoffOf(ctx, task, "builder")
 	prior := c.earlierWork(ctx, task, search.ReaderBuilder, c.goalOf(ctx, task), spec)
-	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + c.startFromKept(ctx, mirror, task, &job) + prior.text
+	// After a conflict the round moves onto the current base and carries the work itself.
+	start := c.conflictStart(ctx, mirror, task, base, &job)
+	if start == "" {
+		start = c.startFromKept(ctx, mirror, task, &job)
+	}
+	suffix := c.docsNote(ctx, task) + c.memoryNote(ctx, task.Tenant) + start + prior.text
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
 		canEnqueue, err := lockRoleForEnqueue(ctx, q, task, "builder")

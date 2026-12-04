@@ -66,3 +66,10 @@ RETURNING id;
 
 -- name: ListNotes :many
 SELECT * FROM book.notes WHERE tenant = @tenant AND status = @status ORDER BY id;
+
+-- name: ResolveConflictFindings :exec
+-- A pushed Builder round that a conflict finding (a conflicting pull request, or conflict
+-- markers an earlier round left) was handed to resolves it: the push carries no markers.
+UPDATE book.findings SET status = 'fixed'
+WHERE task_id = @task_id AND status = 'open' AND rule_id IN ('pr.conflict', 'patch.conflict_markers')
+  AND handoff_job_id IS NOT NULL AND handoff_job_id <= @checked_job_id;

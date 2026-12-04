@@ -2,6 +2,7 @@ package webdoor_test
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -156,6 +157,20 @@ func TestGuardsRefuse(t *testing.T) {
 	}
 	if len(f.calls) != 0 {
 		t.Errorf("a refused request reached the doors: %v", f.calls)
+	}
+}
+
+// Over TLS the session cookie is Secure; on the loopback page's plain HTTP it cannot be (Safari).
+func TestCookieIsSecureOverTLS(t *testing.T) {
+	h, _ := newDoor(t)
+	r := req("POST", "/door/v1/session", `{"token":"`+token+`"}`)
+	r.TLS = &tls.ConnectionState{}
+	w := serve(h, r)
+	if c := w.Result().Cookies(); len(c) != 1 || !c[0].Secure {
+		t.Errorf("cookies over TLS %+v, want one Secure cookie", c)
+	}
+	if c := signIn(t, h); c.Secure {
+		t.Error("a Secure cookie over plain HTTP would be dropped by Safari")
 	}
 }
 

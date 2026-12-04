@@ -134,7 +134,7 @@ func TestConfigValidateEnvironments(t *testing.T) {
 			t.Fatal(err)
 		}
 		doc := "name: example-solo\nstack: [go]\ninstructions: [AGENTS.md]\nskills: [.nightshift/skills/]\nverify: make verify\n" +
-			"capabilities: { merge_train: true }\nblast_radius: .nightshift/blast-radius.yaml\n" + envs
+			"capabilities: { merge_train: true" + legacy(envs) + " }\nblast_radius: .nightshift/blast-radius.yaml\n" + envs
 		if err := os.WriteFile(filepath.Join(dir, ".nightshift/project.yaml"), []byte(doc), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -144,8 +144,8 @@ func TestConfigValidateEnvironments(t *testing.T) {
 		name, envs, wantOut string
 		wantCode            int
 	}{
-		{"a target per listed environment", "environments: { local: { release: ./l.sh }, prod: { release: ./p.sh } }\n", "ok: ", exitOK},
-		{"an environment without a target warns", "environments: { local: { release: ./l.sh } }\n", `warning: .nightshift/project.yaml: environment "prod" has no deploy target`, exitOK},
+		{"the legacy release goes to the first environment", "", `warning: .nightshift/project.yaml: environment "prod" has no deploy target`, exitOK},
+		{"targets under environments wait for promotion", "environments: { local: { release: ./l.sh }, prod: { release: ./p.sh } }\n", "not deployed until promotion is built (plan item E3)", exitFailure},
 		{"an environment the tenant does not list", "environments: { staging: { release: ./s.sh } }\n", `environment "staging": tenant example-solo does not list it`, exitFailure},
 		{"a host the tenant did not allow", "environments: { local: { release: ./l.sh, hosts: [db.example.test] } }\n", "host db.example.test is not in the tenant's list", exitFailure},
 	}
@@ -162,4 +162,12 @@ func TestConfigValidateEnvironments(t *testing.T) {
 			}
 		})
 	}
+}
+
+// legacy keeps the release in capabilities when a case gives no environments.
+func legacy(envs string) string {
+	if envs == "" {
+		return ", release: ./r.sh"
+	}
+	return ""
 }

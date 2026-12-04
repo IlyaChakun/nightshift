@@ -75,6 +75,9 @@ func ValidateProject(repo fs.FS, v *config.Validator, packs []string, tenant str
 			}
 		}
 	}
+	if config.HasEnvironmentTargets(doc) {
+		out = append(out, Problem{File: file, Message: flatten(config.ErrTargetsNotDeployed)})
+	}
 	out = append(out, blastRadius(repo, v, p.BlastRadius)...)
 	slices.SortFunc(out, func(a, b Problem) int { return strings.Compare(a.String(), b.String()) })
 	return out
@@ -113,17 +116,18 @@ func flatten(err error) string {
 // against the tenant's environments (design section 17, "Environments and promotion"): every
 // error is a reference the project may not make. An environment without a target is a warning:
 // promotion stops before it until the project adds its recipe.
-func ValidateEnvironments(repo fs.FS, t config.Tenant) []Problem {
+// A file that is missing or fails its schema is ValidateProject's to report; here it gives none.
+func ValidateEnvironments(repo fs.FS, v *config.Validator, t config.Tenant) []Problem {
 	const file = ".nightshift/project.yaml"
 	doc, err := fs.ReadFile(repo, file)
-	if err != nil {
-		return []Problem{{File: file, Message: "the file is missing"}}
+	if err != nil || v.ValidateYAML(config.KindProject, doc) != nil {
+		return nil
 	}
 	stages, err := config.Stages(t, doc)
 	if err != nil {
 		var out []Problem
 		for line := range strings.SplitSeq(err.Error(), "\n") {
-			out = append(out, Problem{File: file, Message: line})
+			out = append(out, Problem{File: file, Message: strings.Join(strings.Fields(line), " ")})
 		}
 		return out
 	}

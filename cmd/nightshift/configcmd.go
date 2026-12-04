@@ -87,8 +87,8 @@ func validateCheckout(repoDir, stacksDir, tenant string, tenantCfg *config.Tenan
 		return []onboard.Problem{{File: repoDir + "/.nightshift/stacks", Message: flatten(err)}}
 	}
 	problems := onboard.ValidateProject(repo, v, packs, tenant)
-	if tenantCfg != nil && !onboard.HasErrors(problems) {
-		problems = append(problems, onboard.ValidateEnvironments(repo, *tenantCfg)...)
+	if tenantCfg != nil {
+		problems = append(problems, onboard.ValidateEnvironments(repo, v, *tenantCfg)...)
 	}
 	return problems
 }

@@ -114,6 +114,20 @@ func outside(env, what string, used, allowed []string) []error {
 	return errs
 }
 
+// ErrTargetsNotDeployed means a project gives its deploy targets under `environments`, which
+// the conductor does not deploy yet (plan item E3 in docs/plan/environments/README.md): until
+// then such a project keeps its release in `capabilities.release`, which goes to the tenant's
+// first environment.
+var ErrTargetsNotDeployed = errors.New("config: deploy targets under environments are not deployed until promotion is built (plan item E3); keep the release in capabilities.release")
+
+// HasEnvironmentTargets reports whether a project.yaml gives targets under `environments`.
+func HasEnvironmentTargets(project []byte) bool {
+	var doc struct {
+		Environments map[string]yaml.Node `yaml:"environments"`
+	}
+	return yaml.Unmarshal(project, &doc) == nil && len(doc.Environments) > 0
+}
+
 // environmentErrors checks what the schema cannot: environment names are unique in a tenant.
 func (t Tenant) environmentErrors() []error {
 	var errs []error

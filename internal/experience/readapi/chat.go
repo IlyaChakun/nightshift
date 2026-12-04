@@ -3,12 +3,14 @@ package readapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
@@ -53,7 +55,8 @@ type ChatEntry struct {
 }
 
 // ChatCard is a card's kind and buttons; Waiting marks the one card the owner owes an answer to,
-// Decided a card with buttons that no longer waits.
+// Decided a card with buttons that no longer waits (a newer card came, the owner wrote, or the task
+// ended), which is not always a press of one of its buttons.
 type ChatCard struct {
 	Kind    string       `json:"kind"`
 	Version int          `json:"version"`
@@ -101,8 +104,11 @@ func (b *Book) ChatThread(ctx context.Context, tenant string, id int64, after ti
 		return ChatThreadView{}, err
 	}
 	task, err := bookdb.New(b.Pool).GetTask(ctx, id)
-	if err != nil || task.Tenant != tenant {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && task.Tenant != tenant) {
 		return ChatThreadView{}, ErrNotFound
+	}
+	if err != nil {
+		return ChatThreadView{}, fmt.Errorf("readapi: thread: %w", err)
 	}
 	v, err := b.Task(ctx, tenant, id)
 	if err != nil {

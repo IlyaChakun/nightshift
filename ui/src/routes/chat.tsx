@@ -17,7 +17,7 @@ export function Chat() {
   const { task } = useSearch({ from: "/t/$tenant/chat" });
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [signedOut, setSignedOut] = useState<null | (() => Promise<void>)>(null);
+  const [signedOut, setSignedOut] = useState(false);
   const channel = $api.useQuery(
     "get",
     "/api/v1/tenants/{tenant}/chat",
@@ -28,17 +28,19 @@ export function Chat() {
   );
   const refresh = () => client.invalidateQueries();
 
-  // run sends one write; a 401 keeps it and asks for the sign-in, then sends it again.
+  // run sends one write. A 401 shows the sign-in and fails the write with a note, so the composer
+  // keeps the text and the owner sends it again once signed in.
   const run = async (write: () => Promise<void>) => {
     try {
       await write();
-      await refresh();
     } catch (e) {
       if (e instanceof DoorError && e.status === 401) {
-        setSignedOut(() => write);
-        return;
+        setSignedOut(true);
+        throw new DoorError(401, "Sign in above, then send it again.");
       }
       throw e;
+    } finally {
+      await refresh();
     }
   };
 
@@ -56,15 +58,7 @@ export function Chat() {
         Chat · {tenant}
       </Heading>
       <Text className="muted">Give Lead a task and follow each task's conversation.</Text>
-      {signedOut && (
-        <SignInCard
-          onDone={async () => {
-            const again = signedOut;
-            setSignedOut(null);
-            await run(again);
-          }}
-        />
-      )}
+      {signedOut && <SignInCard onDone={() => setSignedOut(false)} />}
       <Grid columns={{ initial: "1", md: "300px 1fr" }} gap="4">
         <section aria-labelledby="threads">
           <Heading as="h2" id="threads" size="4" mb="2">
@@ -89,7 +83,11 @@ export function Chat() {
                 </Link>
                 <Flex gap="2" align="center" wrap="wrap">
                   <StateBadge state={th.task.state} />
-                  {th.waiting && <Badge color="amber" highContrast>waits for you</Badge>}
+                  {th.waiting && (
+                    <Badge color="amber" highContrast>
+                      waits for you
+                    </Badge>
+                  )}
                   <Text size="1" className="muted">
                     {ago(th.last)}
                   </Text>
@@ -175,18 +173,23 @@ function Message({ e }: { e: Entry }) {
       <Digest text={e.text} />
       {e.card?.waiting && e.card.buttons.length > 0 && (
         <Text as="p" size="1">
-          <Badge color="amber" highContrast>waits for you</Badge> {e.card.buttons.map((b) => b.label).join(", ")}: answer
-          it in chat, the terminal or the MCP door.
+          <Badge color="amber" highContrast>
+            waits for you
+          </Badge>{" "}
+          {e.card.buttons.map((b) => b.label).join(", ")}: answer it in chat, the terminal or the MCP door.
         </Text>
       )}
       {e.card?.waiting && e.card.buttons.length === 0 && (
         <Text as="p" size="1">
-          <Badge color="amber" highContrast>waits for you</Badge> Lead asks: reply below.
+          <Badge color="amber" highContrast>
+            waits for you
+          </Badge>{" "}
+          Lead asks: reply below.
         </Text>
       )}
       {e.card?.decided && (
         <Text as="p" size="1" className="muted">
-          Decided.
+          No longer waits.
         </Text>
       )}
     </li>
@@ -241,14 +244,14 @@ function Composer({
   );
 }
 
-function SignInCard({ onDone }: { onDone: () => Promise<void> }) {
+function SignInCard({ onDone }: { onDone: () => void }) {
   const [token, setToken] = useState("");
   const [refused, setRefused] = useState("");
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     try {
       await signIn(token.trim());
-      await onDone();
+      onDone();
     } catch (e) {
       setRefused(e instanceof DoorError && e.status === 401 ? "That token is wrong." : String(e));
     }
@@ -257,8 +260,8 @@ function SignInCard({ onDone }: { onDone: () => Promise<void> }) {
     <Card>
       <form onSubmit={submit} aria-label="Sign in to write">
         <Text as="p" size="2" mb="2">
-          Sign in to write: paste the door token from <code>deploy/secrets/ui_door_token</code>. It is asked
-          once per browser session.
+          Sign in to write: paste the door token from <code>deploy/secrets/ui_door_token</code>. The sign-in
+          lasts 12 hours or until Nightshift restarts.
         </Text>
         <Flex gap="3" align="center" wrap="wrap">
           <TextField.Root

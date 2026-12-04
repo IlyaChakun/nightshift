@@ -49,7 +49,9 @@ test("Chat shows a tenant's tasks as threads and a task's conversation", async (
   expect(wide, "the page scrolls sideways").toBe(false);
 });
 
-test("Chat asks for the door token once, then adds the task and opens its thread", async ({ page }) => {
+test("Chat asks for the door token, keeps the text, then adds the task and opens its thread", async ({
+  page,
+}) => {
   await serveFixtures(page);
   let signedIn = false;
   const sent = await serveDoor(page, (path) => {
@@ -65,7 +67,11 @@ test("Chat asks for the door token once, then adds the task and opens its thread
   await page.getByRole("textbox", { name: "New task for Lead" }).fill("Add a health page");
   await page.getByRole("button", { name: "Send to Lead" }).click();
   await page.getByLabel("Door token").fill("door-token-from-secrets");
+  await expect(page.getByRole("alert")).toHaveText("Sign in above, then send it again.");
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByLabel("Door token")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "New task for Lead" })).toHaveValue("Add a health page");
+  await page.getByRole("button", { name: "Send to Lead" }).click();
   await expect(page).toHaveURL(/\/t\/example-solo\/chat\?task=7$/);
   await page.getByRole("textbox", { name: "Reply to Lead" }).fill("Yes, with the database");
   await page.getByRole("button", { name: "Reply" }).click();

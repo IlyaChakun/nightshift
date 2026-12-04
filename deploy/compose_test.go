@@ -601,6 +601,7 @@ func TestUIProxyPassesOnlyGet(t *testing.T) {
 	text := string(conf)
 	for _, want := range []string{
 		`if ($wrong_method) { return 405; }`,
+		`if ($host !~ ^(127\.0\.0\.1|localhost|\[::1\])$) { return 421; }`,
 		`default 1;`,
 		`"~^(GET|HEAD) " 0;`,
 		`"~^POST /door/" 0;`,

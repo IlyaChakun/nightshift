@@ -98,19 +98,26 @@ func (d *Doors) Inbox(ctx context.Context, t config.Tenant) ([]Pending, error) {
 }
 
 // pendingCard is the task's newest card when it asks something and no owner message came after it.
+// A status line (a card with a slot) is skipped: it only reports the step, and one queued after a
+// question or a Decision needed card must not hide it (review of W11a, 2026-12-04).
 func pendingCard(task bookdb.BookTask, events []bookdb.BookEvent, cards []bookdb.ListTaskChatCardsRow) (Pending, bool) {
-	if len(cards) == 0 {
+	var c chatapi.Card
+	var last bookdb.ListTaskChatCardsRow
+	found := false
+	for _, row := range slices.Backward(cards) {
+		c = chatapi.Card{}
+		if json.Unmarshal(row.Payload, &c) == nil && c.Slot == "" {
+			last, found = row, true
+			break
+		}
+	}
+	if !found {
 		return Pending{}, false
 	}
-	last := cards[len(cards)-1]
 	for _, e := range slices.Backward(events) {
 		if e.Kind == "owner_message" && e.CreatedAt.Time.After(last.CreatedAt.Time) {
 			return Pending{}, false
 		}
-	}
-	var c chatapi.Card
-	if json.Unmarshal(last.Payload, &c) != nil {
-		return Pending{}, false
 	}
 	asks := len(c.Buttons) > 0 || c.Kind == chatapi.CardQuestion || c.Kind == chatapi.CardDecisionNeeded
 	if !asks {

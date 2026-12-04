@@ -1,0 +1,5 @@
+# Briefs Builder on this repository (docs/runbook/projects.md, "To brief one role for a project").
+instructions:
+  - .nightshift/roles/repo-skills.md
+  - internal/AGENTS.md
+  - docs/AGENTS.md

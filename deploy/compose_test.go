@@ -464,12 +464,13 @@ func TestWorkerStopGraceCoversDelivery(t *testing.T) {
 	}
 }
 
-// TestWorkerHasAnInit: the worker's own process does not reap children it did not start. An agent
-// or a project's tests leave orphans (hundreds of `git` from one `go test ./...` of this
-// repository), which stay zombies under a PID 1 that never waits for them and count against the
-// pids limit: after three check runs every fork failed with EAGAIN (task 1071, 2026-12-04). The
-// engine's init reaps them and passes signals on.
-func TestWorkerHasAnInit(t *testing.T) {
+// TestServicesThatRunOtherPeoplesProcessesHaveAnInit: the worker's own process does not reap
+// children it did not start. An agent or a project's tests leave orphans (hundreds of `git` from
+// one `go test ./...` of this repository), which stay zombies under a PID 1 that never waits for
+// them and count against the pids limit: the third check run of task 1071 (2026-12-04) could not
+// fork any more (EAGAIN). The engine's init reaps them and passes signals on. `toolchain` runs
+// installers as the agent user under the same binary.
+func TestServicesThatRunOtherPeoplesProcessesHaveAnInit(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("docker-compose.yml")
 	if err != nil {
@@ -483,8 +484,10 @@ func TestWorkerHasAnInit(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &c); err != nil {
 		t.Fatal(err)
 	}
-	if !c.Services["worker"].Init {
-		t.Error("the worker service needs init: true, or orphaned processes stay zombies and use up its pids limit")
+	for _, name := range []string{"worker", "toolchain"} {
+		if !c.Services[name].Init {
+			t.Errorf("service %s needs init: true, or orphaned processes stay zombies and use up its pids limit", name)
+		}
 	}
 }
 

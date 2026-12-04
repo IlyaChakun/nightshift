@@ -150,6 +150,7 @@ services:
 
   toolchain:                                # installs the toolchain a project pins, before the agent starts (ADR 0010); the worker calls it, the agent has no way to the tool hosts
     build: { context: .., target: worker }
+    init: true                              # reaps what an install leaves behind, as on the worker
     read_only: true
     cap_drop: [ALL]
     cap_add: [SETUID, SETGID]               # mise runs as uid 20001, the token stays with root

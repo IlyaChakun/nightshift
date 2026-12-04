@@ -276,3 +276,41 @@ func TestDoctorWarnsOnAnUnlistedHowWeWork(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// Each environment's target is checked against the tenant's list and the checkout (plan item E6).
+func TestDoctorChecksEachEnvironmentTarget(t *testing.T) {
+	t.Parallel()
+	project := validProject + `environments:
+  staging:
+    release: { kind: compose-local, file: ./deploy/staging.yml }
+  production:
+    release: { kind: compose-local, file: deploy/missing.yml }
+    smoke: tools/smoke.sh
+`
+	repo := fstest.MapFS{".nightshift/project.yaml": file(project), ".nightshift/blast-radius.yaml": file(blastRules), "deploy/staging.yml": file("x")}
+	d := doctor(repo, "", "", "chat-app")
+	d.Tenant.Name = "demo"
+	d.Tenant.Environments = []config.Environment{
+		{Name: "local", Promote: config.PromoteAuto}, {Name: "staging", Promote: config.PromoteAuto},
+		{Name: "production", Promote: config.PromoteButton, Production: true},
+	}
+	rs := d.Run()
+	for name, want := range map[string]onboard.Status{"environment local": onboard.Warn, "environment staging": onboard.Warn, "environment production": onboard.Fail} {
+		if r, ok := byName(rs, name); !ok || r.Status != want {
+			t.Errorf("%s: want %s, got %+v", name, want, r)
+		}
+	}
+	if r, _ := byName(rs, "environment production"); !strings.Contains(r.Detail, "deploy/missing.yml") {
+		t.Errorf("the missing recipe is not named: %+v", r)
+	}
+
+	d.Tenant.Environments = d.Tenant.Environments[:2]
+	if r, ok := byName(d.Run(), "environments"); !ok || r.Status != onboard.Fail || !strings.Contains(r.Detail, "production") {
+		t.Errorf("a target for an environment the tenant does not list passed: %+v", r)
+	}
+
+	repo[".nightshift/project.yaml"] = file(validProject + "environments:\n  staging:\n    release: ./tools/release.sh\n    smoke: ./tools/smoke.sh\n")
+	if r, _ := byName(d.Run(), "environment staging"); r.Status != onboard.OK {
+		t.Errorf("a complete target: %+v", r)
+	}
+}

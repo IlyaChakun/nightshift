@@ -3,6 +3,7 @@ package onboard
 import (
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
@@ -67,10 +68,54 @@ func (d Doctor) Run() []Result {
 	out = append(out, d.tools(project, ok)...)
 	if ok {
 		out = append(out, d.ci(project))
+		out = append(out, d.environments()...)
 	}
 	out = append(out, d.secrets()...)
 	out = append(out, d.privateFiles()...)
 	return append(out, d.readiness(project)...)
+}
+
+// environments checks each deploy target against the tenant's environments: a target for an
+// environment the tenant does not list, or a secret name or host outside its list, fails; so does
+// a compose recipe that is not in the checkout. An environment without a target, a production one
+// without a rollback, or one without a smoke check is a warning (ADR 0037, plan item E6).
+func (d Doctor) environments() []Result {
+	doc, err := fs.ReadFile(d.Repo, ".nightshift/project.yaml")
+	if err != nil {
+		return nil // project() already failed on it
+	}
+	stages, err := config.Stages(d.Tenant, doc)
+	if err != nil {
+		return []Result{{"environments", Fail, err.Error(), "list the environment, secret name or host in tenant.yaml (the owner's layer), or remove it from project.yaml"}}
+	}
+	out := make([]Result, 0, len(stages))
+	for _, st := range stages {
+		out = append(out, d.target(st))
+	}
+	return out
+}
+
+func (d Doctor) target(st config.Stage) Result {
+	name := "environment " + st.Name
+	tg := st.Target
+	if tg == nil {
+		return Result{name, Warn, "project.yaml has no deploy target for it: promotion stops before it", "add `environments." + st.Name + "` to project.yaml as a task (Lead skill add-environment)"}
+	}
+	var missing []string
+	for _, c := range []*config.Capability{tg.Release, tg.Rollback, tg.Smoke} {
+		if c != nil && c.File != "" && !exists(d.Repo, path.Clean(c.File)) {
+			missing = append(missing, c.File)
+		}
+	}
+	switch {
+	case len(missing) > 0:
+		return Result{name, Fail, "the recipe is not in the checkout: " + strings.Join(missing, ", "), "commit the recipe, or fix its path in project.yaml"}
+	case tg.Smoke == nil:
+		return Result{name, Warn, "no smoke check: a deploy that does not work is reported as released", "add `smoke` to the target: a command that checks the health of the deployed service"}
+	case st.Production && tg.Rollback == nil:
+		return Result{name, Warn, "a production environment without a rollback: a failed smoke leaves the failed revision running", "add `rollback` to the target"}
+	}
+	return Result{Name: name, Status: OK, Detail: "target and recipe found"}
 }
 
 // privateLooking are files that usually hold one person's local context or secrets; in a public

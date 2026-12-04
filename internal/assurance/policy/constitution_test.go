@@ -177,6 +177,34 @@ func TestProjectExecuted(t *testing.T) {
 
 // Odd but schema-near shapes must neither panic nor drop what is clear: a dotted name is a name,
 // a preview that is not an object names nothing, `./` prefixes are removed.
+// A deploy target under `environments.<name>` runs with the deployer's rights like a capability
+// does: its scripts are guarded from the Builder and its recipe is critical (plan item E6).
+func TestProjectExecutedCoversEnvironmentTargets(t *testing.T) {
+	t.Parallel()
+	doc := `verify: go test ./...
+environments:
+  staging:
+    release: { kind: compose-local, file: deploy/staging.yml }
+    smoke: ./tools/smoke-staging.sh
+  production:
+    release: "bash tools/release.sh prod"
+    rollback: tools/rollback-prod
+`
+	got, err := policy.ProjectExecuted(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"deploy/staging.yml", "tools/smoke-staging.sh", "tools/release.sh", "tools/rollback-prod"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("%s is missing from %v", want, got)
+		}
+	}
+	guard := policy.ProjectGuard(func(context.Context, string, string, string) (string, bool, error) { return doc, true, nil })
+	if err := guard(t.Context(), "m", "base", []string{"tools/release.sh"}); err == nil {
+		t.Error("an environment's release script was not protected from the Builder")
+	}
+}
+
 func TestProjectExecutedOddShapes(t *testing.T) {
 	t.Parallel()
 	got, err := policy.ProjectExecuted("capabilities:\n  preview: null\n  smoke: { kind: compose-local, file: ./deploy/smoke..yml }\n  release: [a, b]\n  rollback: { up: 3, down: [x] }\n")

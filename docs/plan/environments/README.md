@@ -6,9 +6,9 @@ Done when: on the owner's Mac a real tenant with one `local` environment gets a 
 
 ## Status
 
-- State: proposed. Nothing is built; the owner has not agreed to start (`docs/decisions.md`, question 26).
+- State: open for stage 1 (owner, 2026-12-04, `docs/decisions.md`, "Taken"); stage 2 is proposed. Nothing is built.
 - Built before this stream and reused: the `Deployer` interface, `compose-local`, the deployer service, the deploy step journal, the automatic rollback and revert, the production button (phase 6).
-- Next: E1, after the owner's answer.
+- Next: E1.
 - Not verified: whether the first real tenant declares a release target today; its repository was not read.
 
 ## Rules for this stream

@@ -404,3 +404,55 @@ func TestBookRulesAndTools(t *testing.T) {
 		t.Errorf("tools %+v", tl)
 	}
 }
+
+// T3: what runs where comes from the book through the SELECT-only role and its views: after a
+// rollback the revision that held runs, a person's promotion shows as "person" with no id, the
+// platform output is not read, a waiting revision is shown, and the tables themselves stay closed
+// to the role (plan item E5).
+func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	ro := readOnlyPool(t, db)
+	q := bookdb.New(svc)
+	task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add CSV export"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b2, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	if _, err := svc.Exec(ctx, `INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at) VALUES
+		('example-solo', 'local', $1, $2, NULL, 'auto', 'released', '', now()),
+		('example-solo', 'pilot', $1, $2, NULL, 'button:U0PERSON1', 'released', '', now()),
+		('example-solo', 'local', $1, $3, $2, 'auto', 'released', '', now()),
+		('example-solo', 'pilot', $1, $3, $2, 'button:U0PERSON1', 'rolled_back', 'token sk-ant-leak', now())`, task.ID, a, b2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `INSERT INTO book.promotions (tenant, environment, task_id, revision) VALUES ('example-solo', 'prod', $1, $2)`, task.ID, c); err != nil {
+		t.Fatal(err)
+	}
+	tenant := config.Tenant{Name: "example-solo", Environments: []config.Environment{{Name: "local", Promote: "auto"}, {Name: "pilot", Promote: "button"}, {Name: "prod", Promote: "button", Production: true}}}
+	b := &readapi.Book{Pool: ro, Config: map[string]config.Tenant{"example-solo": tenant}, Mask: mask.NewMasker()}
+	got, err := b.Environments(ctx, "example-solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Environments) != 3 {
+		t.Fatalf("environments %+v", got.Environments)
+	}
+	local, pilot, prod := got.Environments[0], got.Environments[1], got.Environments[2]
+	if local.Name != "local" || local.Live == nil || local.Live.Revision != "bbbbbbb" || local.Before != "aaaaaaa" || local.Live.PromotedBy != "auto" || local.Live.Task == nil || local.Live.Task.Title != "Add CSV export" {
+		t.Errorf("local %+v live %+v", local, local.Live)
+	}
+	if pilot.Live == nil || pilot.Live.Revision != "aaaaaaa" || pilot.Live.PromotedBy != "person" || pilot.LastSmoke == nil || pilot.LastSmoke.Result != "rolled_back" {
+		t.Errorf("after the rollback pilot shows %+v live %+v smoke %+v", pilot, pilot.Live, pilot.LastSmoke)
+	}
+	if prod.Live != nil || !prod.Production || prod.Waiting == nil || prod.Waiting.Revision != "ccccccc" {
+		t.Errorf("prod %+v waiting %+v", prod, prod.Waiting)
+	}
+	if _, err := ro.Exec(ctx, `SELECT decision FROM book.deployments`); err == nil {
+		t.Error("the read-only role reads the deployments table, with a person's id and the platform output")
+	}
+	if _, err := b.Environments(ctx, "nobody"); err == nil {
+		t.Error("an unknown tenant is not a 404")
+	}
+}

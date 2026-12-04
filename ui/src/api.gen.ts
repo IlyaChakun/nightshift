@@ -259,6 +259,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{tenant}/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What runs where, each environment's live revision, since when, who promoted it, the revision before, the last smoke and a revision waiting for a person */
+        get: operations["getEnvironments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -581,6 +598,31 @@ export interface components {
                 rule: string;
                 findings: number;
             }[];
+        };
+        Environments: {
+            environments: {
+                name: string;
+                /** @enum {string} */
+                promote?: "auto" | "button";
+                production: boolean;
+                live?: components["schemas"]["Deployed"];
+                before?: string;
+                last_smoke?: {
+                    /** @enum {string} */
+                    result: "passed" | "rolled_back" | "failed";
+                    /** Format: date-time */
+                    at: string;
+                };
+                waiting?: components["schemas"]["Deployed"];
+            }[];
+        };
+        Deployed: {
+            revision: string;
+            task?: components["schemas"]["TaskRef"];
+            /** Format: date-time */
+            since: string;
+            /** @enum {string} */
+            promoted_by?: "auto" | "person";
         };
         Tools: {
             tools: {
@@ -981,6 +1023,30 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    getEnvironments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environments"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
 }

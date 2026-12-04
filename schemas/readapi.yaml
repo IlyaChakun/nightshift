@@ -152,6 +152,16 @@ paths:
       responses:
         "200": { description: Tools, content: { application/json: { schema: { $ref: "#/components/schemas/Tools" } } } }
         "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/tenants/{tenant}/environments:
+    get:
+      operationId: getEnvironments
+      summary: What runs where, each environment's live revision, since when, who promoted it, the revision before, the last smoke and a revision waiting for a person
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Environments, content: { application/json: { schema: { $ref: "#/components/schemas/Environments" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -622,6 +632,40 @@ components:
             properties:
               rule: { type: string }
               findings: { type: integer }
+    Environments:
+      type: object
+      additionalProperties: false
+      required: [environments]
+      properties:
+        environments:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, production]
+            properties:
+              name: { type: string }
+              promote: { type: string, enum: [auto, button] }
+              production: { type: boolean }
+              live: { $ref: "#/components/schemas/Deployed" }
+              before: { type: string }
+              last_smoke:
+                type: object
+                additionalProperties: false
+                required: [result, at]
+                properties:
+                  result: { type: string, enum: [passed, rolled_back, failed] }
+                  at: { type: string, format: date-time }
+              waiting: { $ref: "#/components/schemas/Deployed" }
+    Deployed:
+      type: object
+      additionalProperties: false
+      required: [revision, since]
+      properties:
+        revision: { type: string }
+        task: { $ref: "#/components/schemas/TaskRef" }
+        since: { type: string, format: date-time }
+        promoted_by: { type: string, enum: [auto, person] }
     Tools:
       type: object
       additionalProperties: false

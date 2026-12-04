@@ -245,6 +245,23 @@ test("Rules lists cards per language with findings, and rules without a card", a
   await noOverflow(page);
 });
 
+test("Environments shows what runs where, a waiting revision, and no button", async ({ page }) => {
+  const methods = await serveFixtures(page);
+  await page.goto("/t/example-solo/environments");
+  await expect(page.getByRole("heading", { name: "Environments", exact: true })).toBeVisible();
+  const pilot = page.getByRole("row", { name: /^pilot/ });
+  await expect(pilot.getByText("1b3d5e7")).toBeVisible();
+  await expect(pilot.getByText("a person")).toBeVisible();
+  await expect(pilot.getByRole("link", { name: "#7 Add CSV export" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^prod/ }).getByText("nothing yet")).toBeVisible();
+  await expect(page.getByText("production", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /promote|hold/i })).toHaveCount(0);
+  await expectReadOnly(page, methods);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.setViewportSize(phone);
+  await noOverflow(page);
+});
+
 test("Agents shows model, limits and the prompt as text", async ({ page }) => {
   const methods = await serveFixtures(page);
   await page.goto("/t/example-solo/agents");
@@ -304,6 +321,7 @@ test("every route of the contract is used by some screen", async ({ page }) => {
     "activity",
     "decisions",
     "spend",
+    "environments",
     "health",
     "memory?q=health",
     "rules",

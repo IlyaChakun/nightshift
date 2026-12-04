@@ -41,6 +41,7 @@ func Run(t *testing.T, f Factory) {
 		{"down of an absent preview is no error", downAbsent},
 		{"production is not taken down", downProduction},
 		{"named environments are apart", namedEnvironments},
+		{"a preview is not released or rolled back", previewNotReleased},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -215,4 +216,17 @@ func namedEnvironments(t *testing.T, tg Target) {
 	if got, err := tg.Deployer.Release(t.Context(), pilot, r2); err != nil || got != (deployapi.Released{Revision: r2, Previous: r1}) {
 		t.Errorf("Release(pilot, %s) = %+v, %v; want %s replacing %s", r2, got, err, r2, r1)
 	}
+}
+
+// previewNotReleased: a release or rollback names an environment, never a task's preview; one
+// that does is refused and changes nothing (review of #634).
+func previewNotReleased(t *testing.T, tg Target) {
+	pv := deployapi.EnvRef{Tenant: tg.Tenant, Task: "9"}
+	if _, err := tg.Deployer.Release(t.Context(), pv, tg.Revisions[0]); err == nil {
+		t.Error("Release of a preview: want an error")
+	}
+	if err := tg.Deployer.Rollback(t.Context(), pv, tg.Revisions[0]); err == nil {
+		t.Error("Rollback of a preview: want an error")
+	}
+	wantStatus(t, tg, deployapi.EnvRef{Tenant: tg.Tenant}, deployapi.EnvAbsent, "")
 }

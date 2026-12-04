@@ -145,6 +145,10 @@ func (r *Runner) Teardown(ctx context.Context, job Job) error {
 	return nil
 }
 
+// ErrNamedEnvironment means a release to a named environment, which waits for the journal per
+// environment (plan item E2b in docs/plan/environments/README.md).
+var ErrNamedEnvironment = errors.New("deploy: a release to a named environment needs the journal per environment (plan item E2b)")
+
 // ReleaseOutcome says how a release run ended.
 type ReleaseOutcome string
 
@@ -169,6 +173,11 @@ type ReleaseResult struct {
 // Release makes job.Rev live, smokes production and rolls back on its own when the smoke fails.
 // An error means a step could not finish; call Release again and it continues from the journal.
 func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
+	if job.Env != "" {
+		// The journal keys a step by task and step only: a second environment would reuse the
+		// first one's answer and never deploy. Plan item E2b keys it by environment.
+		return ReleaseResult{}, ErrNamedEnvironment
+	}
 	rel, err := r.start(ctx, job, StepRelease)
 	if err != nil {
 		return ReleaseResult{}, err

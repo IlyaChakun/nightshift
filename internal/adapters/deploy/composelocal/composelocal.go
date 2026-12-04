@@ -128,12 +128,15 @@ func (d *Deployer) project(e deployapi.EnvRef) (string, error) {
 }
 
 // EnvName is the part of a project or directory name that tells an environment apart: the task,
-// `env-<name>`, or `prod` for the single release target. A preview of a named environment, and
-// a name that is not a lower-case slug, are refused.
+// `env-<name>`, or `prod` for the single release target. A preview of a named environment, a
+// task named like an environment (`prod`, `env-...`), and a name that is not a lower-case slug
+// are refused, so a preview can never name the project of an environment.
 func EnvName(e deployapi.EnvRef) (string, error) {
 	switch {
 	case e.Task != "" && e.Env != "":
 		return "", errors.New("composelocal: a preview belongs to no named environment")
+	case e.Task == "prod" || strings.HasPrefix(e.Task, "env-"):
+		return "", fmt.Errorf("composelocal: task %q is named like an environment", e.Task)
 	case e.Task != "" && safeName.MatchString(e.Task):
 		return e.Task, nil
 	case e.Task != "":

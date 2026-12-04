@@ -250,23 +250,16 @@ func TestANewRevisionOfTheSameTaskReleasesAgain(t *testing.T) {
 	}
 }
 
-// E2: a release names its environment; a failed smoke there rolls back that environment only.
-func TestReleaseGoesToItsEnvironment(t *testing.T) {
+// Review of #634: until the journal keys steps by environment (E2b), a release to a named
+// environment is refused, so a second environment cannot reuse the first one's answer.
+func TestReleaseToANamedEnvironmentWaitsForTheJournal(t *testing.T) {
 	t.Parallel()
 	d := fake.New()
-	r := &deploy.Runner{Journal: memJournal{}, Deployer: d}
-	if res, err := r.Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "local"}); err != nil || res.Outcome != deploy.Released {
-		t.Fatalf("release to local = %+v, %v", res, err)
+	_, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "local"})
+	if !errors.Is(err, deploy.ErrNamedEnvironment) {
+		t.Fatalf("err = %v, want ErrNamedEnvironment", err)
 	}
-	if res, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "pilot"}); err != nil || res.Outcome != deploy.Released {
-		t.Fatalf("release to pilot = %+v, %v", res, err)
-	}
-	d.SetSmoke(deployapi.EnvRef{Env: "pilot"}, deployapi.SmokeResult{Detail: "pilot answers 500"})
-	res, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 2, Rev: "r2", Env: "pilot"})
-	if err != nil || res.Outcome != deploy.RolledBack || res.Previous != "r1" {
-		t.Fatalf("release of r2 to pilot = %+v, %v; want rolled back to r1", res, err)
-	}
-	if local, pilot, single := d.Live("local"), d.Live("pilot"), d.Production(); local != "r1" || pilot != "r1" || single != "" {
-		t.Errorf("live: local %q, pilot %q, single target %q; want r1, r1 and nothing", local, pilot, single)
+	if calls := d.Calls(); len(calls) != 0 {
+		t.Errorf("the deployer was called: %v", calls)
 	}
 }

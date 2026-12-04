@@ -492,6 +492,9 @@ func TestEnvName(t *testing.T) {
 		{deployapi.EnvRef{Tenant: "t", Task: "12", Env: "local"}, ""},
 		{deployapi.EnvRef{Tenant: "t", Env: "../x"}, ""},
 		{deployapi.EnvRef{Tenant: "t", Env: "Local"}, ""},
+		// review of #634: a preview must never name an environment's project
+		{deployapi.EnvRef{Tenant: "t", Task: "env-local"}, ""},
+		{deployapi.EnvRef{Tenant: "t", Task: "prod"}, ""},
 	} {
 		got, err := EnvName(tt.e)
 		if (err != nil) != (tt.want == "") || got != tt.want {

@@ -17,33 +17,56 @@ import (
 // memJournal is the journal in memory; a new Runner over the same memJournal stands for a restart.
 type memJournal map[string]*deploy.Step
 
-func (m memJournal) Start(_ context.Context, _ string, taskID int64, step string) (deploy.Step, error) {
-	k := key(taskID, step)
+func (m memJournal) Start(_ context.Context, _ string, taskID int64, env, step string) (deploy.Step, error) {
+	k := key(taskID, env, step)
 	if s, ok := m[k]; ok {
 		return *s, nil
 	}
-	m[k] = &deploy.Step{Name: step}
+	m[k] = &deploy.Step{Name: step, Env: env}
 	return *m[k], nil
 }
 
 func (m memJournal) Finish(_ context.Context, taskID int64, s deploy.Step) error {
 	s.Done = true
-	m[key(taskID, s.Name)] = &s
+	m[key(taskID, s.Env, s.Name)] = &s
 	return nil
 }
 
 func (m memJournal) ClearPreview(_ context.Context, taskID int64) error {
-	delete(m, key(taskID, deploy.StepUp))
-	delete(m, key(taskID, deploy.StepSmoke))
+	delete(m, key(taskID, "", deploy.StepUp))
+	delete(m, key(taskID, "", deploy.StepSmoke))
 	return nil
 }
 
-func (m memJournal) Reset(_ context.Context, taskID int64, step string) error {
-	delete(m, key(taskID, step))
+func (m memJournal) Reset(_ context.Context, taskID int64, env, step string) error {
+	delete(m, key(taskID, env, step))
 	return nil
 }
 
-func key(id int64, step string) string { return strconv.FormatInt(id, 10) + "/" + step }
+// Record keeps a deployment as a step named by its outcome, once per environment, task and revision.
+func (m memJournal) Record(_ context.Context, d deploy.Deployment) error {
+	k := "deployment/" + d.Env + "/" + strconv.FormatInt(d.TaskID, 10) + "/" + string(d.Revision)
+	if _, ok := m[k]; !ok {
+		m[k] = &deploy.Step{Name: string(d.Outcome), Env: d.Env, Revision: d.Revision, Previous: d.Previous, Detail: d.Decision}
+	}
+	return nil
+}
+
+// deployments lists the recorded deployments as env:revision:outcome:previous, sorted.
+func (m memJournal) deployments() []string {
+	var out []string
+	for k, s := range m {
+		if strings.HasPrefix(k, "deployment/") {
+			out = append(out, s.Env+":"+string(s.Revision)+":"+s.Name+":"+string(s.Previous))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func key(id int64, env, step string) string {
+	return strconv.FormatInt(id, 10) + "/" + env + "/" + step
+}
 
 var ctx = context.Background()
 
@@ -250,16 +273,53 @@ func TestANewRevisionOfTheSameTaskReleasesAgain(t *testing.T) {
 	}
 }
 
-// Review of #634: until the journal keys steps by environment (E2b), a release to a named
-// environment is refused, so a second environment cannot reuse the first one's answer.
-func TestReleaseToANamedEnvironmentWaitsForTheJournal(t *testing.T) {
+// E2b: a release names its environment; one task's steps on each environment are apart (review
+// of #634: a second environment never reuses the first one's answer), a failed smoke rolls back
+// that environment only, and each result is recorded once.
+func TestReleaseGoesToItsEnvironment(t *testing.T) {
 	t.Parallel()
-	d := fake.New()
-	_, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "local"})
-	if !errors.Is(err, deploy.ErrNamedEnvironment) {
-		t.Fatalf("err = %v, want ErrNamedEnvironment", err)
+	d, j := fake.New(), memJournal{}
+	r := &deploy.Runner{Journal: j, Deployer: d}
+	if res, err := r.Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "local"}); err != nil || res.Outcome != deploy.Released {
+		t.Fatalf("release to local = %+v, %v", res, err)
 	}
-	if calls := d.Calls(); len(calls) != 0 {
-		t.Errorf("the deployer was called: %v", calls)
+	// The same task goes on to pilot: its steps there are apart from the ones on local.
+	if res, err := r.Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "pilot", Decision: "button:example-owner"}); err != nil || res.Outcome != deploy.Released {
+		t.Fatalf("release to pilot = %+v, %v", res, err)
+	}
+	d.SetSmoke(deployapi.EnvRef{Env: "pilot"}, deployapi.SmokeResult{Detail: "pilot answers 500"})
+	res, err := r.Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 2, Rev: "r2", Env: "pilot"})
+	if err != nil || res.Outcome != deploy.RolledBack || res.Previous != "r1" {
+		t.Fatalf("release of r2 to pilot = %+v, %v; want rolled back to r1", res, err)
+	}
+	if local, pilot, single := d.Live("local"), d.Live("pilot"), d.Production(); local != "r1" || pilot != "r1" || single != "" {
+		t.Errorf("live: local %q, pilot %q, single target %q; want r1, r1 and nothing", local, pilot, single)
+	}
+	// A repeat after a restart records nothing new.
+	if _, err := r.Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 2, Rev: "r2", Env: "pilot"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"local:r1:released:", "pilot:r1:released:", "pilot:r2:rolled_back:r1"}
+	if got := j.deployments(); !slices.Equal(got, want) {
+		t.Errorf("deployments = %v, want %v", got, want)
+	}
+	if got := j["deployment/pilot/1/r1"].Detail; got != "button:example-owner" {
+		t.Errorf("decision of the pilot release = %q, want the person's button", got)
+	}
+}
+
+// Review of #637: a release to the single release target is recorded under the name that
+// environment has in the tenant's stages, never under an empty name.
+func TestTheSingleTargetIsRecordedByName(t *testing.T) {
+	t.Parallel()
+	j := memJournal{}
+	if _, err := (&deploy.Runner{Journal: j, Deployer: fake.New()}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&deploy.Runner{Journal: j, Deployer: fake.New()}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 2, Rev: "r2", Name: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := j.deployments(), []string{"local:r2:released:", "release:r1:released:"}; !slices.Equal(got, want) {
+		t.Errorf("deployments = %v, want %v", got, want)
 	}
 }

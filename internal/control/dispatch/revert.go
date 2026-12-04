@@ -14,7 +14,6 @@ import (
 
 	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/codehost"
-	"github.com/ilyachakun/nightshift/internal/control/deploy"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
 	"github.com/ilyachakun/nightshift/internal/control/train"
 	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
@@ -183,7 +182,7 @@ func (c *Conductor) tellRolledBack(ctx context.Context, task bookdb.BookTask, ba
 	}
 	q := bookdb.New(c.Pool)
 	var prev, why string
-	step, err := q.GetDeployStep(ctx, bookdb.GetDeployStepParams{TaskID: task.ID, Step: deploy.StepRollback})
+	step, err := q.GetRollbackStep(ctx, task.ID)
 	switch {
 	case err == nil && step.State == "done" && step.Revision.String == bad:
 		prev, why = step.Previous.String, step.Detail

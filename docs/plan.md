@@ -1,6 +1,6 @@
 # Plan
 
-The owner's one-page plan: each phase, its state and folder. "Done" criteria: `docs/design.md`, section 22. Limit: 60 lines and 800 words.
+The owner's one-page plan: each phase, its state and folder. Goals: `docs/vision.md`. "Done" criteria: `docs/design.md`, section 22. Limit: 60 lines and 800 words.
 
 ## Current phase: 7 — Self-improvement
 

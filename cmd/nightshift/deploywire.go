@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/ilyachakun/nightshift/internal/adapters/deploy/remote"
@@ -50,72 +51,131 @@ func specFor(caps config.Capabilities, op, base string) (remote.Spec, bool) {
 	return spec, spec.File != ""
 }
 
-// runner builds the deploy steps of repo for op, or false when the tenant has none.
-func (w *deployWire) runner(ctx context.Context, repo, op string) (*deploy.Runner, bool, error) {
+// project reads .nightshift/project.yaml of repo at the head of the base branch, from a fresh
+// mirror: the merge commit may not be in it yet. ok is false when the file is absent.
+func (w *deployWire) project(ctx context.Context, repo string) (doc, base string, ok bool, err error) {
 	c := w.c
-	base := c.BaseBranch
+	base = c.BaseBranch
 	if base == "" {
 		base = "main"
 	}
-	// The merge commit may not be in the mirror yet; the project file is read from a fresh one.
 	mirror, err := c.RefreshMirror(ctx, repo)
 	if err != nil {
-		return nil, false, err
+		return "", "", false, err
 	}
 	// Show takes a commit, not a branch name.
 	sha, err := c.Git.Rev(ctx, mirror, base)
 	if err != nil {
-		return nil, false, fmt.Errorf("deploy: %w", err)
+		return "", "", false, fmt.Errorf("deploy: %w", err)
 	}
-	doc, ok, err := c.Git.Show(ctx, mirror, strings.TrimSpace(sha), ".nightshift/project.yaml")
+	doc, ok, err = c.Git.Show(ctx, mirror, strings.TrimSpace(sha), ".nightshift/project.yaml")
+	return doc, base, ok, err
+}
+
+// client is the deploy runner of repo on the deployer service with one recipe.
+func (w *deployWire) client(repo string, spec remote.Spec) (*deploy.Runner, error) {
+	if w.url == "" {
+		return nil, errors.New("deploy: configured release requires a deployer URL")
+	}
+	cl := &remote.Client{URL: w.url, Token: w.token, Tenant: w.tenant.Name, Repo: repo, Spec: spec}
+	return &deploy.Runner{Journal: deploy.BookJournal{Q: w.q}, Deployer: cl}, nil
+}
+
+// runner builds the preview steps of repo, or false when the tenant has none.
+func (w *deployWire) runner(ctx context.Context, repo string) (*deploy.Runner, bool, error) {
+	doc, base, ok, err := w.project(ctx, repo)
 	if err != nil || !ok {
 		return nil, false, err
 	}
 	caps, err := config.ParseCapabilities([]byte(doc))
 	if errors.Is(err, config.ErrNoCapabilities) {
-		if c.Log != nil {
-			c.Log.WarnContext(ctx, "project.yaml has no capabilities block: previews and releases are off", "repo", repo, "op", op)
-		}
+		w.log().WarnContext(ctx, "project.yaml has no capabilities block: previews and releases are off", "repo", repo)
 		return nil, false, nil // a project without deploy targets: previews and releases are off, the task goes on
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	if op == "release" && caps.Release == nil && config.HasEnvironmentTargets([]byte(doc)) {
-		// Not silent: a merged change of such a project would otherwise never be deployed.
-		return nil, false, fmt.Errorf("deploy: %w", config.ErrTargetsNotDeployed)
-	}
-	spec, ok := specFor(caps, op, base)
+	spec, ok := specFor(caps, "preview", base)
 	if !ok {
-		if op == "release" && caps.Release != nil {
-			return nil, false, fmt.Errorf("deploy: release capability %q needs a supported adapter and recipe", caps.Release.Kind)
-		}
 		return nil, false, nil
 	}
-	if w.url == "" {
-		return nil, false, errors.New("deploy: configured release requires a deployer URL")
+	run, err := w.client(repo, spec)
+	return run, err == nil, err
+}
+
+// stages builds the way of a merged revision of repo along the tenant's environments (design
+// section 17, "Environments and promotion"): one stage per environment, each with its own recipe
+// on the deployer service, none when the project has no release target.
+func (w *deployWire) stages(ctx context.Context, repo string) ([]deploy.Stage, error) {
+	doc, base, ok, err := w.project(ctx, repo)
+	if err != nil || !ok {
+		return nil, err
 	}
-	cl := &remote.Client{URL: w.url, Token: w.token, Tenant: w.tenant.Name, Repo: repo, Spec: spec}
-	return &deploy.Runner{Journal: deploy.BookJournal{Q: w.q}, Deployer: cl}, true, nil
+	caps, err := config.ParseCapabilities([]byte(doc))
+	if errors.Is(err, config.ErrNoCapabilities) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	envs, err := config.Stages(w.tenant, []byte(doc))
+	if err != nil {
+		return nil, fmt.Errorf("deploy: %w", err)
+	}
+	out := make([]deploy.Stage, 0, len(envs))
+	for _, e := range envs {
+		st := deploy.Stage{Env: e.Name, Name: e.Name, Auto: e.Promote == config.PromoteAuto}
+		if e.Legacy {
+			st.Env = ""
+		}
+		if e.Target != nil && e.Target.Release != nil {
+			c := caps
+			c.Release = e.Target.Release
+			spec, ok := specFor(c, "release", base)
+			if !ok {
+				return nil, fmt.Errorf("deploy: environment %s: release %q needs a supported adapter and recipe", e.Name, e.Target.Release.Kind)
+			}
+			if st.Runner, err = w.client(repo, spec); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+func (w *deployWire) log() *slog.Logger {
+	if w.c.Log != nil {
+		return w.c.Log
+	}
+	return slog.New(slog.DiscardHandler)
 }
 
 // install sets the hooks on the conductor and its train.
 func (w *deployWire) install() {
 	if w.url != "" {
 		w.c.Deploys = func(ctx context.Context, _ config.Tenant, task bookdb.BookTask) (*deploy.Runner, bool, error) {
-			return w.runner(ctx, task.Repo, "preview")
+			return w.runner(ctx, task.Repo)
 		}
 	}
 	w.c.Train.Releases = func(ctx context.Context, repo string) (bool, error) {
-		_, ok, err := w.runner(ctx, repo, "release")
-		return ok, err
+		st, err := w.stages(ctx, repo)
+		return len(st) > 0 && st[0].Runner != nil && st[0].Auto, err
 	}
 	w.c.Train.Release = func(ctx context.Context, job train.Job, mergeSHA string) (deploy.ReleaseResult, bool, error) {
-		run, ok, err := w.runner(ctx, job.PR.Repo, "release")
-		if err != nil || !ok {
+		st, err := w.stages(ctx, job.PR.Repo)
+		if err != nil {
 			return deploy.ReleaseResult{}, false, err
 		}
-		res, err := run.Release(ctx, deploy.Job{Tenant: job.Tenant, TaskID: job.TaskID, Rev: deployapi.Revision(mergeSHA)})
-		return res, err == nil, err
+		res, err := deploy.Promote(ctx, deploy.Job{Tenant: job.Tenant, TaskID: job.TaskID, Rev: deployapi.Revision(mergeSHA)}, st)
+		if err != nil {
+			return deploy.ReleaseResult{}, false, err
+		}
+		if res.Waiting != "" || res.Failed != "" {
+			// The card for a person (E3b) and the task with the log (E4) are later plan items.
+			w.log().WarnContext(ctx, "promotion stopped", "tenant", job.Tenant, "task", job.TaskID, "revision", mergeSHA,
+				"released", res.Released, "waiting", res.Waiting, "failed", res.Failed, "detail", res.Detail)
+		}
+		return res.First, res.Ran, nil
 	}
 }

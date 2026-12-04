@@ -75,9 +75,6 @@ func ValidateProject(repo fs.FS, v *config.Validator, packs []string, tenant str
 			}
 		}
 	}
-	if config.HasEnvironmentTargets(doc) {
-		out = append(out, Problem{File: file, Message: flatten(config.ErrTargetsNotDeployed)})
-	}
 	out = append(out, blastRadius(repo, v, p.BlastRadius)...)
 	slices.SortFunc(out, func(a, b Problem) int { return strings.Compare(a.String(), b.String()) })
 	return out

@@ -163,6 +163,27 @@ func (q *Queries) GetRollbackStep(ctx context.Context, taskID int64) (GetRollbac
 	return i, err
 }
 
+const lastDeployment = `-- name: LastDeployment :one
+SELECT result FROM book.deployments
+WHERE tenant = $1 AND environment = $2
+ORDER BY id DESC
+LIMIT 1
+`
+
+type LastDeploymentParams struct {
+	Tenant      string
+	Environment string
+}
+
+// The latest result on one environment: promotion goes on there by itself only after a release
+// that held (design section 17, "Environments and promotion").
+func (q *Queries) LastDeployment(ctx context.Context, arg LastDeploymentParams) (string, error) {
+	row := q.db.QueryRow(ctx, lastDeployment, arg.Tenant, arg.Environment)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const listTasksWithIdlePreview = `-- name: ListTasksWithIdlePreview :many
 SELECT t.id, t.tenant, t.repo, t.title, t.state, t.version, t.head_sha, t.thread_ref, t.created_at, t.updated_at, t.returns, t.pr_number, t.not_before, t.priority, t.allow_fallback FROM book.tasks t
 JOIN book.deploy_steps s ON s.task_id = t.id AND s.step = 'up'

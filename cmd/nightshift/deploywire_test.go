@@ -1,12 +1,12 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/ilyachakun/nightshift/internal/adapters/deploy/remote"
 	"github.com/ilyachakun/nightshift/internal/control/dispatch"
 	"github.com/ilyachakun/nightshift/internal/control/train"
 	"github.com/ilyachakun/nightshift/internal/control/trustedgit"
@@ -70,11 +70,11 @@ func TestRunnerReadsTheProjectFromTheBaseBranch(t *testing.T) {
 
 	c := &dispatch.Conductor{Git: &trustedgit.Git{Dir: t.TempDir()}, Remote: func(string) string { return origin }, Train: &train.Train{}}
 	w := &deployWire{url: "http://deployer:8083", c: c, tenant: config.Tenant{Name: "example-solo"}}
-	for _, op := range []string{"preview", "release"} {
-		run, ok, err := w.runner(t.Context(), "example/app", op)
-		if err != nil || !ok || run == nil {
-			t.Errorf("%s: runner = %v, %v, %v", op, run, ok, err)
-		}
+	if run, ok, err := w.runner(t.Context(), "example/app"); err != nil || !ok || run == nil {
+		t.Errorf("preview: runner = %v, %v, %v", run, ok, err)
+	}
+	if st, err := w.stages(t.Context(), "example/app"); err != nil || len(st) != 1 || st[0].Runner == nil || st[0].Env != "" || !st[0].Auto {
+		t.Errorf("release: stages = %+v, %v; want the single release target", st, err)
 	}
 	for _, tc := range []struct{ name, release, url string }{
 		{"recipe", "{kind: compose-local}", "http://deployer:8083"},
@@ -116,16 +116,17 @@ func TestARunnerForAProjectWithoutCapabilitiesIsOff(t *testing.T) {
 	git("commit", "-q", "-m", "init")
 	c := &dispatch.Conductor{Git: &trustedgit.Git{Dir: t.TempDir()}, Remote: func(string) string { return origin }, Train: &train.Train{}}
 	w := &deployWire{url: "http://deployer:8083", c: c, tenant: config.Tenant{Name: "example-solo"}}
-	for _, op := range []string{"preview", "release"} {
-		if run, ok, err := w.runner(t.Context(), "example/app", op); err != nil || ok || run != nil {
-			t.Errorf("%s: runner = %v, %v, %v; want off without an error", op, run, ok, err)
-		}
+	if run, ok, err := w.runner(t.Context(), "example/app"); err != nil || ok || run != nil {
+		t.Errorf("preview: runner = %v, %v, %v; want off without an error", run, ok, err)
+	}
+	if st, err := w.stages(t.Context(), "example/app"); err != nil || len(st) != 0 {
+		t.Errorf("release: stages = %+v, %v; want none without an error", st, err)
 	}
 }
 
-// E1 review: a project whose release sits under environments is not deployed until E3; the
-// release must fail loudly, not be skipped.
-func TestARunnerRefusesEnvironmentTargetsBeforePromotion(t *testing.T) {
+// E3: a project with targets per environment gets one stage per tenant environment, in the
+// tenant's order, each with its own recipe; the legacy release keeps the single target.
+func TestStagesFollowTheTenantsEnvironments(t *testing.T) {
 	t.Parallel()
 	origin := t.TempDir()
 	git := func(args ...string) {
@@ -136,18 +137,38 @@ func TestARunnerRefusesEnvironmentTargetsBeforePromotion(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
+	write := func(doc string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(origin, ".nightshift"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(origin, ".nightshift", "project.yaml"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "-A")
+		git("commit", "-q", "-m", "project")
+	}
 	git("init", "-q")
-	if err := os.MkdirAll(filepath.Join(origin, ".nightshift"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(origin, ".nightshift", "project.yaml"), []byte("stack: [go]\ncapabilities: { merge_train: true }\nenvironments: { local: { release: ./r.sh } }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	git("add", "-A")
-	git("commit", "-q", "-m", "init")
+	write("capabilities: { merge_train: true }\nenvironments:\n  prod: { release: { kind: compose-local, file: deploy/prod.yaml } }\n  local: { release: { kind: compose-local, file: deploy/local.yaml } }\n")
+	tenant := config.Tenant{Name: "example-team", Environments: []config.Environment{{Name: "local", Promote: config.PromoteAuto}, {Name: "prod", Promote: config.PromoteButton, Production: true}}}
 	c := &dispatch.Conductor{Git: &trustedgit.Git{Dir: t.TempDir()}, Remote: func(string) string { return origin }, Train: &train.Train{}}
-	w := &deployWire{url: "http://deployer:8083", c: c, tenant: config.Tenant{Name: "example-solo"}}
-	if _, ok, err := w.runner(t.Context(), "example/app", "release"); ok || !errors.Is(err, config.ErrTargetsNotDeployed) {
-		t.Errorf("release runner: ok %v, err %v; want ErrTargetsNotDeployed", ok, err)
+	w := &deployWire{url: "http://deployer:8083", c: c, tenant: tenant}
+	st, err := w.stages(t.Context(), "example/app")
+	if err != nil || len(st) != 2 {
+		t.Fatalf("stages = %+v, %v", st, err)
+	}
+	for i, want := range []struct {
+		env, file string
+		auto      bool
+	}{{"local", "deploy/local.yaml", true}, {"prod", "deploy/prod.yaml", false}} {
+		cl, _ := st[i].Runner.Deployer.(*remote.Client)
+		if st[i].Env != want.env || st[i].Auto != want.auto || cl == nil || cl.Spec.File != want.file {
+			t.Errorf("stage %d = %+v (client %+v), want %s from %s", i, st[i], cl, want.env, want.file)
+		}
+	}
+	write("capabilities: { merge_train: true, release: { kind: compose-local, file: deploy/compose.yaml } }\n")
+	st, err = w.stages(t.Context(), "example/app")
+	if err != nil || len(st) != 2 || st[0].Env != "" || st[0].Name != "local" || st[0].Runner == nil || st[1].Runner != nil {
+		t.Fatalf("legacy stages = %+v, %v; want the release on local as the single target, prod without a target", st, err)
 	}
 }

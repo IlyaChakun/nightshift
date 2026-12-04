@@ -1,6 +1,6 @@
 # Lead answers first and shows the plan taking shape
 
-Plan: `docs/plan/phase-5/README.md`, item N10; source: the owner's dialog of 2026-11-29 in a Slack tenant, where Lead's turns had no structure and a question got a new question back. Runs on the owner's Mac stable instance, on a tag that holds N10.
+Plan: `docs/plan/mvp-followups/README.md`, item N10; source: the owner's dialog of 2026-11-29 in a Slack tenant, where Lead's turns had no structure and a question got a new question back. Runs on the owner's Mac stable instance, on a tag that holds N10.
 
 1. Start a planning task in Slack. After Lead's first question, reply with a constraint and two questions of your own.
 2. Lead's next card answers both questions in its text before its own question, and shows a "Черновик" (or "Draft so far") block with lines that start with decided, proposed or open.

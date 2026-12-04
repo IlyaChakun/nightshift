@@ -1,6 +1,6 @@
 # No text ack while Lead talks
 
-Plan: `docs/plan/phase-5/README.md`, item N9; source: a live task of 2026-11-29, where the owner's questions got "Учёл в задаче" twice and Lead's real answers came 70–95 s later; the owner then asked for the 👀 reaction alone. Runs on the owner's Mac stable instance, on a tag that holds N9, in a Slack tenant's channel.
+Plan: `docs/plan/mvp-followups/README.md`, item N9; source: a live task of 2026-11-29, where the owner's questions got "Учёл в задаче" twice and Lead's real answers came 70–95 s later; the owner then asked for the 👀 reaction alone. Runs on the owner's Mac stable instance, on a tag that holds N9, in a Slack tenant's channel.
 
 1. Start a task in Slack. When Lead asks its first question, reply in the thread with a question of your own.
 2. Your message gets 👀 at once and no text from the bot; Lead's answer follows in the same thread.

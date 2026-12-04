@@ -1,6 +1,6 @@
 # Where the MVP validation day went (2026-11-28)
 
-The Mac validation (`docs/plan/mvp-validation/README.md`) ran from 12:07 to 18:42 Zurich time (395 min) and had not passed V4 by then. The checks are not slow: CI takes about 2 minutes and one Mac round about 25. The day went to ten defects found one at a time, each costing a serial fix and a Mac round (7 rounds, 6 failed), to a green fix that sat unmerged for 104 minutes, and to 57 minutes of waiting for owner answers.
+The Mac validation (`docs/mvp/validation/README.md`) ran from 12:07 to 18:42 Zurich time (395 min) and had not passed V4 by then. The checks are not slow: CI takes about 2 minutes and one Mac round about 25. The day went to ten defects found one at a time, each costing a serial fix and a Mac round (7 rounds, 6 failed), to a green fix that sat unmerged for 104 minutes, and to 57 minutes of waiting for owner answers.
 
 ## Sources
 

@@ -1,6 +1,6 @@
 # A spec sent back always comes back as a card
 
-Plan: [`N23-spec-card-after-edit.md`](../plan/phase-5/N23-spec-card-after-edit.md). Runs on the owner's Mac stable instance, on a tag that holds N23.
+Plan: [`N23-spec-card-after-edit.md`](../mvp/phase-5/N23-spec-card-after-edit.md). Runs on the owner's Mac stable instance, on a tag that holds N23.
 
 1. Run the journey `owner-question` at the next upgrade: a spec card, then Edit with a question about the spec.
 2. Read the task with `nightshift status --task <id>` and the worker log of its Lead jobs.

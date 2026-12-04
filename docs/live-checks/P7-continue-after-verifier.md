@@ -1,6 +1,6 @@
 # P7 — the Verifier hears the owner's later words, and Continue re-runs it
 
-Plan: item P7 in [`docs/plan/phase-6/README.md`](../plan/phase-6/README.md); source: the live checks of 2026-11-29 on `factory-stable-2026-11-29.5`, sandbox task #1031 (acceptance escalated against the task title after the owner had changed the request in the thread) and #1033 (Continue after an acceptance escalation ran Builder, which changed nothing, and the task escalated again). Checked on twins only: `TestAcceptanceSeesTheOwnersLaterWords`, `TestContinueAfterAnAcceptanceEscalationRunsAcceptanceAgain`, `TestContinueAfterAReviewEscalationReviewsAgain`, `TestContinueResumesTheStepThatStopped` and the journey replay `rebuild-after-verifier`.
+Plan: item P7 in [`docs/mvp/phase-6/README.md`](../mvp/phase-6/README.md); source: the live checks of 2026-11-29 on `factory-stable-2026-11-29.5`, sandbox task #1031 (acceptance escalated against the task title after the owner had changed the request in the thread) and #1033 (Continue after an acceptance escalation ran Builder, which changed nothing, and the task escalated again). Checked on twins only: `TestAcceptanceSeesTheOwnersLaterWords`, `TestContinueAfterAnAcceptanceEscalationRunsAcceptanceAgain`, `TestContinueAfterAReviewEscalationReviewsAgain`, `TestContinueResumesTheStepThatStopped` and the journey replay `rebuild-after-verifier`.
 
 Runs on the owner's Mac stable instance, on a tag that holds P7, on `example-solo`.
 

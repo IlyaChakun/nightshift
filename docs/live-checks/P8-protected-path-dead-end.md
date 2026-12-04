@@ -1,6 +1,6 @@
 # P8 — a protected path stops the task once, with its name
 
-Plan: item P8 in [`docs/plan/phase-6/README.md`](../plan/phase-6/README.md); source: market-brain task #1030 on `factory-stable-2026-11-29.5` (2026-11-29): the Verifier asked Builder to fix links in `AGENTS.md`, every Builder patch was rejected for touching it, and three Continues looped to a spent budget; the pull request stayed a draft. Checked on twins only: `TestAVerifierReturnOnAProtectedPathEscalates`, `TestAVerifierReturnOnOrdinaryFilesGoesToBuilder`, `TestBuilderTouchingAProtectedPathTwiceEscalates`.
+Plan: item P8 in [`docs/mvp/phase-6/README.md`](../mvp/phase-6/README.md); source: market-brain task #1030 on `factory-stable-2026-11-29.5` (2026-11-29): the Verifier asked Builder to fix links in `AGENTS.md`, every Builder patch was rejected for touching it, and three Continues looped to a spent budget; the pull request stayed a draft. Checked on twins only: `TestAVerifierReturnOnAProtectedPathEscalates`, `TestAVerifierReturnOnOrdinaryFilesGoesToBuilder`, `TestBuilderTouchingAProtectedPathTwiceEscalates`.
 
 Runs on the owner's Mac stable instance, on a tag that holds P8, on `example-solo`.
 

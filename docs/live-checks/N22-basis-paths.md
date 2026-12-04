@@ -1,6 +1,6 @@
 # A Lead basis names only files that exist
 
-Plan: `docs/plan/phase-5/N22-basis-names-real-files.md`. Runs on the owner's Mac stable instance, on a tag that holds N22, in the sandbox channel.
+Plan: `docs/plan/mvp-followups/N22-basis-names-real-files.md`. Runs on the owner's Mac stable instance, on a tag that holds N22, in the sandbox channel.
 
 1. Ask Lead a question about a file that is not in the project ("What does docs/runbook.md say about restores?" in a project without it).
 2. Read the task with `nightshift status --task <id>` and the worker log of the Lead jobs.

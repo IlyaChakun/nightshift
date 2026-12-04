@@ -1,6 +1,6 @@
 # A task added through the MCP door posts in the tenant's Slack channel
 
-Plan item V4 of `docs/plan/mvp-validation/`; design: `docs/design/02-control.md`, "Channels and messages" (one task, one thread in `#planning`).
+Plan item V4 of `docs/mvp/validation/`; design: `docs/design/02-control.md`, "Channels and messages" (one task, one thread in `#planning`).
 
 Failed run, 2026-11-29 on `factory-stable-2026-11-28.9` (1e1e442), by the Mac thread's account, evidence `~/nightshift-evals/2026-11-29/` on the Mac, not read here: a task added with `task_add` of `nightshift mcp` on a Slack tenant sent its cards, a "Decision needed" card among them, to channel `inbox`; each outbox row failed with `slackapp: post: channel_not_found`. Fix: a door task on a chat app tenant starts with its `chat.channels.planning` channel (else `people.owner.chat`) and no message; the first card starts the thread there and `nightshift` records it on the task (`doors.IdeaThread`, `doors.AdoptThreads`).
 
@@ -16,6 +16,8 @@ Expected:
 - `book.outbox` has no failed row for the task.
 
 The tests `TestDoorIdeaOnAChatTenantPostsInItsPlanningChannel`, `TestIdeaThreadUsesTheTenantsChannel` and `TestAdoptThreadsRecordsTheFirstCardsThread` cover the logic on the chat twin.
+
+Run 2026-12-04, read by the validation thread through the claude.ai door and the Slack connector (the stable tag was not read from there): step 1 passed. Task 1071 was added with `task_add` on the factory's own tenant at 10:58:48 UTC; Lead's spec card arrived as a new message with its three buttons in the tenant's planning channel at 11:00:22 UTC. Not run: an answer in the thread, later cards as replies, and the failed outbox rows.
 
 Where: outside
 Status: pending

@@ -1,6 +1,6 @@
 # The task thread hears of the pull request and the merge
 
-Plan: `docs/plan/phase-5/README.md`, item N13; source: the owner's report of 2026-11-29 that a tenant task was released without a word in its Slack thread. Runs on the owner's Mac stable instance, on a tag that holds N13.
+Plan: `docs/plan/mvp-followups/README.md`, item N13; source: the owner's report of 2026-11-29 that a tenant task was released without a word in its Slack thread. Runs on the owner's Mac stable instance, on a tag that holds N13.
 
 1. In the sandbox channel, bring a small task through spec Approve to Builder.
 2. Within a tick of Builder's first push, the task thread gets "Builder opened pull request #N: (its link). I write here when it is merged."

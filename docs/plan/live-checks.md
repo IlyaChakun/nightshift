@@ -138,9 +138,9 @@ Added 2026-12-02: [`P7b-continue-fresh-budget.md`](../live-checks/P7b-continue-f
 ### Remote MCP door
 
 - What: a claude.ai connector reaches the door through the tunnel (`docs/plan/doors/README.md` I8, decision 7).
-- Run: after I6 and I7, as I8 describes.
-- Expect: the connector lists tasks with a static bearer token; no listener without the profile.
-- Status: pending (waits for I6)
+- Run: as [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md) describes.
+- Expect: each connector lists only its own tenant's tasks with a static bearer token; no listener without the profile.
+- Status: pending. Passed in part 2026-12-04 from a claude.ai project with one connector per tenant; the 401 answers, the second agent and Codex on the same URL are not run (the check's file has the detail).
 
 ### Lead uses the book search and the project memory
 
@@ -160,14 +160,14 @@ Added 2026-12-02: [`P7b-continue-fresh-budget.md`](../live-checks/P7b-continue-f
 
 - What: the digest's plan line reads the `README.md` of each folder under `docs/plan/` (#368).
 - Run: `nightshift digest <tenant> --send` on the stable instance, after the upgrade to a commit that holds #368.
-- Expect: the plan line names the open parts with the item counts of their files, for one `docs/plan/phase-5/README.md` and `docs/plan/phase-3/README.md`; no item file of a folder is counted.
+- Expect: the plan line names the open parts with the item counts of their files, for one `docs/plan/mvp-followups/README.md` and `docs/plan/ui/README.md`; no item file of a folder is counted.
 - Status: pending
 
 ### Codex on the owner's ChatGPT plan
 
 - What: provider `codex-sub` (`auth: chatgpt`) runs Builder with a personal access token and no API key (phase 5 S4); also the codex part of S1.
 - Run: put the token in `deploy/secrets/harness/CODEX_ACCESS_TOKEN`, add `codex-sub` to `providers.yaml` and as the tenant's first Builder provider, rebuild the worker with `CODEX_VERSION` set, then one sandbox task of `example-solo`; `nightshift status --task <id>`.
-- Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Needs a Business or Enterprise workspace token; on a Plus or Pro plan it waits for [S4b](phase-5/S4b-codex-plan-login.md).
+- Expect: the job ran on `codex-sub`, usage tokens are recorded, the task reaches `released`; the egress log shows only `chatgpt.com` and `auth.openai.com` for OpenAI; no `OPENAI_API_KEY` or `CODEX_API_KEY` is in the job's environment. Needs a Business or Enterprise workspace token; on a Plus or Pro plan it waits for [S4b](mvp-followups/S4b-codex-plan-login.md).
 - Status: pending
 
 ### Codex as a door client
@@ -188,10 +188,10 @@ Added 2026-12-02: [`P7b-continue-fresh-budget.md`](../live-checks/P7b-continue-f
 
 | Check | Result | Evidence |
 |---|---|---|
-| Supervisor on `claude` (S1) | passed 2026-11-26; one long model message overshoots the limit | task #44, `docs/plan/phase-5/README.md` S1 |
-| Task timeline (S2) | passed 2026-11-26 | task 1004 on 606ae8b, `docs/plan/phase-5/README.md` S2 |
-| Model and effort per role (S3) | passed 2026-11-26 | task #42, `docs/plan/phase-5/README.md` S3 |
-| HOME per tenant (#310) | passed 2026-11-26; isolation is by path only (M4 open) | `docs/plan/phase-5/README.md` M4 |
+| Supervisor on `claude` (S1) | passed 2026-11-26; one long model message overshoots the limit | task #44, `docs/plan/mvp-followups/README.md` S1 |
+| Task timeline (S2) | passed 2026-11-26 | task 1004 on 606ae8b, `docs/mvp/phase-5/README.md` S2 |
+| Model and effort per role (S3) | passed 2026-11-26 | task #42, `docs/mvp/phase-5/README.md` S3 |
+| HOME per tenant (#310) | passed 2026-11-26; isolation is by path only (M4 open) | `docs/plan/mvp-followups/README.md` M4 |
 | Real Lead on the intake cases | passed 2026-11-26 on 6050f93, 5 of 5 by the Mac session's account | tasks #45–#49, `~/nightshift-evals/2026-11-26/lead-live.txt` |
 | Restore, restart, no token, no egress | passed 2026-11-25, 22 of 22 | `make drill`, `docs/status.md` |
 | Deployer refuses a recipe that reads another file | passed 2026-11-26 on 9342c90 | `~/nightshift-evals/2026-11-26/p370-service.txt` |

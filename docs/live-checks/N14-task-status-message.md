@@ -1,6 +1,6 @@
 # The task thread shows one status message
 
-Plan: `docs/plan/phase-5/README.md`, item N14; source: the owner's report of 2026-11-29 that after Approve a tenant task showed nothing in its Slack thread for 20 minutes. Runs on the owner's Mac stable instance, on a tag that holds N14.
+Plan: `docs/plan/mvp-followups/README.md`, item N14; source: the owner's report of 2026-11-29 that after Approve a tenant task showed nothing in its Slack thread for 20 minutes. Runs on the owner's Mac stable instance, on a tag that holds N14.
 
 1. In the sandbox channel, bring a small task to spec Approve.
 2. Within a tick the thread gets one "Статус задачи #N" (or "Status of task #N") message: ✓ for steps done, ✱ with "since HH:MM" in the tenant's time zone for the current step, ○ for the rest.

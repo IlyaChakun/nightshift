@@ -170,10 +170,12 @@ type BookEnvironmentDeployment struct {
 }
 
 type BookEnvironmentWaiting struct {
+	ID          int64
 	Tenant      string
 	Environment string
 	TaskID      int64
 	Revision    string
+	State       string
 	CreatedAt   pgtype.Timestamptz
 }
 

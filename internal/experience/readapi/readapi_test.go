@@ -143,11 +143,14 @@ func (fake) Rules(context.Context) (readapi.Rules, error) {
 	return readapi.Rules{Days: 30, Stacks: []readapi.RuleStack{{Stack: "go", Cards: []readapi.RuleCard{{ID: "go.style", Title: "Go follows style.md", Enforcement: "guidance", Severity: "warn", Findings: 3}}}}, Other: []readapi.RuleCount{{Rule: "ci.failed", Findings: 2}}}, nil
 }
 
-func (fake) Environments(context.Context, string) (readapi.Environments, error) {
+func (fake) Environments(_ context.Context, tenant string) (readapi.Environments, error) {
+	if tenant != "example-solo" {
+		return readapi.Environments{}, readapi.ErrNotFound
+	}
 	return readapi.Environments{Environments: []readapi.EnvironmentView{
-		{Name: "local", Promote: "auto", Live: &readapi.Deployed{Revision: "4f2a9c1", Task: &readapi.TaskRef{ID: 7, Title: "Add CSV export"}, Since: at, PromotedBy: "auto"}, Before: "1b3d5e7", LastSmoke: &readapi.Smoke{Result: "passed", At: at}},
-		{Name: "pilot", Promote: "button", Live: &readapi.Deployed{Revision: "1b3d5e7", Task: &readapi.TaskRef{ID: 5, Title: "Fix the login page"}, Since: at.Add(-48 * time.Hour), PromotedBy: "person"}, LastSmoke: &readapi.Smoke{Result: "passed", At: at.Add(-48 * time.Hour)}, Waiting: &readapi.Deployed{Revision: "4f2a9c1", Task: &readapi.TaskRef{ID: 7, Title: "Add CSV export"}, Since: at}},
-		{Name: "prod", Promote: "button", Production: true},
+		{Name: "local", Promote: "auto", Live: &readapi.Deployed{Revision: "4f2a9c1", Task: &readapi.TaskRef{ID: 7, Title: "Add CSV export"}, Since: at, PromotedBy: "auto"}, Before: "1b3d5e7", LastSmoke: &readapi.Smoke{Result: "passed", At: at}, Waiting: []readapi.Pending{}},
+		{Name: "pilot", Promote: "button", Live: &readapi.Deployed{Revision: "1b3d5e7", Task: &readapi.TaskRef{ID: 5, Title: "Fix the login page"}, Since: at.Add(-48 * time.Hour), PromotedBy: "person"}, LastSmoke: &readapi.Smoke{Result: "passed", At: at.Add(-48 * time.Hour)}, Waiting: []readapi.Pending{{Revision: "4f2a9c1", Task: &readapi.TaskRef{ID: 7, Title: "Add CSV export"}, Since: at, State: "waiting"}}},
+		{Name: "prod", Promote: "button", Production: true, Waiting: []readapi.Pending{}},
 	}}, nil
 }
 
@@ -231,6 +234,7 @@ func TestProblems(t *testing.T) {
 		"/api/v1/tenants/example-solo/decisions?days=99":  400,
 		"/api/v1/spend?days=0":                            400,
 		"/api/v1/tenants/other/overview":                  404,
+		"/api/v1/tenants/other/environments":              404,
 	} {
 		w := do(h, "GET", path, token)
 		if w.Code != want || w.Header().Get("Content-Type") != "application/problem+json" {

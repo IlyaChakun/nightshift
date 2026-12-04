@@ -253,6 +253,7 @@ test("Environments shows what runs where, a waiting revision, and no button", as
   await expect(pilot.getByText("1b3d5e7")).toBeVisible();
   await expect(pilot.getByText("a person")).toBeVisible();
   await expect(pilot.getByRole("link", { name: "#7 Add CSV export" })).toBeVisible();
+  await expect(pilot.getByText("· waits")).toBeVisible();
   await expect(page.getByRole("row", { name: /^prod/ }).getByText("nothing yet")).toBeVisible();
   await expect(page.getByText("production", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /promote|hold/i })).toHaveCount(0);

@@ -6,6 +6,12 @@ import { ago, when } from "../format";
 
 type Deployed = components["schemas"]["Deployed"];
 
+const stateWords: Record<string, string> = {
+  waiting: "waits",
+  held: "held",
+  promote: "promoted, deploying",
+};
+
 const smokeWords: Record<string, string> = {
   passed: "passed",
   rolled_back: "failed, rolled back",
@@ -79,16 +85,19 @@ export function Environments() {
                 <Table.Cell>{e.before && <code>{e.before}</code>}</Table.Cell>
                 <Table.Cell>
                   {e.last_smoke && (
-                    <Badge
-                      color={e.last_smoke.result === "passed" ? "green" : "red"}
-                      highContrast
-                      title={when(e.last_smoke.at)}
-                    >
+                    <Badge color={e.last_smoke.result === "passed" ? "green" : "red"} highContrast>
                       {smokeWords[e.last_smoke.result]}
                     </Badge>
                   )}
+                  {e.last_smoke && <Text className="muted"> {when(e.last_smoke.at)}</Text>}
                 </Table.Cell>
-                <Table.Cell>{e.waiting && revision(e.waiting)}</Table.Cell>
+                <Table.Cell>
+                  {e.waiting.map((w) => (
+                    <div key={w.revision}>
+                      {revision(w)} <span className="muted">· {stateWords[w.state]}</span>
+                    </div>
+                  ))}
+                </Table.Cell>
               </Table.Row>
             ))}
           </Table.Body>

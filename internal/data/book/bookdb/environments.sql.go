@@ -11,6 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deploymentThatBrought = `-- name: DeploymentThatBrought :one
+SELECT d.task_id, t.title, d.previous, d.promoted_by
+FROM book.environment_deployments d
+LEFT JOIN book.tasks t ON t.id = d.task_id
+WHERE d.tenant = $1 AND d.environment = $2 AND d.revision = $3
+  AND d.result IN ('released', 'rollback_impossible')
+ORDER BY d.id DESC
+LIMIT 1
+`
+
+type DeploymentThatBroughtParams struct {
+	Tenant      string
+	Environment string
+	Revision    string
+}
+
+type DeploymentThatBroughtRow struct {
+	TaskID     pgtype.Int8
+	Title      pgtype.Text
+	Previous   pgtype.Text
+	PromotedBy string
+}
+
+// The latest deployment that left a revision running on an environment: what runs there again
+// after a rollback to it. A failed first deploy (rollback_impossible) also left its revision running.
+func (q *Queries) DeploymentThatBrought(ctx context.Context, arg DeploymentThatBroughtParams) (DeploymentThatBroughtRow, error) {
+	row := q.db.QueryRow(ctx, deploymentThatBrought, arg.Tenant, arg.Environment, arg.Revision)
+	var i DeploymentThatBroughtRow
+	err := row.Scan(
+		&i.TaskID,
+		&i.Title,
+		&i.Previous,
+		&i.PromotedBy,
+	)
+	return i, err
+}
+
 const latestDeployments = `-- name: LatestDeployments :many
 SELECT DISTINCT ON (d.tenant, d.environment) d.tenant, d.environment, d.task_id, t.title, d.revision, d.previous, d.promoted_by, d.result, d.finished_at
 FROM book.environment_deployments d
@@ -62,59 +99,12 @@ func (q *Queries) LatestDeployments(ctx context.Context, tenant string) ([]Lates
 	return items, nil
 }
 
-const latestReleases = `-- name: LatestReleases :many
-SELECT DISTINCT ON (d.tenant, d.environment) d.environment, d.task_id, t.title, d.revision, d.previous, d.promoted_by, d.finished_at
-FROM book.environment_deployments d
-LEFT JOIN book.tasks t ON t.id = d.task_id
-WHERE d.tenant = $1 AND d.result = 'released'
-ORDER BY d.tenant, d.environment, d.id DESC
-`
-
-type LatestReleasesRow struct {
-	Environment string
-	TaskID      pgtype.Int8
-	Title       pgtype.Text
-	Revision    string
-	Previous    pgtype.Text
-	PromotedBy  string
-	FinishedAt  pgtype.Timestamptz
-}
-
-// The latest deployment that held on each environment: what runs there after a rollback.
-func (q *Queries) LatestReleases(ctx context.Context, tenant string) ([]LatestReleasesRow, error) {
-	rows, err := q.db.Query(ctx, latestReleases, tenant)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []LatestReleasesRow{}
-	for rows.Next() {
-		var i LatestReleasesRow
-		if err := rows.Scan(
-			&i.Environment,
-			&i.TaskID,
-			&i.Title,
-			&i.Revision,
-			&i.Previous,
-			&i.PromotedBy,
-			&i.FinishedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const waitingPromotions = `-- name: WaitingPromotions :many
-SELECT w.environment, w.task_id, t.title, w.revision, w.created_at
+SELECT w.environment, w.task_id, t.title, w.revision, w.state, w.created_at
 FROM book.environment_waiting w
 JOIN book.tasks t ON t.id = w.task_id
 WHERE w.tenant = $1
-ORDER BY w.created_at
+ORDER BY w.created_at, w.id
 `
 
 type WaitingPromotionsRow struct {
@@ -122,10 +112,12 @@ type WaitingPromotionsRow struct {
 	TaskID      int64
 	Title       string
 	Revision    string
+	State       string
 	CreatedAt   pgtype.Timestamptz
 }
 
-// The revisions that wait for a person before an environment.
+// The revisions that wait for a person before an environment, or that a person promoted and the
+// conductor has not finished.
 func (q *Queries) WaitingPromotions(ctx context.Context, tenant string) ([]WaitingPromotionsRow, error) {
 	rows, err := q.db.Query(ctx, waitingPromotions, tenant)
 	if err != nil {
@@ -140,6 +132,7 @@ func (q *Queries) WaitingPromotions(ctx context.Context, tenant string) ([]Waiti
 			&i.TaskID,
 			&i.Title,
 			&i.Revision,
+			&i.State,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

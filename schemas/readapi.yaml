@@ -642,7 +642,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [name, production]
+            required: [name, production, waiting]
             properties:
               name: { type: string }
               promote: { type: string, enum: [auto, button] }
@@ -656,7 +656,19 @@ components:
                 properties:
                   result: { type: string, enum: [passed, rolled_back, failed] }
                   at: { type: string, format: date-time }
-              waiting: { $ref: "#/components/schemas/Deployed" }
+              waiting:
+                description: Revisions before this environment, one per repository of the tenant, that wait for a person, were held, or were promoted and not yet finished.
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [revision, since, state]
+                  properties:
+                    revision: { type: string }
+                    task: { $ref: "#/components/schemas/TaskRef" }
+                    since: { type: string, format: date-time }
+                    promoted_by: { type: string, enum: [auto, person] }
+                    state: { type: string, enum: [waiting, held, promote] }
     Deployed:
       type: object
       additionalProperties: false

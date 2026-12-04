@@ -9,8 +9,8 @@ SELECT id, tenant, environment, task_id, revision, previous,
 FROM book.deployments;
 
 CREATE VIEW book.environment_waiting AS
-SELECT tenant, environment, task_id, revision, created_at
+SELECT id, tenant, environment, task_id, revision, state, created_at
 FROM book.promotions
-WHERE state = 'waiting';
+WHERE state IN ('waiting', 'held', 'promote');
 
 GRANT SELECT ON book.environment_deployments, book.environment_waiting TO readapi_ro;

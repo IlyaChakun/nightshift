@@ -17,7 +17,8 @@
       "last_smoke": {
         "result": "passed",
         "at": "2026-12-01T10:00:00Z"
-      }
+      },
+      "waiting": []
     },
     {
       "name": "pilot",
@@ -36,19 +37,23 @@
         "result": "passed",
         "at": "2026-11-29T10:00:00Z"
       },
-      "waiting": {
-        "revision": "4f2a9c1",
-        "task": {
-          "id": 7,
-          "title": "Add CSV export"
-        },
-        "since": "2026-12-01T10:00:00Z"
-      }
+      "waiting": [
+        {
+          "revision": "4f2a9c1",
+          "task": {
+            "id": 7,
+            "title": "Add CSV export"
+          },
+          "since": "2026-12-01T10:00:00Z",
+          "state": "waiting"
+        }
+      ]
     },
     {
       "name": "prod",
       "promote": "button",
-      "production": true
+      "production": true,
+      "waiting": []
     }
   ]
 }

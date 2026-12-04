@@ -613,7 +613,17 @@ export interface components {
                     /** Format: date-time */
                     at: string;
                 };
-                waiting?: components["schemas"]["Deployed"];
+                /** @description Revisions before this environment, one per repository of the tenant, that wait for a person, were held, or were promoted and not yet finished. */
+                waiting: {
+                    revision: string;
+                    task?: components["schemas"]["TaskRef"];
+                    /** Format: date-time */
+                    since: string;
+                    /** @enum {string} */
+                    promoted_by?: "auto" | "person";
+                    /** @enum {string} */
+                    state: "waiting" | "held" | "promote";
+                }[];
             }[];
         };
         Deployed: {

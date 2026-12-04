@@ -2,12 +2,15 @@ package readapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 )
 
@@ -27,7 +30,15 @@ type EnvironmentView struct {
 	Live       *Deployed `json:"live,omitempty"`
 	Before     string    `json:"before,omitempty"`
 	LastSmoke  *Smoke    `json:"last_smoke,omitempty"`
-	Waiting    *Deployed `json:"waiting,omitempty"`
+	// Waiting lists the revisions before this environment that wait for a person, were held, or
+	// were promoted and not yet finished; one per repository of the tenant.
+	Waiting []Pending `json:"waiting"`
+}
+
+// Pending is a revision before an environment: waiting for a person, held by one, or promoted.
+type Pending struct {
+	Deployed
+	State string `json:"state"`
 }
 
 // Deployed is a revision on an environment, or one waiting before it: the short revision, the task
@@ -58,10 +69,6 @@ func (b *Book) Environments(ctx context.Context, tenant string) (Environments, e
 	if err != nil {
 		return Environments{}, fmt.Errorf("readapi: environments: %w", err)
 	}
-	held, err := q.LatestReleases(ctx, tenant)
-	if err != nil {
-		return Environments{}, fmt.Errorf("readapi: environments: %w", err)
-	}
 	waiting, err := q.WaitingPromotions(ctx, tenant)
 	if err != nil {
 		return Environments{}, fmt.Errorf("readapi: environments: %w", err)
@@ -73,33 +80,58 @@ func (b *Book) Environments(ctx context.Context, tenant string) (Environments, e
 			return i
 		}
 		index[name] = len(out.Environments)
-		out.Environments = append(out.Environments, EnvironmentView{Name: name})
+		out.Environments = append(out.Environments, EnvironmentView{Name: name, Waiting: []Pending{}})
 		return index[name]
 	}
 	for _, e := range t.Environments {
 		v := &out.Environments[add(e.Name)]
 		v.Promote, v.Production = e.Promote, e.Production
 	}
-	for _, r := range held {
-		v := &out.Environments[add(r.Environment)]
-		v.Live = &Deployed{Revision: short(r.Revision), Task: b.taskRef(r.TaskID, r.Title), Since: r.FinishedAt.Time, PromotedBy: r.PromotedBy}
-		v.Before = short(r.Previous.String)
+	if len(t.Environments) == 0 {
+		// The single release target deploys after every merge (config.LegacyEnvironment).
+		out.Environments[add(config.LegacyEnvironment)].Promote = config.PromoteAuto
 	}
 	for _, r := range latest {
 		v := &out.Environments[add(r.Environment)]
 		v.LastSmoke = &Smoke{Result: smokeResult(r.Result), At: r.FinishedAt.Time}
-		if r.Result == "rollback_impossible" {
-			// The failed revision is what runs: there was nothing to return to.
-			v.Live = &Deployed{Revision: short(r.Revision), Task: b.taskRef(r.TaskID, r.Title), Since: r.FinishedAt.Time, PromotedBy: r.PromotedBy}
-			v.Before = short(r.Previous.String)
+		if err := b.live(ctx, q, tenant, r, v); err != nil {
+			return Environments{}, err
 		}
 	}
 	for _, w := range waiting {
 		v := &out.Environments[add(w.Environment)]
-		v.Waiting = &Deployed{Revision: short(w.Revision), Task: &TaskRef{ID: w.TaskID, Title: b.Mask.String(w.Title)}, Since: w.CreatedAt.Time}
+		v.Waiting = append(v.Waiting, Pending{
+			Revision: short(w.Revision), Task: &TaskRef{ID: w.TaskID, Title: b.Mask.String(w.Title)}, Since: w.CreatedAt.Time,
+			State: w.State,
+		})
 	}
 	slices.SortStableFunc(out.Environments, func(a, c EnvironmentView) int { return index[a.Name] - index[c.Name] })
 	return out, nil
+}
+
+// live sets what runs on an environment from its latest deployment: the deployment's revision when
+// it held or had nothing to return to, else the revision the rollback returned to, as the deployment
+// that brought it left it.
+func (b *Book) live(ctx context.Context, q *bookdb.Queries, tenant string, r bookdb.LatestDeploymentsRow, v *EnvironmentView) error {
+	if r.Result != "rolled_back" {
+		v.Live = &Deployed{Revision: short(r.Revision), Task: b.taskRef(r.TaskID, r.Title), Since: r.FinishedAt.Time, PromotedBy: r.PromotedBy}
+		v.Before = short(r.Previous.String)
+		return nil
+	}
+	if !r.Previous.Valid {
+		return nil
+	}
+	v.Live = &Deployed{Revision: short(r.Previous.String), Since: r.FinishedAt.Time}
+	d, err := q.DeploymentThatBrought(ctx, bookdb.DeploymentThatBroughtParams{Tenant: tenant, Environment: r.Environment, Revision: r.Previous.String})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // deployed before the book recorded deployments
+	}
+	if err != nil {
+		return fmt.Errorf("readapi: environments: %w", err)
+	}
+	v.Live.Task, v.Live.PromotedBy = b.taskRef(d.TaskID, d.Title), d.PromotedBy
+	v.Before = short(d.Previous.String)
+	return nil
 }
 
 func (b *Book) taskRef(id pgtype.Int8, title pgtype.Text) *TaskRef {

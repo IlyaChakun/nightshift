@@ -534,3 +534,32 @@ func TestCIJobLogFailureIsCachedAndTheLogSurvivesManyAnnotations(t *testing.T) {
 		t.Fatalf("the log was pushed out: %+v, %v", r, err)
 	}
 }
+
+// ClosePR leaves the comment first, then closes; a merged pull request is refused, as on GitHub.
+func TestClosePRCommentsAndCloses(t *testing.T) {
+	t.Parallel()
+	c, srv := setup(t)
+	ctx := t.Context()
+	ref, err := c.OpenPR(ctx, codehost.OpenPR{Repo: repo, Head: "ns/1", Base: "main", Title: "feat: x", Draft: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ClosePR(ctx, ref, "Task #1 was canceled."); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := srv.PR(repo, 1)
+	if got.State != "closed" || got.Merged || !slices.Equal(got.Comments, []string{"Task #1 was canceled."}) {
+		t.Fatalf("pull request: %+v", got)
+	}
+	if st, err := c.PRState(ctx, ref); err != nil || st.State != "closed" {
+		t.Fatalf("state: %+v, %v", st, err)
+	}
+	other, err := c.OpenPR(ctx, codehost.OpenPR{Repo: repo, Head: "ns/2", Base: "main", Title: "feat: y"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Merge(repo, other.Number)
+	if err := c.ClosePR(ctx, other, ""); err == nil {
+		t.Fatal("closing a merged pull request succeeded")
+	}
+}

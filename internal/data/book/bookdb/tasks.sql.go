@@ -375,6 +375,57 @@ func (q *Queries) ListActiveTasks(ctx context.Context, arg ListActiveTasksParams
 	return items, nil
 }
 
+const listCanceledTasksWithPR = `-- name: ListCanceledTasksWithPR :many
+SELECT t.id, t.tenant, t.repo, t.title, t.state, t.version, t.head_sha, t.thread_ref, t.created_at, t.updated_at, t.returns, t.pr_number, t.not_before, t.priority, t.allow_fallback FROM book.tasks t
+WHERE t.tenant = $1 AND t.state = 'canceled' AND t.pr_number IS NOT NULL
+  AND t.updated_at >= $2
+  AND NOT EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'pr.closed_on_cancel')
+ORDER BY t.id
+`
+
+type ListCanceledTasksWithPRParams struct {
+	Tenant string
+	Since  pgtype.Timestamptz
+}
+
+// Canceled tasks of the tenant, canceled since @since, that had a pull request the conductor has
+// not dealt with yet: it closes the ones still open.
+func (q *Queries) ListCanceledTasksWithPR(ctx context.Context, arg ListCanceledTasksWithPRParams) ([]BookTask, error) {
+	rows, err := q.db.Query(ctx, listCanceledTasksWithPR, arg.Tenant, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookTask{}
+	for rows.Next() {
+		var i BookTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.Repo,
+			&i.Title,
+			&i.State,
+			&i.Version,
+			&i.HeadSha,
+			&i.ThreadRef,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Returns,
+			&i.PrNumber,
+			&i.NotBefore,
+			&i.Priority,
+			&i.AllowFallback,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasksByState = `-- name: ListTasksByState :many
 SELECT id, tenant, repo, title, state, version, head_sha, thread_ref, created_at, updated_at, returns, pr_number, not_before, priority, allow_fallback FROM book.tasks WHERE tenant = $1 AND state = $2 ORDER BY id
 `

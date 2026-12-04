@@ -20,6 +20,9 @@ type PullRequests interface {
 	Merge(ctx context.Context, ref PRRef) (string, error)
 	RequestReviewers(ctx context.Context, ref PRRef, users []string) error
 	AddLabels(ctx context.Context, ref PRRef, labels []string) error
+	// ClosePR leaves comment on the pull request and closes it without merging. It deletes
+	// nothing: the branch stays, so a person can reopen the pull request.
+	ClosePR(ctx context.Context, ref PRRef, comment string) error
 	SetStatus(ctx context.Context, repo, sha string, st CommitStatus) error
 	// CI summarizes the checks and statuses of a commit, without the factory's own
 	// `nightshift/` statuses, so the factory does not wait for itself.

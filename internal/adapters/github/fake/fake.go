@@ -66,6 +66,7 @@ type PR struct {
 	mergeSHA  string // the commit a real merge wrote
 	Labels    []string
 	Reviewers []string
+	Comments  []string // bodies of the conversation comments, oldest first
 }
 
 type status struct{ Context, State, Description string }
@@ -130,6 +131,8 @@ func NewServer(token string) *Server {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/pulls/{n}/reviews", s.listReviews)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/pulls/{n}/reviews/{id}/comments", s.reviewComments)
 	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{n}/labels", s.labels)
+	mux.HandleFunc("POST /repos/{owner}/{repo}/issues/{n}/comments", s.comment)
+	mux.HandleFunc("PATCH /repos/{owner}/{repo}/pulls/{n}", s.update)
 	mux.HandleFunc("POST /repos/{owner}/{repo}/statuses/{sha}", s.setStatus)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/commits/{sha}/check-runs", s.checkRuns)
 	mux.HandleFunc("GET /repos/{owner}/{repo}/check-runs/{id}/annotations", s.annotations)
@@ -341,6 +344,41 @@ func (s *Server) labels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reply(w, http.StatusOK, in.Labels)
+}
+
+func (s *Server) comment(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Body string }
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.pr(r)
+	if !ok {
+		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	p.Comments = append(p.Comments, in.Body)
+	reply(w, http.StatusCreated, map[string]string{"body": in.Body})
+}
+
+// update changes the state of a pull request; GitHub refuses to reopen a merged one.
+func (s *Server) update(w http.ResponseWriter, r *http.Request) {
+	var in struct{ State string }
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.pr(r)
+	if !ok {
+		reply(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	if in.State == "open" || in.State == "closed" {
+		if p.Merged {
+			reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "merged pull requests cannot change state"})
+			return
+		}
+		p.State = in.State
+	}
+	reply(w, http.StatusOK, s.prDoc(p))
 }
 
 func (s *Server) setStatus(w http.ResponseWriter, r *http.Request) {
@@ -572,7 +610,9 @@ func (s *Server) PR(repo string, n int) (PR, bool) {
 	if !ok {
 		return PR{}, false
 	}
-	return *p, true
+	cp := *p
+	cp.Comments = slices.Clone(p.Comments)
+	return cp, true
 }
 
 // Status returns the state of a status context on a commit ("" when none).

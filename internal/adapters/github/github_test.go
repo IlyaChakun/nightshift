@@ -559,7 +559,10 @@ func TestClosePRCommentsAndCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.Merge(repo, other.Number)
-	if err := c.ClosePR(ctx, other, ""); err == nil {
+	if err := c.ClosePR(ctx, other, "x"); err == nil {
 		t.Fatal("closing a merged pull request succeeded")
+	}
+	if got, _ := srv.PR(repo, other.Number); len(got.Comments) != 0 {
+		t.Fatalf("a refused close left a comment: %q", got.Comments)
 	}
 }

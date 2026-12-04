@@ -104,6 +104,7 @@ type Server struct {
 	noComments   map[int]bool // review id; 0 fails every review
 	commentCalls int
 	noReady      bool
+	noClose      bool                    // FailClose: the state change of a pull request is refused
 	history      map[string][]HistoryRun // repo -> scripted workflow runs
 	defaultBr    map[string]string       // repo -> default branch
 }
@@ -372,6 +373,10 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.State == "open" || in.State == "closed" {
+		if s.noClose {
+			reply(w, http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
+			return
+		}
 		if p.Merged {
 			reply(w, http.StatusUnprocessableEntity, map[string]string{"message": "merged pull requests cannot change state"})
 			return
@@ -545,6 +550,14 @@ func (s *Server) FailLineComments(ids ...int) {
 	for _, id := range ids {
 		s.noComments[id] = true
 	}
+}
+
+// FailClose makes the twin refuse to change a pull request's state, as GitHub does without the
+// right to.
+func (s *Server) FailClose(fail bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noClose = fail
 }
 
 // FailMarkReady makes taking a pull request out of draft fail until it is called with false.
@@ -760,6 +773,15 @@ func (s *Server) MergeAs(repo string, n int, login string) {
 		if s.markMerged(p, login) != nil {
 			p.Merged, p.State, p.MergedBy = true, "closed", login
 		}
+	}
+}
+
+// SetState sets an unmerged pull request open or closed, as a person on GitHub would.
+func (s *Server) SetState(repo string, n int, state string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.prs[key(repo, n)]; ok && !p.Merged {
+		p.State = state
 	}
 }
 

@@ -105,10 +105,13 @@ WHERE t.tenant = @tenant AND t.state = 'escalated' AND t.updated_at >= @since
 ORDER BY t.id;
 
 -- name: ListCanceledTasksWithPR :many
--- Canceled tasks of the tenant, canceled since @since, that had a pull request the conductor has
--- not dealt with yet: it closes the ones still open.
+-- Tasks of the tenant canceled in Nightshift (the cancel event, not a pull request closed on the
+-- code host) since @since, that had a pull request the conductor has not dealt with yet: it
+-- closes the ones still open.
 SELECT t.* FROM book.tasks t
 WHERE t.tenant = @tenant AND t.state = 'canceled' AND t.pr_number IS NOT NULL
   AND t.updated_at >= @since
+  AND EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'task.moved'
+              AND e.payload->>'to' = 'canceled' AND e.payload->>'event' = 'cancel')
   AND NOT EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'pr.closed_on_cancel')
 ORDER BY t.id;

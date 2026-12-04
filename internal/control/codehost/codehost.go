@@ -5,6 +5,7 @@ package codehost
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -20,8 +21,9 @@ type PullRequests interface {
 	Merge(ctx context.Context, ref PRRef) (string, error)
 	RequestReviewers(ctx context.Context, ref PRRef, users []string) error
 	AddLabels(ctx context.Context, ref PRRef, labels []string) error
-	// ClosePR leaves comment on the pull request and closes it without merging. It deletes
-	// nothing: the branch stays, so a person can reopen the pull request.
+	// ClosePR closes the pull request without merging, then leaves comment on it. It deletes
+	// nothing: the branch stays, so a person can reopen the pull request. A closed pull request
+	// whose comment was refused returns ErrCommentRefused.
 	ClosePR(ctx context.Context, ref PRRef, comment string) error
 	SetStatus(ctx context.Context, repo, sha string, st CommitStatus) error
 	// CI summarizes the checks and statuses of a commit, without the factory's own
@@ -32,6 +34,9 @@ type PullRequests interface {
 	// a review of a person who may decide: anyone can review a public repository.
 	LineComments(ctx context.Context, ref PRRef, review int64) (string, error)
 }
+
+// ErrCommentRefused means ClosePR closed the pull request but the code host refused its comment.
+var ErrCommentRefused = errors.New("codehost: the comment was refused")
 
 // PRRef points to a pull request at a given head.
 type PRRef struct {

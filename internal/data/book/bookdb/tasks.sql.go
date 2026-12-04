@@ -379,6 +379,8 @@ const listCanceledTasksWithPR = `-- name: ListCanceledTasksWithPR :many
 SELECT t.id, t.tenant, t.repo, t.title, t.state, t.version, t.head_sha, t.thread_ref, t.created_at, t.updated_at, t.returns, t.pr_number, t.not_before, t.priority, t.allow_fallback FROM book.tasks t
 WHERE t.tenant = $1 AND t.state = 'canceled' AND t.pr_number IS NOT NULL
   AND t.updated_at >= $2
+  AND EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'task.moved'
+              AND e.payload->>'to' = 'canceled' AND e.payload->>'event' = 'cancel')
   AND NOT EXISTS (SELECT 1 FROM book.events e WHERE e.task_id = t.id AND e.kind = 'pr.closed_on_cancel')
 ORDER BY t.id
 `
@@ -388,8 +390,9 @@ type ListCanceledTasksWithPRParams struct {
 	Since  pgtype.Timestamptz
 }
 
-// Canceled tasks of the tenant, canceled since @since, that had a pull request the conductor has
-// not dealt with yet: it closes the ones still open.
+// Tasks of the tenant canceled in Nightshift (the cancel event, not a pull request closed on the
+// code host) since @since, that had a pull request the conductor has not dealt with yet: it
+// closes the ones still open.
 func (q *Queries) ListCanceledTasksWithPR(ctx context.Context, arg ListCanceledTasksWithPRParams) ([]BookTask, error) {
 	rows, err := q.db.Query(ctx, listCanceledTasksWithPR, arg.Tenant, arg.Since)
 	if err != nil {

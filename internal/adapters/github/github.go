@@ -351,24 +351,25 @@ func (c *Client) AddLabels(ctx context.Context, ref codehost.PRRef, labels []str
 	return c.do(ctx, http.MethodPost, base+"/issues/"+strconv.Itoa(ref.Number)+"/labels", map[string]any{"labels": labels}, nil)
 }
 
-// ClosePR comments on the pull request, then closes it; the branch stays. A refused comment
-// does not keep the pull request open: it closes anyway and the refusal is returned.
+// ClosePR closes the pull request, then comments on it; the branch stays. The comment comes
+// only after the close succeeded, so a caller that retries a refused close never leaves the
+// same comment twice. A refused comment is returned after the close.
 func (c *Client) ClosePR(ctx context.Context, ref codehost.PRRef, comment string) error {
 	base, err := repoPath(ref.Repo)
 	if err != nil {
 		return err
 	}
 	n := strconv.Itoa(ref.Number)
-	var commentErr error
-	if comment != "" {
-		if err := c.do(ctx, http.MethodPost, base+"/issues/"+n+"/comments", map[string]string{"body": comment}, nil); err != nil {
-			commentErr = fmt.Errorf("github: comment on pull request %s#%d: %w", ref.Repo, ref.Number, err)
-		}
-	}
 	if err := c.do(ctx, http.MethodPatch, base+"/pulls/"+n, map[string]string{"state": "closed"}, nil); err != nil {
-		return errors.Join(err, commentErr)
+		return err
 	}
-	return commentErr
+	if comment == "" {
+		return nil
+	}
+	if err := c.do(ctx, http.MethodPost, base+"/issues/"+n+"/comments", map[string]string{"body": comment}, nil); err != nil {
+		return fmt.Errorf("%w: %w", codehost.ErrCommentRefused, err)
+	}
+	return nil
 }
 
 // SetStatus publishes a commit status, for example nightshift/human-review.

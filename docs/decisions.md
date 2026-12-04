@@ -25,6 +25,8 @@ irreversible is never taken that way.
 
 ## Taken
 
+- 2026-12-04 (owner, project chat 11:37 UTC: "деплой нам в любмо случае нужен но после этого я согласен что больше мы фичи не делаем и занимаеся только улушчением и тестами", "we need deploy anyway, but after that no more features, only improvement and tests"): feature freeze for the factory, stated in `docs/plan.md`. Tenant deploy stage 1 finishes; then only live checks, their fixes, tests and improvements. Work on this repository goes through the factory first. Exit: one week in which the factory does its own work and the owner finds no defect we missed.
+
 - 2026-12-04 (owner, decision card in the thread "Design tenant deploy pipelines and secrets", 10:33 UTC: "Да, только этап 1", "Yes, stage 1 only"): question 26 taken: build tenant environments, stage 1 (a local environment only, deploys without a model, a failed deploy opens a task, a screen of what runs where; ADR 0037, `docs/plan/environments/README.md`). No secret, host or account; stage 2 waits for a tenant with a remote environment.
 
 Decisions taken up to the close of the MVP (2026-12-03 and earlier) are in [`docs/mvp/decisions.md`](mvp/decisions.md). They still hold unless a later entry here changes them.

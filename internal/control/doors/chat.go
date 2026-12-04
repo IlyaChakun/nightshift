@@ -60,7 +60,11 @@ func (in *Inbox) Handle(ctx context.Context, t config.Tenant, ev chatapi.ChatEve
 		return nil
 	}
 	if ev.Kind == chatapi.ChatButton {
-		if err := in.button(ctx, t, ev); !errors.Is(err, errStaleCard) {
+		click := in.button
+		if ev.Action == dispatch.ActionPromote || ev.Action == dispatch.ActionHold {
+			click = in.promotion
+		}
+		if err := click(ctx, t, ev); !errors.Is(err, errStaleCard) {
 			return err
 		}
 		return nil // a click on a replaced card changes nothing and says nothing in chat

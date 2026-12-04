@@ -7,8 +7,11 @@ import (
 	"time"
 
 	deployfake "github.com/ilyachakun/nightshift/internal/adapters/deploy/fake"
+	"github.com/ilyachakun/nightshift/internal/control/chatapi"
 	"github.com/ilyachakun/nightshift/internal/control/deploy"
+	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/train"
+	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
 	"github.com/ilyachakun/nightshift/internal/execution/deployapi"
 )
 
@@ -68,10 +71,57 @@ func (r *rig) withPromotion(d *deployfake.Deployer, envs []scenarioEnv) {
 		}
 		stages = append(stages, deploy.Stage{Env: e.Name, Name: e.Name, Auto: e.Promote == "auto", Runner: run})
 	}
+	r.c.Stages = func(context.Context, string) ([]deploy.Stage, error) { return stages, nil }
 	r.c.Train.Release = func(ctx context.Context, job train.Job, _ string) (deploy.ReleaseResult, bool, error) {
-		sha := r.squashMerge(job)
-		res, err := deploy.Promote(ctx, deploy.Job{Tenant: job.Tenant, TaskID: job.TaskID, Rev: deployapi.Revision(sha)}, stages)
-		return res.First, res.Ran, err
+		return r.c.PromoteMerge(ctx, r.tenant, job.PR.Repo, job.TaskID, r.squashMerge(job))
+	}
+}
+
+// clickPromotion presses a button on the task's waiting promotion card and runs the conductor's
+// pass over decided promotions, as the tenant's loop does after the click's event.
+func (r *rig) clickPromotion(ctx context.Context, t *testing.T, action string) {
+	t.Helper()
+	p, err := r.q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: r.task.Tenant, TaskID: r.task.ID})
+	if err != nil {
+		t.Fatalf("no promotion card waits: %v", err)
+	}
+	inbox := &doors.Inbox{Pool: r.c.Pool, Outbox: r.c.Outbox, Mover: r.c.Mover}
+	ev := chatapi.ChatEvent{Kind: chatapi.ChatButton, User: "U1", Action: action, TaskID: itoa(r.task.ID), CardVersion: int(p.ID)}
+	if err := inbox.Handle(ctx, r.tenant, ev); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.c.RunPromotions(ctx, r.tenant); err != nil {
+		t.Fatal(err)
+	}
+	r.reload()
+}
+
+// expectPromotion checks the environment a promotion card waits before ("none" for no card, ""
+// for no check) and the decision recorded with the last deployment of each named environment.
+func (r *rig) expectPromotion(t *testing.T, name, waiting string, decisions map[string]string) {
+	t.Helper()
+	if waiting == "" && len(decisions) == 0 {
+		return
+	}
+	switch waiting {
+	case "none":
+		waiting = ""
+	case "":
+		waiting = "-"
+	}
+	p, err := r.q.WaitingPromotion(t.Context(), bookdb.WaitingPromotionParams{Tenant: r.task.Tenant, TaskID: r.task.ID})
+	got := p.Environment
+	if err != nil {
+		got = ""
+	}
+	if waiting != "-" && got != waiting {
+		t.Fatalf("%s: a promotion waits before %q, want %q", name, got, waiting)
+	}
+	for env, want := range decisions {
+		var d string
+		if err := r.c.Pool.QueryRow(t.Context(), `SELECT decision FROM book.deployments WHERE tenant = $1 AND environment = $2 ORDER BY id DESC LIMIT 1`, r.task.Tenant, env).Scan(&d); err != nil || d != want {
+			t.Fatalf("%s: the last deployment on %s was decided by %q (%v), want %q", name, env, d, err, want)
+		}
 	}
 }
 

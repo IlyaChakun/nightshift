@@ -13,7 +13,6 @@ import (
 	"github.com/ilyachakun/nightshift/internal/control/train"
 	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/data/book/bookdb"
-	"github.com/ilyachakun/nightshift/internal/execution/deployapi"
 )
 
 const kindComposeLocal = "compose-local"
@@ -169,20 +168,8 @@ func (w *deployWire) install() {
 		st, err := w.stages(ctx, repo)
 		return len(st) > 0 && st[0].Runner != nil && (st[0].Auto || st[0].Env == ""), err
 	}
+	w.c.Stages = w.stages
 	w.c.Train.Release = func(ctx context.Context, job train.Job, mergeSHA string) (deploy.ReleaseResult, bool, error) {
-		st, err := w.stages(ctx, job.PR.Repo)
-		if err != nil {
-			return deploy.ReleaseResult{}, false, err
-		}
-		res, err := deploy.Promote(ctx, deploy.Job{Tenant: job.Tenant, TaskID: job.TaskID, Rev: deployapi.Revision(mergeSHA)}, st)
-		if err != nil {
-			return deploy.ReleaseResult{}, false, err
-		}
-		if res.Waiting != "" || res.Failed != "" {
-			// The card for a person (E3b) and the task with the log (E4) are later plan items.
-			w.log().WarnContext(ctx, "promotion stopped", "tenant", job.Tenant, "task", job.TaskID, "revision", mergeSHA,
-				"released", res.Released, "waiting", res.Waiting, "failed", res.Failed, "detail", res.Detail)
-		}
-		return res.First, res.Ran, nil
+		return w.c.PromoteMerge(ctx, w.tenant, job.PR.Repo, job.TaskID, mergeSHA)
 	}
 }

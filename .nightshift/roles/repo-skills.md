@@ -1,6 +1,6 @@
 # Skills of this repository for the factory's own roles
 
-This repository keeps its own procedures as skills. Before the work named on the left, read the file on the right and follow it. A step there that opens, pushes or merges a pull request is not yours: `nightshift` does it from your result.
+This repository keeps its own procedures as skills. Before the work named on the left, read the file on the right and follow it. A step there that opens, pushes or merges a pull request is not yours: `nightshift` does it from your result. The Verifier reads the same files as the criteria the change is judged by.
 
 | When the task | Read |
 |---|---|

@@ -29,12 +29,8 @@ func TestBrowserStoresWhatTheTerminalStores(t *testing.T) {
 	ten.Chat.Adapter = "inbox"
 	ten.People.Owner.Chat = "U0OWNER"
 	ten.Web.Write = true
-	h, err := webdoor.New(d, map[string]config.Tenant{"example-solo": ten}, token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := signIn(t, h)
-	w := serve(h, req("POST", "/door/v1/tenants/example-solo/tasks", `{"text":"Add a health page"}`, func(r *http.Request) { r.AddCookie(c) }))
+	h := webdoor.New(d, map[string]config.Tenant{"example-solo": ten})
+	w := serve(h, req("POST", "/door/v1/tenants/example-solo/tasks", `{"text":"Add a health page"}`))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("add: %d %s", w.Code, w.Body)
 	}
@@ -42,7 +38,7 @@ func TestBrowserStoresWhatTheTerminalStores(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if w := serve(h, req("POST", "/door/v1/tenants/example-solo/tasks/"+itoa(got.Task)+"/reply", `{"text":"with the database"}`, func(r *http.Request) { r.AddCookie(c) })); w.Code != http.StatusNoContent {
+	if w := serve(h, req("POST", "/door/v1/tenants/example-solo/tasks/"+itoa(got.Task)+"/reply", `{"text":"with the database"}`)); w.Code != http.StatusNoContent {
 		t.Fatalf("reply: %d %s", w.Code, w.Body)
 	}
 	cli, err := d.AddIdea(ctx, ten, "", "Add a health page", "cli")

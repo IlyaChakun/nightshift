@@ -34,7 +34,7 @@ services:
     <<: *hardened
     command: ["serve", "--jobs-listen", ":8081", "--repos", "/repos", "--deployer-url", "http://deployer:8083",
       "--remote-door-host", "nightshift-door", "--ui-listen", "127.0.0.1:8099", "--ui-host", "nightshift-readapi"]   # the conductor runs only tenants with a GitHub credential; the remote door binds on the door network
-    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, ui_door_token, readapi_url]
+    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, readapi_url]
     volumes: ["${NIGHTSHIFT_CONFIG:-./config}:/etc/nightshift:ro", "artifacts:/artifacts:ro", "repos:/repos",
               "./secrets/tenants:/run/secrets/tenants:ro"]   # optional per-tenant tokens, tenants/<name>/github_token
     environment:
@@ -262,7 +262,7 @@ services:
       - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/nightshift.yaml:ro
       - ./grafana/dashboards:/etc/grafana-nightshift/dashboards:ro
       - ./grafana/start.sh:/etc/grafana-nightshift/start.sh:ro
-    networks: [core, jobs, ui]              # ui, because a port cannot be published from an internal network
+    networks: [core, jobs, grafana]         # grafana, because a port cannot be published from an internal network
     restart: unless-stopped
 
   offsite:                                  # restic copy of the dumps, daily, encrypted
@@ -286,7 +286,8 @@ networks:
     ipam: { config: [{ subnet: "${NIGHTSHIFT_PREVIEW_SUBNET:-10.231.254.0/24}" }] }   # the only private range egress-preview allows; outside Docker's default pools (172.17.0.0/16 to 172.31.0.0/16, 192.168.0.0/16)
   door: { internal: true }                  # nightshift's remote door and the tunnel only
   readapi: { internal: true }               # nightshift's read API and the ui profile's proxy only
-  ui: {}                                    # only to publish Grafana and the web UI on 127.0.0.1
+  ui: {}                                    # only to publish the web UI on 127.0.0.1; no other service joins it
+  grafana: {}                               # only to publish Grafana on 127.0.0.1
   internet: {}
 
 secrets:                                    # deploy/init-secrets.sh creates them; mode 0400, not in git
@@ -299,7 +300,6 @@ secrets:                                    # deploy/init-secrets.sh creates the
   pg_readapi_password: { file: ./secrets/pg_readapi_password }   # role readapi_ro, SELECT only; migrate sets its login
   readapi_url: { file: ./secrets/readapi_url }         # postgres://readapi_ro:<password>@postgres:5432/book
   ui_token: { file: ./secrets/ui_token }               # bearer token of the read API; the ui proxy adds it
-  ui_door_token: { file: ./secrets/ui_door_token }     # sign-in of the web chat door (ADR 0039); the person types it once
   pg_grafana_password: { file: ./secrets/pg_grafana_password }   # role grafana_ro; obs profile only
   grafana_admin_password: { file: ./secrets/grafana_admin_password }   # Grafana user admin; obs profile only
   chat_bot_token: { file: ./secrets/chat_bot_token }

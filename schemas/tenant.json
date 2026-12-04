@@ -61,7 +61,7 @@
     "web": {
       "description": "The web UI's chat door (ADR 0039): off when absent.",
       "type": "object", "additionalProperties": false,
-      "properties": { "write": { "type": "boolean", "description": "The browser may add tasks, reply and answer cards for this tenant, after a sign-in with the local door token." } }
+      "properties": { "write": { "type": "boolean", "description": "The browser may add tasks, reply and answer cards for this tenant, from the local page on this machine." } }
     },
     "environments": {
       "description": "Where a merged revision of main is deployed, in this order (design section 17, Environments and promotion; ADR 0037). Absent: the project's capabilities.release, if any, is one auto environment named release. The project gives each a target; it cannot add one.",

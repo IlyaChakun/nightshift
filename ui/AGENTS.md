@@ -1,6 +1,6 @@
 # ui/
 
-The web UI (ADR 0034, 0035, 0039): React, TypeScript strict, Vite, over the GET-only API `internal/experience/readapi`. Only the Chat screen writes: through `src/door.ts`, `POST` under `/door/` to the chat door `internal/experience/webdoor`, behind its sign-in. No other screen has a form or a button that writes.
+The web UI (ADR 0034, 0035, 0039): React, TypeScript strict, Vite, over the GET-only API `internal/experience/readapi`. Only the Chat screen writes: through `src/door.ts`, `POST` under `/door/` to the chat door `internal/experience/webdoor`, which has no sign-in (local only). No other screen has a form or a button that writes.
 
 - `schemas/readapi.yaml` is the only list of routes and fields. `src/api.gen.ts` is generated from it (`npm run gen` in `ui/`); `npm run gen:check` fails when it is stale. TypeScript stays on 5.x because `openapi-typescript` 7 needs its compiler API.
 - One file per screen under `src/routes/`, no global store, no ids, hashes or payload JSON on screen, except the short revision of a deployment on the environments screen, which is what that screen is about (design section 17). Flow states, groups and moves come from the flow route; the app lists none.

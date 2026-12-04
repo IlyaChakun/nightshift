@@ -82,7 +82,7 @@ services:
   nightshift:                               # Go: Slack, polling, dispatcher, outbox, gates, merge, release
     <<: *hardened
     user: "10001"
-    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, ui_door_token, readapi_url]   # the only service with chat, GitHub and door secrets
+    secrets: [pg_nightshift, chat_bot_token, chat_app_token, worker_token_sha256, github_token, github_app_id, github_app_key, mcp_token, deployer_token, ui_token, readapi_url]   # the only service with chat, GitHub and door secrets
     networks: [core, jobs, internet, deploy, door, readapi]   # readapi: the read API for the web UI binds nightshift-readapi there
 
   backup:                                   # pg_dump hourly, restore test weekly
@@ -146,7 +146,7 @@ services:
     profiles: [obs]
     ports: ["127.0.0.1:3000:3000"]          # Grafana from the local machine only
     secrets: [pg_grafana_password, grafana_admin_password]   # grafana_ro for the book; a login, no anonymous access
-    networks: [core, jobs, ui]              # ui, because a port cannot be published from an internal network
+    networks: [core, jobs, grafana]         # grafana, because a port cannot be published from an internal network
 
 networks:
   core: { internal: true }                  # Postgres, nightshift, lgtm
@@ -156,7 +156,8 @@ networks:
   preview: { internal: true }               # egress-preview ↔ the entry service of each live preview, on a fixed subnet
   door: { internal: true }                  # nightshift's remote door and the tunnel only
   readapi: { internal: true }               # nightshift's read API and the ui profile's proxy only
-  ui: {}                                    # only to publish Grafana and the web UI on 127.0.0.1
+  ui: {}                                    # only to publish the web UI on 127.0.0.1; no other service joins it
+  grafana: {}                               # only to publish Grafana on 127.0.0.1
   internet: {}
 
 secrets:                                    # files in deploy/secrets/, mode 0400, owned by the reading service's uid; not in git
@@ -169,7 +170,6 @@ secrets:                                    # files in deploy/secrets/, mode 040
   pg_readapi_password: { file: ./secrets/pg_readapi_password }   # readapi_ro, which only selects; migrate sets its login
   readapi_url: { file: ./secrets/readapi_url }                   # postgres://readapi_ro:<password>@postgres:5432/book
   ui_token: { file: ./secrets/ui_token }                         # bearer token of the read API; the ui proxy adds it
-  ui_door_token: { file: ./secrets/ui_door_token }               # sign-in of the web chat door; the person types it once
   pg_grafana_password: { file: ./secrets/pg_grafana_password }   # grafana_ro, which reads only the dash_* views
   grafana_admin_password: { file: ./secrets/grafana_admin_password }   # Grafana user admin
   chat_bot_token: { file: ./secrets/chat_bot_token }             # pasted by the owner; one chat app per instance

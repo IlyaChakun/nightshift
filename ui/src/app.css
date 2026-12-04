@@ -1,7 +1,7 @@
 body {
   margin: 0;
 }
-.shell header {
+.shell > header {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -24,6 +24,8 @@ body {
   text-decoration: underline;
 }
 .shell main {
+  box-sizing: border-box;
+  width: 100%;
   max-width: 1100px;
   margin: 0 auto;
   padding: 16px;
@@ -79,30 +81,220 @@ th {
   padding: 8px;
   border-radius: 6px;
 }
+/* Chat (ADR 0039): tasks on the left, the open conversation filling the rest of the window. On a
+   wide screen the page does not scroll; each column does. */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.shell main:has(> .chat) {
+  max-width: none;
+  width: 100%;
+  padding: 0;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.chat {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.chat-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--gray-5);
+  background: var(--gray-2);
+}
+.chat-side-head {
+  padding: 16px 16px 8px;
+  border-bottom: 1px solid var(--gray-5);
+}
+.chat-side-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+.chat-label {
+  padding: 12px 16px 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gray-11);
+}
+.chat-feed-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--gray-12);
+  text-decoration: none;
+}
+.chat-feed-link:hover {
+  background: var(--gray-4);
+}
+.chat-feed-link[data-on="true"] {
+  background: var(--accent-4);
+  font-weight: 600;
+}
 .threads,
 .messages {
   list-style: none;
   padding: 0;
-  margin: 8px 0;
+  margin: 0;
 }
 .threads li {
-  padding: 8px;
-  border-bottom: 1px solid var(--gray-4);
+  position: relative;
+  margin: 2px 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
   overflow-wrap: anywhere;
+}
+.threads li:hover {
+  background: var(--gray-4);
 }
 .threads li[aria-current="true"] {
-  background: var(--accent-3);
+  background: var(--accent-4);
+}
+.threads li a {
+  color: var(--gray-12);
+  font-weight: 500;
+  text-decoration: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The whole row opens the thread, not only its title. */
+.threads li a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.chat-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.chat-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.chat-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--gray-5);
+  background: var(--color-background);
+}
+.chat-back {
+  display: none;
+}
+.chat-pane .messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 0;
+}
+.chat-pane-foot {
+  padding: 8px 24px 16px;
+  border-top: 1px solid var(--gray-5);
 }
 .message {
-  padding: 8px 12px;
-  margin: 6px 0;
-  border-radius: 8px;
-  background: var(--gray-3);
+  display: flex;
+  gap: 12px;
+  padding: 8px 24px;
   overflow-wrap: anywhere;
 }
-.message.owner {
-  background: var(--accent-3);
+.message:hover {
+  background: var(--gray-2);
+}
+.message-body {
+  flex: 1;
+  min-width: 0;
+  max-width: 880px;
+}
+.message-meta {
+  margin: 0 0 2px;
+}
+.message.waits .message-body {
+  border-left: 3px solid var(--amber-9);
+  padding-left: 12px;
+}
+.message .digest p:first-child {
+  margin-top: 0;
+}
+.messages .empty {
+  padding: 24px;
+}
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff;
+  background: var(--gray-11);
+}
+.avatar.lead {
+  background: var(--accent-11);
+}
+.avatar.factory {
+  background: var(--amber-11);
+}
+.chat-feed-link .avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  border-radius: 6px;
 }
 .composer {
-  margin: 8px 0 12px;
+  margin: 0;
+}
+.composer.compact {
+  margin-top: 12px;
+}
+/* A phone shows one column: the list, or the open thread with a way back. */
+@media (max-width: 767px) {
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-side {
+    border-right: none;
+  }
+  .chat[data-open="thread"] .chat-side {
+    display: none;
+  }
+  .chat[data-open="list"] .chat-main {
+    border-top: 1px solid var(--gray-5);
+  }
+  .chat-back {
+    display: inline-block;
+    margin-bottom: 4px;
+  }
+  .chat-pane-head,
+  .chat-pane-foot,
+  .message {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+@media (min-width: 768px) {
+  .shell:has(.chat) {
+    height: 100dvh;
+  }
+  .shell:has(.chat) > header {
+    flex-shrink: 0;
+  }
 }

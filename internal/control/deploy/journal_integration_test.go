@@ -88,4 +88,29 @@ func TestBookJournalKeepsStepsAndDeploymentsPerEnvironment(t *testing.T) {
 	if err := j.Record(ctx, deploy.Deployment{Tenant: "example-team", Env: "pilot", TaskID: task.ID, Revision: revTwo, Decision: "nobody", Outcome: deploy.Released, Started: local.Started}); err == nil {
 		t.Error("a decision that is neither auto nor a button was recorded")
 	}
+	if err := j.Record(ctx, deploy.Deployment{Tenant: "example-team", Env: "", TaskID: task.ID, Revision: revOne, Decision: deploy.DecisionAuto, Outcome: deploy.Released, Started: local.Started}); err == nil {
+		t.Error("a deployment without an environment name was recorded")
+	}
+}
+
+// Review of #637: the card about a rollback finds the rollback of a named environment too.
+func TestRollbackStepOfANamedEnvironment(t *testing.T) {
+	pool := pgtest.Start(t).ServicePool(t)
+	ctx := t.Context()
+	q := bookdb.New(pool)
+	task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-team", Repo: "example/app", Title: "Promote"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := deploy.BookJournal{Q: q}
+	if _, err := j.Start(ctx, "example-team", task.ID, "pilot", deploy.StepRollback); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Finish(ctx, task.ID, deploy.Step{Name: deploy.StepRollback, Env: "pilot", Revision: revTwo, Previous: revOne, OK: true, Detail: "pilot answers 500"}); err != nil {
+		t.Fatal(err)
+	}
+	rb, err := q.GetRollbackStep(ctx, task.ID)
+	if err != nil || rb.State != "done" || rb.Revision.String != revTwo || rb.Previous.String != revOne || rb.Detail != "pilot answers 500" {
+		t.Errorf("rollback step = %+v, %v", rb, err)
+	}
 }

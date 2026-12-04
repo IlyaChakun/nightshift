@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ilyachakun/nightshift/internal/customization/config"
 	"github.com/ilyachakun/nightshift/internal/execution/deployapi"
 )
 
@@ -108,6 +109,9 @@ type Job struct {
 	Env string
 	// Decision is what let the release go: empty means DecisionAuto.
 	Decision string
+	// Name is the environment's name in tenant.yaml, as deployments record it: empty means Env,
+	// or config.LegacyEnvironment for the single release target.
+	Name string
 }
 
 // PreviewOutcome says how a preview run ended.
@@ -254,7 +258,7 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 // that started it, and returns res.
 func (r *Runner) record(ctx context.Context, job Job, rel Step, res ReleaseResult) (ReleaseResult, error) {
 	err := r.Journal.Record(ctx, Deployment{
-		Tenant: job.Tenant, Env: job.Env, TaskID: job.TaskID, Revision: job.Rev, Previous: res.Previous,
+		Tenant: job.Tenant, Env: cmp.Or(job.Name, job.Env, config.LegacyEnvironment), TaskID: job.TaskID, Revision: job.Rev, Previous: res.Previous,
 		Decision: cmp.Or(job.Decision, DecisionAuto), Outcome: res.Outcome, Detail: res.Detail, Started: rel.Started,
 	})
 	if err != nil {

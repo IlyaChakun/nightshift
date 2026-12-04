@@ -307,3 +307,19 @@ func TestReleaseGoesToItsEnvironment(t *testing.T) {
 		t.Errorf("decision of the pilot release = %q, want the person's button", got)
 	}
 }
+
+// Review of #637: a release to the single release target is recorded under the name that
+// environment has in the tenant's stages, never under an empty name.
+func TestTheSingleTargetIsRecordedByName(t *testing.T) {
+	t.Parallel()
+	j := memJournal{}
+	if _, err := (&deploy.Runner{Journal: j, Deployer: fake.New()}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&deploy.Runner{Journal: j, Deployer: fake.New()}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 2, Rev: "r2", Name: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := j.deployments(), []string{"local:r2:released:", "release:r1:released:"}; !slices.Equal(got, want) {
+		t.Errorf("deployments = %v, want %v", got, want)
+	}
+}

@@ -53,6 +53,17 @@ ORDER BY t.id;
 -- One journal row, read without starting the step: what a release or rollback recorded.
 SELECT * FROM book.deploy_steps WHERE task_id = @task_id AND step = @step;
 
+-- name: GetRollbackStep :one
+-- The latest rollback of a task, on the single target or on a named environment: what a card
+-- about the rollback names as the cause and the revision live again.
+SELECT state, revision, previous, detail FROM (
+    SELECT s.state, s.revision, s.previous, s.detail, s.finished_at, s.id FROM book.deploy_steps s WHERE s.task_id = sqlc.arg(task_id)::bigint AND s.step = 'rollback'
+    UNION ALL
+    SELECT e.state, e.revision, e.previous, e.detail, e.finished_at, e.id FROM book.deploy_env_steps e WHERE e.task_id = sqlc.arg(task_id)::bigint AND e.step = 'rollback'
+) r
+ORDER BY finished_at DESC NULLS LAST, id DESC
+LIMIT 1;
+
 -- name: RecordDeployment :exec
 -- The result of a release on one environment; a repeat after a restart changes nothing.
 INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at)

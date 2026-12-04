@@ -1,7 +1,8 @@
 -- +goose Up
 -- Deployments per environment (design section 17, "Environments and promotion"; ADR 0037): a
 -- revision of main on one of the tenant's environments, with the revision it replaced, the
--- decision that let it go and the result. The read-only UI shows what runs where from it.
+-- decision that let it go and the result. The read-only UI shows what runs where from it, through
+-- a masked view of its own (plan item E5): `detail` holds platform output and `decision` a person.
 CREATE TABLE book.deployments (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant      text        NOT NULL,
@@ -16,6 +17,7 @@ CREATE TABLE book.deployments (
     finished_at timestamptz NOT NULL DEFAULT now(),
     -- A release repeated after a restart records its result once.
     CONSTRAINT deployments_once UNIQUE NULLS NOT DISTINCT (tenant, environment, revision, task_id),
+    CONSTRAINT deployments_environment CHECK (environment ~ '^[a-z0-9][a-z0-9-]*$'),
     CONSTRAINT deployments_result CHECK (result IN ('released', 'rolled_back', 'rollback_impossible')),
     CONSTRAINT deployments_decision CHECK (decision = 'auto' OR decision ~ '^button:.+$'),
     CONSTRAINT deployments_revision_hex CHECK (revision ~ '^[0-9a-f]{40}$'),
@@ -25,7 +27,6 @@ CREATE INDEX deployments_latest ON book.deployments (tenant, environment, id);
 
 -- Rows are facts: the service adds them and never changes one.
 GRANT SELECT, INSERT ON book.deployments TO nightshift;
-GRANT SELECT ON book.deployments TO readapi_ro;
 
 -- The steps of a release to a named environment, kept as book.deploy_steps keeps those of a
 -- preview and of the single release target, so one task's release can go to several

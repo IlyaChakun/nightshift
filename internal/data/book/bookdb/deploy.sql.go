@@ -132,6 +132,37 @@ func (q *Queries) GetDeployStep(ctx context.Context, arg GetDeployStepParams) (B
 	return i, err
 }
 
+const getRollbackStep = `-- name: GetRollbackStep :one
+SELECT state, revision, previous, detail FROM (
+    SELECT s.state, s.revision, s.previous, s.detail, s.finished_at, s.id FROM book.deploy_steps s WHERE s.task_id = $1::bigint AND s.step = 'rollback'
+    UNION ALL
+    SELECT e.state, e.revision, e.previous, e.detail, e.finished_at, e.id FROM book.deploy_env_steps e WHERE e.task_id = $1::bigint AND e.step = 'rollback'
+) r
+ORDER BY finished_at DESC NULLS LAST, id DESC
+LIMIT 1
+`
+
+type GetRollbackStepRow struct {
+	State    string
+	Revision pgtype.Text
+	Previous pgtype.Text
+	Detail   string
+}
+
+// The latest rollback of a task, on the single target or on a named environment: what a card
+// about the rollback names as the cause and the revision live again.
+func (q *Queries) GetRollbackStep(ctx context.Context, taskID int64) (GetRollbackStepRow, error) {
+	row := q.db.QueryRow(ctx, getRollbackStep, taskID)
+	var i GetRollbackStepRow
+	err := row.Scan(
+		&i.State,
+		&i.Revision,
+		&i.Previous,
+		&i.Detail,
+	)
+	return i, err
+}
+
 const listTasksWithIdlePreview = `-- name: ListTasksWithIdlePreview :many
 SELECT t.id, t.tenant, t.repo, t.title, t.state, t.version, t.head_sha, t.thread_ref, t.created_at, t.updated_at, t.returns, t.pr_number, t.not_before, t.priority, t.allow_fallback FROM book.tasks t
 JOIN book.deploy_steps s ON s.task_id = t.id AND s.step = 'up'

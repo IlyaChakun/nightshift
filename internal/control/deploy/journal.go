@@ -49,7 +49,7 @@ func (j BookJournal) Finish(ctx context.Context, taskID int64, s Step) error {
 		err = j.Q.FinishDeployEnvStep(ctx, bookdb.FinishDeployEnvStepParams{TaskID: taskID, Environment: s.Env, Step: s.Name, Detail: s.Detail, Revision: rev, Previous: prev, Ok: ok})
 	}
 	if err != nil {
-		return fmt.Errorf("journal: finish %s: %w", s.Name, err)
+		return fmt.Errorf("journal: finish %s %s: %w", s.Env, s.Name, err)
 	}
 	return nil
 }
@@ -73,7 +73,7 @@ func (j BookJournal) Reset(ctx context.Context, taskID int64, env, step string) 
 		err = j.Q.ResetDeployEnvStep(ctx, bookdb.ResetDeployEnvStepParams{TaskID: taskID, Environment: env, Step: step})
 	}
 	if err != nil {
-		return fmt.Errorf("journal: reset %s: %w", step, err)
+		return fmt.Errorf("journal: reset %s %s: %w", env, step, err)
 	}
 	return nil
 }

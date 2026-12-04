@@ -35,9 +35,11 @@ type PromoteResult struct {
 	// Waiting names the stage that waits for a person's decision: a `button` stage, or an `auto`
 	// one that has no deployment that held yet (a first deploy, or one after a rollback).
 	Waiting string
-	// Failed names a later stage that failed its smoke and was rolled back; Detail says why.
+	// Failed names a stage that failed its smoke after it took the revision, other than a first
+	// stage that decides the task; Outcome says whether it was rolled back, Detail says why.
 	// The stages before keep the revision.
 	Failed, Detail string
+	Outcome        ReleaseOutcome
 }
 
 // Promote releases job.Rev along the stages in order and stops at the first stage that needs a
@@ -87,7 +89,7 @@ func (res *PromoteResult) add(name string, out ReleaseResult, decidesTask bool) 
 	}
 	if out.Outcome != Released {
 		if !decidesTask {
-			res.Failed, res.Detail = name, out.Detail
+			res.Failed, res.Detail, res.Outcome = name, out.Detail, out.Outcome
 		}
 		return false
 	}

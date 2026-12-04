@@ -41,7 +41,12 @@ func (c *Conductor) PromoteMerge(ctx context.Context, t config.Tenant, repo stri
 	if err != nil {
 		return deploy.ReleaseResult{}, false, err
 	}
-	return res.First, res.Ran, c.promoted(ctx, t, job, stages, res, nil)
+	if err := c.promoted(ctx, t, job, stages, res, nil); err != nil {
+		// The release itself is done and journaled; only the card is missing. The train must not
+		// count a revision that runs as a failed release (review of #641).
+		c.log().ErrorContext(ctx, "promotion card not recorded", "tenant", t.Name, "task", taskID, "waiting", res.Waiting, "error", err)
+	}
+	return res.First, res.Ran, nil
 }
 
 // RunPromotions releases the revisions a person promoted, oldest first, and goes on along the
@@ -55,26 +60,37 @@ func (c *Conductor) RunPromotions(ctx context.Context, t config.Tenant) error {
 	if err != nil {
 		return fmt.Errorf("conductor: promotions: %w", err)
 	}
+	var errs error
 	for _, p := range rows {
-		stages, err := c.Stages(ctx, p.Repo)
-		if err != nil {
-			return err
+		// One promotion that cannot run must not hold the tenant's others: it stays and runs again
+		// on the next pass (review of #641).
+		if err := c.runPromotion(ctx, t, q, p); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("promotion %d: %w", p.ID, err))
 		}
-		job := deploy.Job{Tenant: t.Name, TaskID: p.TaskID, Rev: deployapi.Revision(p.Revision)}
-		from := slices.IndexFunc(stages, func(s deploy.Stage) bool { return s.Name == p.Environment })
-		var res deploy.PromoteResult
-		if from < 0 || stages[from].Runner == nil {
-			// The environment left tenant.yaml or lost its target since the card: nothing to deploy.
-			res.Failed, res.Detail = p.Environment, "the environment has no deploy target any more"
-		} else if res, err = deploy.PromoteFrom(ctx, job, stages, from, p.Decision.String); err != nil {
-			return err
-		}
-		if err := c.promoted(ctx, t, job, stages, res, &p); err != nil {
-			return err
-		}
-		if err := q.FinishPromotion(ctx, p.ID); err != nil {
-			return fmt.Errorf("conductor: finish promotion %d: %w", p.ID, err)
-		}
+	}
+	return errs
+}
+
+// runPromotion releases one promoted revision from its environment on and finishes the row.
+func (c *Conductor) runPromotion(ctx context.Context, t config.Tenant, q *bookdb.Queries, p bookdb.PromotionsToRunRow) error {
+	stages, err := c.Stages(ctx, p.Repo)
+	if err != nil {
+		return err
+	}
+	job := deploy.Job{Tenant: t.Name, TaskID: p.TaskID, Rev: deployapi.Revision(p.Revision)}
+	from := slices.IndexFunc(stages, func(s deploy.Stage) bool { return s.Name == p.Environment })
+	var res deploy.PromoteResult
+	if from < 0 || stages[from].Runner == nil {
+		// The environment left tenant.yaml or lost its target since the card: nothing to deploy.
+		res.Failed, res.Detail = p.Environment, "the environment has no deploy target any more"
+	} else if res, err = deploy.PromoteFrom(ctx, job, stages, from, p.Decision.String); err != nil {
+		return err
+	}
+	if err := c.promoted(ctx, t, job, stages, res, &p); err != nil {
+		return err
+	}
+	if err := q.FinishPromotion(ctx, p.ID); err != nil {
+		return fmt.Errorf("conductor: finish promotion %d: %w", p.ID, err)
 	}
 	return nil
 }
@@ -87,15 +103,12 @@ func (c *Conductor) promoted(ctx context.Context, t config.Tenant, job deploy.Jo
 		c.log().WarnContext(ctx, "promotion failed", "tenant", job.Tenant, "task", job.TaskID, "revision", job.Rev,
 			"released", res.Released, "failed", res.Failed, "detail", res.Detail)
 	}
-	if c.Outbox == nil {
-		return nil
-	}
 	q := bookdb.New(c.Pool)
 	task, err := q.GetTask(ctx, job.TaskID)
 	if err != nil {
 		return fmt.Errorf("conductor: promotion task: %w", err)
 	}
-	if ref, ok := threadOf(task); done != nil && ok {
+	if ref, ok := threadOf(task); done != nil && ok && c.Outbox != nil {
 		text := promotedText(done.Environment, res, chatapi.WantsRussian(t.Language.Chat, task.Title))
 		if err := c.postCard(ctx, q, task, chatapi.CardBlocker, text, nil, ref, "promotion-done:"+strconv.FormatInt(done.ID, 10)); err != nil {
 			return err
@@ -118,6 +131,10 @@ func (c *Conductor) askPromotion(ctx context.Context, t config.Tenant, job deplo
 			return fmt.Errorf("conductor: supersede promotions: %w", err)
 		}
 		includes := []int64{} // a nil slice is NULL in the book
+		if done != nil {
+			// The promoted revision still carries the tasks its own card named (review of #641).
+			includes = append(includes, done.Includes...)
+		}
 		for _, e := range earlier {
 			includes = append(includes, e.Includes...)
 			includes = append(includes, e.TaskID)
@@ -141,6 +158,9 @@ func (c *Conductor) askPromotion(ctx context.Context, t config.Tenant, job deplo
 			return fmt.Errorf("conductor: promotion task: %w", err)
 		}
 		ref, ok := threadOf(task)
+		if c.Outbox == nil {
+			return nil // the row waits for a click from a door that reads it; nothing to post
+		}
 		if !ok {
 			c.log().WarnContext(ctx, "promotion waits, but the task has no chat thread for its card", "task", job.TaskID, "environment", res.Waiting)
 			return nil
@@ -226,11 +246,24 @@ func promotionCard(task bookdb.BookTask, p bookdb.BookPromotion, earlier []strin
 
 // promotedText is the thread's note after a promotion ran.
 func promotedText(env string, res deploy.PromoteResult, ru bool) string {
+	if res.Failed != "" {
+		d := chatapi.Escape(res.Detail)
+		var en, rus string
+		switch res.Outcome {
+		case deploy.RolledBack:
+			en, rus = "The deploy to %s failed and was rolled back: %s", "Деплой в %s не удался и откатан: %s"
+		case deploy.RollbackImpossible:
+			en, rus = "The deploy to %s failed and there is no earlier revision to return to, so it runs the failed one; a person decides: %s",
+				"Деплой в %s не удался, а вернуться не к чему: там работает неудачная ревизия, решает человек: %s"
+		default:
+			en, rus = "Nothing was deployed to %s: %s", "В %s ничего не выкачено: %s"
+		}
+		if ru {
+			return fmt.Sprintf(rus, res.Failed, d)
+		}
+		return fmt.Sprintf(en, res.Failed, d)
+	}
 	switch {
-	case res.Failed != "" && ru:
-		return fmt.Sprintf("Деплой в %s не удался и откатан: %s", res.Failed, chatapi.Escape(res.Detail))
-	case res.Failed != "":
-		return fmt.Sprintf("The deploy to %s failed and was rolled back: %s", res.Failed, chatapi.Escape(res.Detail))
 	case len(res.Released) == 0 && ru:
 		return "Продвинуто в " + env + "."
 	case len(res.Released) == 0:

@@ -32,31 +32,11 @@ func (in *Inbox) promotion(ctx context.Context, t config.Tenant, ev chatapi.Chat
 	if ev.Action == dispatch.ActionHold {
 		state = "held"
 	}
-	var task bookdb.BookTask
-	var p bookdb.BookPromotion
 	err = pgx.BeginFunc(ctx, in.Pool, func(tx pgx.Tx) error {
 		q := bookdb.New(tx)
-		if task, err = q.GetTask(ctx, id); err != nil || task.Tenant != t.Name {
-			return errStaleCard // a foreign or unknown task: not ours to decide
-		}
-		pid := int64(ev.CardVersion)
-		if pid == 0 {
-			// A door that names no card decides the promotion the task waits on now.
-			w, err := q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: t.Name, TaskID: id})
-			if err != nil {
-				return errStaleCard
-			}
-			pid = w.ID
-		}
-		p, err = q.DecidePromotion(ctx, bookdb.DecidePromotionParams{
-			State: state, Decision: pgtype.Text{String: "button:" + ev.User, Valid: true},
-			ID: pid, Tenant: t.Name, TaskID: id,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errStaleCard
-		}
+		task, p, err := decidePromotion(ctx, q, t, id, ev, state)
 		if err != nil {
-			return fmt.Errorf("inbox: decide promotion: %w", err)
+			return err
 		}
 		payload, err := json.Marshal(map[string]string{"environment": p.Environment, "revision": p.Revision, "decision": state})
 		if err != nil {
@@ -75,6 +55,42 @@ func (in *Inbox) promotion(ctx context.Context, t config.Tenant, ev chatapi.Chat
 		in.log().WarnContext(ctx, "click ignored: no waiting promotion for this card", "action", ev.Action, "task", id, "card", ev.CardVersion)
 	}
 	return err
+}
+
+// decidePromotion records the click on the promotion its card names, or on the one the task
+// waits on when the door names no card. errStaleCard means the click changes nothing; a database
+// error is returned as it is, so the click is not lost silently (review of #641).
+func decidePromotion(ctx context.Context, q *bookdb.Queries, t config.Tenant, id int64, ev chatapi.ChatEvent, state string) (bookdb.BookTask, bookdb.BookPromotion, error) {
+	var p bookdb.BookPromotion
+	task, err := q.GetTask(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && task.Tenant != t.Name) {
+		return task, p, errStaleCard // a foreign or unknown task: not ours to decide
+	}
+	if err != nil {
+		return task, p, fmt.Errorf("inbox: promotion task: %w", err)
+	}
+	pid := int64(ev.CardVersion)
+	if pid == 0 {
+		w, err := q.WaitingPromotion(ctx, bookdb.WaitingPromotionParams{Tenant: t.Name, TaskID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return task, p, errStaleCard
+		}
+		if err != nil {
+			return task, p, fmt.Errorf("inbox: waiting promotion: %w", err)
+		}
+		pid = w.ID
+	}
+	p, err = q.DecidePromotion(ctx, bookdb.DecidePromotionParams{
+		State: state, Decision: pgtype.Text{String: "button:" + ev.User, Valid: true},
+		ID: pid, Tenant: t.Name, TaskID: id,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return task, p, errStaleCard
+	}
+	if err != nil {
+		return task, p, fmt.Errorf("inbox: decide promotion: %w", err)
+	}
+	return task, p, nil
 }
 
 // promotionReply answers the click in the task's thread and settles the clicked card.

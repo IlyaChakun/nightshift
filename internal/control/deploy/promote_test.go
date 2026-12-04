@@ -164,7 +164,7 @@ func TestPromoteFromAButtonRecordsThePerson(t *testing.T) {
 	}
 	d.SetSmoke(deployapi.EnvRef{Env: "local"}, deployapi.SmokeResult{Detail: "local answers 500"})
 	res, err = deploy.PromoteFrom(ctx, deploy.Job{Tenant: "example-team", TaskID: 2, Rev: "r2"}, st, 0, "button:example-owner")
-	if err != nil || res.Ran || res.Failed != "local" {
+	if err != nil || res.Ran || res.Failed != "local" || res.Outcome != deploy.RolledBack {
 		t.Errorf("a failed button release on the first stage must be Failed, not the task's result: %+v, %v", res, err)
 	}
 }

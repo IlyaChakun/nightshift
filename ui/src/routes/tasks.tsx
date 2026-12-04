@@ -39,7 +39,9 @@ export function Tasks() {
       {data && data.tasks.length === 0 && <Text className="muted">No tasks in this period.</Text>}
       {data &&
         sections.map(({ group, title }) => {
-          const rows = data.tasks.filter((t) => (groups[t.state] ?? "idle") === group);
+          const rows = data.tasks.filter(
+            (t) => (t.waits ? "waiting" : (groups[t.state] ?? "idle")) === group,
+          );
           if (rows.length === 0) return null;
           return (
             <section key={group} aria-label={title}>
@@ -65,7 +67,7 @@ export function Tasks() {
                         </Link>
                       </Table.RowHeaderCell>
                       <Table.Cell>
-                        <StateBadge state={t.state} />
+                        <StateBadge state={t.state} waits={t.waits} />
                       </Table.Cell>
                       <Table.Cell>{t.repo}</Table.Cell>
                       <Table.Cell>{t.pr ? `#${t.pr}` : ""}</Table.Cell>

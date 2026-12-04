@@ -102,7 +102,7 @@ export function Chat() {
                   #{th.task.id} {th.task.title}
                 </Link>
                 <Flex gap="2" align="center" wrap="wrap" mt="1">
-                  <StateBadge state={th.task.state} />
+                  <StateBadge state={th.task.state} waits={th.task.waits} />
                   {th.waiting && (
                     <Badge color="amber" highContrast>
                       waits for you
@@ -230,7 +230,7 @@ function Thread({
             #{data.task.id} {data.task.title}
           </Heading>
           <Flex gap="3" align="center" wrap="wrap">
-            <StateBadge state={data.task.state} />
+            <StateBadge state={data.task.state} waits={data.task.waits} />
             <Link to="/t/$tenant/tasks/$task" params={{ tenant, task: String(task) }}>
               details
             </Link>

@@ -87,6 +87,8 @@ type TaskItem struct {
 	Repo    string    `json:"repo"`
 	PR      int       `json:"pr,omitempty"`
 	Updated time.Time `json:"updated"`
+	// Waits names the environment the task's merged revision waits before for a person's Promote.
+	Waits string `json:"waits,omitempty"`
 }
 
 // TaskDetail is one task, the states it passed and its masked timeline.

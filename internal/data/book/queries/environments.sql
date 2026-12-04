@@ -25,3 +25,16 @@ FROM book.environment_waiting w
 JOIN book.tasks t ON t.id = w.task_id
 WHERE w.tenant = @tenant
 ORDER BY w.created_at, w.id;
+
+-- name: TaskPromotionWaits :many
+-- The environment each released task of the tenant waits before for a person's Promote: the task
+-- of a waiting revision and the earlier tasks it carries, the newest wait of a task when it has
+-- more than one. A task the flow took back (rolled back, building again) waits for no Promote.
+SELECT DISTINCT ON (x.task_id) x.task_id::bigint AS task_id, x.environment
+FROM (
+    SELECT unnest(array_prepend(w.task_id, w.includes)) AS task_id, w.environment, w.id
+    FROM book.environment_waiting w
+    WHERE w.tenant = @tenant AND w.state = 'waiting'
+) x
+JOIN book.tasks t ON t.id = x.task_id AND t.state = 'released'
+ORDER BY x.task_id, x.id DESC;

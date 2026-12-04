@@ -93,12 +93,20 @@ func (b *Book) Tasks(ctx context.Context, tenant string, since time.Time) ([]Tas
 	if err != nil {
 		return nil, fmt.Errorf("readapi: open tasks: %w", err)
 	}
+	waits, err := summary.PromotionWaits(ctx, b.Pool, tenant)
+	if err != nil {
+		return nil, fmt.Errorf("readapi: %w", err)
+	}
 	byID := map[int64]TaskItem{}
 	for _, r := range recent {
 		byID[r.ID] = b.item(r.ID, r.Title, r.State, r.Repo, int(r.PrNumber.Int32), r.UpdatedAt.Time)
 	}
 	for _, r := range open {
 		byID[r.ID] = b.item(r.ID, r.Title, r.State, r.Repo, int(r.PrNumber.Int32), r.UpdatedAt.Time)
+	}
+	for id, it := range byID {
+		it.Waits = waits[id]
+		byID[id] = it
 	}
 	out := slices.Collect(maps.Values(byID))
 	slices.SortFunc(out, func(a, c TaskItem) int { return c.Updated.Compare(a.Updated) })
@@ -130,6 +138,7 @@ func (b *Book) Task(ctx context.Context, tenant string, id int64) (TaskDetail, e
 		return TaskDetail{}, fmt.Errorf("readapi: events: %w", err)
 	}
 	d := TaskDetail{Task: b.item(line.ID, line.Title, line.State, line.Repo, line.PR, line.Updated), Path: []PathStep{}, Timeline: []TimelineEntry{}}
+	d.Task.Waits = line.Waits
 	for _, e := range events {
 		var p struct {
 			To string `json:"to"`
@@ -162,7 +171,7 @@ func (b *Book) Task(ctx context.Context, tenant string, id int64) (TaskDetail, e
 		}
 		d.Timeline = append(d.Timeline, TimelineEntry{At: e.At, Who: who(e.Who), What: what, Full: e.Full})
 	}
-	d.Outcome = outcomeOf(d.Task.State, events)
+	d.Outcome = outcomeOf(d.Task.State, d.Task.Waits, events)
 	return d, nil
 }
 
@@ -206,8 +215,12 @@ func (b *Book) specView(raw json.RawMessage) *SpecView {
 }
 
 // outcomeOf says where the task stands and why, from the last move's cause, so the top of the task
-// page answers "why is it stopped" without the log. Empty while the task simply runs.
-func outcomeOf(state string, events []bookdb.BookEvent) string {
+// page answers "why is it stopped" without the log. Empty while the task simply runs. A merged
+// revision that waits for a Promote (waits) is said first: the task is not deployed there yet.
+func outcomeOf(state, waits string, events []bookdb.BookEvent) string {
+	if waits != "" {
+		return "Merged, but not deployed to " + waits + " yet: the revision waits for a person's Promote."
+	}
 	switch state {
 	case "escalated", "canceled", "rejected", "released", "rolled_back":
 	default:

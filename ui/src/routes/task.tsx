@@ -28,7 +28,7 @@ export function Task() {
           #{t.id} {t.title}
         </Heading>
         <Flex gap="3" align="center" wrap="wrap">
-          <StateBadge state={t.state} />
+          <StateBadge state={t.state} waits={t.waits} />
           <Text size="2">{t.repo}</Text>
           {t.pr &&
             (data.pr_url ? (
@@ -46,7 +46,7 @@ export function Task() {
       </Flex>
 
       {data.outcome && (
-        <Callout.Root color={t.state === "escalated" ? "amber" : "gray"} role="status">
+        <Callout.Root color={t.state === "escalated" || t.waits ? "amber" : "gray"} role="status">
           <Callout.Text>{data.outcome}</Callout.Text>
         </Callout.Root>
       )}

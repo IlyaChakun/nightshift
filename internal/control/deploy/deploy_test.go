@@ -249,3 +249,17 @@ func TestANewRevisionOfTheSameTaskReleasesAgain(t *testing.T) {
 		t.Errorf("production = %q, want r2", got)
 	}
 }
+
+// Review of #634: until the journal keys steps by environment (E2b), a release to a named
+// environment is refused, so a second environment cannot reuse the first one's answer.
+func TestReleaseToANamedEnvironmentWaitsForTheJournal(t *testing.T) {
+	t.Parallel()
+	d := fake.New()
+	_, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "local"})
+	if !errors.Is(err, deploy.ErrNamedEnvironment) {
+		t.Fatalf("err = %v, want ErrNamedEnvironment", err)
+	}
+	if calls := d.Calls(); len(calls) != 0 {
+		t.Errorf("the deployer was called: %v", calls)
+	}
+}

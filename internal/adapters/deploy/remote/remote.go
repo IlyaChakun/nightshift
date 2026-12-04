@@ -122,8 +122,8 @@ func (c *Client) Down(ctx context.Context, e deployapi.EnvRef) error {
 }
 
 // Release implements deployapi.Deployer.
-func (c *Client) Release(ctx context.Context, rev deployapi.Revision) (deployapi.Released, error) {
-	r, err := c.call(ctx, "release", deployapi.EnvRef{Tenant: c.Tenant}, rev)
+func (c *Client) Release(ctx context.Context, e deployapi.EnvRef, rev deployapi.Revision) (deployapi.Released, error) {
+	r, err := c.call(ctx, "release", deployapi.EnvRef{Tenant: c.Tenant, Task: e.Task, Env: e.Env}, rev)
 	if err != nil {
 		if errors.Is(err, deployapi.ErrRolloutFailed) && r.Released != nil {
 			return *r.Released, err
@@ -149,8 +149,8 @@ func (c *Client) Smoke(ctx context.Context, e deployapi.EnvRef) (deployapi.Smoke
 }
 
 // Rollback implements deployapi.Deployer.
-func (c *Client) Rollback(ctx context.Context, to deployapi.Revision) error {
-	_, err := c.call(ctx, "rollback", deployapi.EnvRef{Tenant: c.Tenant}, to)
+func (c *Client) Rollback(ctx context.Context, e deployapi.EnvRef, to deployapi.Revision) error {
+	_, err := c.call(ctx, "rollback", deployapi.EnvRef{Tenant: c.Tenant, Task: e.Task, Env: e.Env}, to)
 	return err
 }
 

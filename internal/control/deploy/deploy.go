@@ -77,6 +77,9 @@ type Job struct {
 	TaskKey string
 	// Rev is the revision under test (the head of the task branch) or the one to release (the merge commit).
 	Rev deployapi.Revision
+	// Env names the tenant environment a release goes to (ADR 0037); empty is the project's
+	// single release target.
+	Env string
 }
 
 // PreviewOutcome says how a preview run ended.
@@ -142,6 +145,10 @@ func (r *Runner) Teardown(ctx context.Context, job Job) error {
 	return nil
 }
 
+// ErrNamedEnvironment means a release to a named environment, which waits for the journal per
+// environment (plan item E2b in docs/plan/environments/README.md).
+var ErrNamedEnvironment = errors.New("deploy: a release to a named environment needs the journal per environment (plan item E2b)")
+
 // ReleaseOutcome says how a release run ended.
 type ReleaseOutcome string
 
@@ -166,6 +173,11 @@ type ReleaseResult struct {
 // Release makes job.Rev live, smokes production and rolls back on its own when the smoke fails.
 // An error means a step could not finish; call Release again and it continues from the journal.
 func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
+	if job.Env != "" {
+		// The journal keys a step by task and step only: a second environment would reuse the
+		// first one's answer and never deploy. Plan item E2b keys it by environment.
+		return ReleaseResult{}, ErrNamedEnvironment
+	}
 	rel, err := r.start(ctx, job, StepRelease)
 	if err != nil {
 		return ReleaseResult{}, err
@@ -177,7 +189,7 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 		sm = deployapi.SmokeResult{Detail: rel.Detail}
 	}
 	if !rel.Done {
-		got, err := r.Deployer.Release(ctx, job.Rev)
+		got, err := r.Deployer.Release(ctx, job.target(), job.Rev)
 		switch {
 		case errors.Is(err, deployapi.ErrRolloutFailed):
 			// The new revision started and is not healthy: no smoke can pass, so the way back
@@ -194,7 +206,7 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 	}
 	if !failed {
 		var err error
-		if sm, err = r.smoke(ctx, job, deployapi.EnvRef{Tenant: job.Tenant}, StepReleaseSmoke); err != nil {
+		if sm, err = r.smoke(ctx, job, job.target(), StepReleaseSmoke); err != nil {
 			return ReleaseResult{}, err
 		}
 	}
@@ -209,7 +221,7 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 		return ReleaseResult{}, err
 	}
 	if !rb.Done {
-		if err := r.Deployer.Rollback(ctx, prev); err != nil {
+		if err := r.Deployer.Rollback(ctx, job.target(), prev); err != nil {
 			return ReleaseResult{}, fmt.Errorf("deploy: rollback: %w", err)
 		}
 		if err := r.Journal.Finish(ctx, job.TaskID, Step{Name: StepRollback, Revision: job.Rev, Previous: prev, OK: true, Detail: sm.Detail}); err != nil {
@@ -218,6 +230,9 @@ func (r *Runner) Release(ctx context.Context, job Job) (ReleaseResult, error) {
 	}
 	return ReleaseResult{Outcome: RolledBack, Previous: prev, Detail: sm.Detail}, nil
 }
+
+// target is the environment a release of the job changes.
+func (j Job) target() deployapi.EnvRef { return deployapi.EnvRef{Tenant: j.Tenant, Env: j.Env} }
 
 // smoke runs a smoke step once: a finished step returns its recorded result. An adapter that
 // has no smoke (ErrUnsupported) passes, as a tenant without a smoke command does today.

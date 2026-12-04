@@ -21,7 +21,7 @@ func (r *rig) withDeploy(s scenarioDeploy) {
 	r.t.Helper()
 	d := r.withPreview()
 	if s.Previous {
-		if _, err := d.Release(r.t.Context(), earlierRev); err != nil {
+		if _, err := d.Release(r.t.Context(), deployapi.EnvRef{}, earlierRev); err != nil {
 			r.t.Fatal(err)
 		}
 	}

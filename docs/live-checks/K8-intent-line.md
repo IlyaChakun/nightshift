@@ -8,4 +8,4 @@ Plan: `docs/plan/knowledge/README.md`, item K8; source: the owner, 2026-12-02. R
 Expect: the body's first line is `Intent: <the spec's goal>`, then a blank line, then Builder's summary. A task without a spec shows the first line of the owner's request instead.
 
 Where: model
-Status: pending
+Status: passed 2026-12-04 on `factory-stable-2026-12-04.3` (c581684): pull request #659 of task 1071 on the factory's own repository opens with `Intent:` and the spec's goal, cut with an ellipsis, then a blank line, then Builder's summary (read through the GitHub API). Not run: a task without a spec.

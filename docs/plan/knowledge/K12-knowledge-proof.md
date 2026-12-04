@@ -14,7 +14,7 @@ Source: the owner, 2026-12-04, and the audit [`docs/research/factory-value.md`](
   - Runs: Builder on the tenant's usual provider, three runs per task and arm (18 runs), since one run proves nothing about a model.
   - Measures, from the job records: the hidden check passes; total and cache-read tokens; turn time from timestamps; tool calls before the first edit.
   - Gain (chosen): B passes at least as often as A, and the median of tokens or of turn time falls by 20% or more; or B passes more often. Anything else is no gain.
-  - No gain: ADR 0038 is rejected, K12b and K12c are dropped, and the owner gets the cut option of the audit as a question.
+  - No gain: this pack format is rejected, K12b and K12c are dropped, and the report names the next format or weak spot to test (decision 29: memory, search and the single interface stay).
   - Record: a summary in `docs/live-checks/`, the raw runs outside the repository. The three tasks become polygon tasks of the tenant, the first real ones.
 - **K12b. `feat(knowledge): the record step`** (after a gain in K12a and the owner's answer to question 28). ADR 0038: after a merge, one Lead job in record mode proposes a patch to the pack; code refuses a patch outside the pack, over the caps or without a source task; the patch merges by the tenant's review mode; the three roles get the index.
   - Check: T1 on the three refusals; T4: a merged task opens a second pull request that touches only the pack, and the next task's prompts carry the index; T4: a note that only the Verifier may see never reaches the record job.

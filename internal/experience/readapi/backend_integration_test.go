@@ -404,3 +404,111 @@ func TestBookRulesAndTools(t *testing.T) {
 		t.Errorf("tools %+v", tl)
 	}
 }
+
+// T3: what runs where comes from the book through the SELECT-only role and its views: after a
+// rollback the revision that held runs, a person's promotion shows as "person" with no id, the
+// platform output is not read, a waiting revision is shown, and the tables themselves stay closed
+// to the role (plan item E5).
+func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	ro := readOnlyPool(t, db)
+	q := bookdb.New(svc)
+	task, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add CSV export"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b2, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	if _, err := svc.Exec(ctx, `INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at) VALUES
+		('example-solo', 'local', $1, $2, NULL, 'auto', 'released', '', now()),
+		('example-solo', 'pilot', $1, $2, NULL, 'button:U0PERSON1', 'released', '', now()),
+		('example-solo', 'local', $1, $3, $2, 'auto', 'released', '', now()),
+		('example-solo', 'pilot', $1, $3, $2, 'button:U0PERSON1', 'rolled_back', 'token sk-ant-leak', now())`, task.ID, a, b2); err != nil {
+		t.Fatal(err)
+	}
+	api, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/api", Title: "Add a health route"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `INSERT INTO book.promotions (tenant, environment, task_id, revision, state) VALUES
+		('example-solo', 'prod', $1, $2, 'waiting'), ('example-solo', 'prod', $3, $4, 'held')`, task.ID, c, api.ID, strings.Repeat("d", 40)); err != nil {
+		t.Fatal(err)
+	}
+	tenant := config.Tenant{Name: "example-solo", Environments: []config.Environment{{Name: "local", Promote: "auto"}, {Name: "pilot", Promote: "button"}, {Name: "prod", Promote: "button", Production: true}}}
+	b := &readapi.Book{Pool: ro, Config: map[string]config.Tenant{"example-solo": tenant}, Mask: mask.NewMasker()}
+	got, err := b.Environments(ctx, "example-solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Environments) != 3 {
+		t.Fatalf("environments %+v", got.Environments)
+	}
+	local, pilot, prod := got.Environments[0], got.Environments[1], got.Environments[2]
+	if local.Name != "local" || local.Live == nil || local.Live.Revision != "bbbbbbb" || local.Before != "aaaaaaa" || local.Live.PromotedBy != "auto" || local.Live.Task == nil || local.Live.Task.Title != "Add CSV export" {
+		t.Errorf("local %+v live %+v", local, local.Live)
+	}
+	if pilot.Live == nil || pilot.Live.Revision != "aaaaaaa" || pilot.Live.PromotedBy != "person" || pilot.LastSmoke == nil || pilot.LastSmoke.Result != "rolled_back" {
+		t.Errorf("after the rollback pilot shows %+v live %+v smoke %+v", pilot, pilot.Live, pilot.LastSmoke)
+	}
+	// Two repositories of the tenant each have a revision before prod: both show, with their state.
+	if prod.Live != nil || !prod.Production || len(prod.Waiting) != 2 || prod.Waiting[0].Revision != "ccccccc" || prod.Waiting[1].State != "held" {
+		t.Errorf("prod %+v waiting %+v", prod, prod.Waiting)
+	}
+	if _, err := ro.Exec(ctx, `SELECT decision FROM book.deployments`); err == nil {
+		t.Error("the read-only role reads the deployments table, with a person's id and the platform output")
+	}
+	if _, err := b.Environments(ctx, "nobody"); err == nil {
+		t.Error("an unknown tenant is not a 404")
+	}
+}
+
+// A failed first deploy keeps running (rollback_impossible); a later failed deploy rolls back to
+// it, so it runs again, though it never held (review of #650).
+func TestBookShowsTheRevisionARollbackReturnedTo(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	q := bookdb.New(svc)
+	first, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "First deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Second deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b2, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	if _, err := svc.Exec(ctx, `INSERT INTO book.deployments (tenant, environment, task_id, revision, previous, decision, result, detail, started_at) VALUES
+		('example-solo', 'pilot', $1, $3, NULL, 'auto', 'released', '', now()),
+		('example-solo', 'pilot', $1, $4, $3, 'button:U0PERSON1', 'rollback_impossible', '', now()),
+		('example-solo', 'pilot', $2, $5, $4, 'auto', 'rolled_back', '', now())`, first.ID, second.ID, a, b2, c); err != nil {
+		t.Fatal(err)
+	}
+	tenant := config.Tenant{Name: "example-solo", Environments: []config.Environment{{Name: "pilot", Promote: "button"}}}
+	b := &readapi.Book{Pool: readOnlyPool(t, db), Config: map[string]config.Tenant{"example-solo": tenant}, Mask: mask.NewMasker()}
+	got, err := b.Environments(ctx, "example-solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pilot := got.Environments[0]
+	if pilot.Live == nil || pilot.Live.Revision != "bbbbbbb" || pilot.Live.Task == nil || pilot.Live.Task.Title != "First deploy" || pilot.Live.PromotedBy != "person" || pilot.Before != "aaaaaaa" {
+		t.Errorf("pilot runs b after the rollback, got %+v live %+v", pilot, pilot.Live)
+	}
+	if pilot.LastSmoke == nil || pilot.LastSmoke.Result != "rolled_back" {
+		t.Errorf("last smoke %+v", pilot.LastSmoke)
+	}
+}
+
+// A tenant without environments deploys to the single release target after every merge.
+func TestBookShowsTheSingleReleaseTarget(t *testing.T) {
+	db := pgtest.Start(t)
+	b := &readapi.Book{Pool: readOnlyPool(t, db), Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}, Mask: mask.NewMasker()}
+	got, err := b.Environments(t.Context(), "example-solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Environments) != 1 || got.Environments[0].Name != config.LegacyEnvironment || got.Environments[0].Promote != config.PromoteAuto {
+		t.Errorf("got %+v", got.Environments)
+	}
+}

@@ -464,6 +464,33 @@ func TestWorkerStopGraceCoversDelivery(t *testing.T) {
 	}
 }
 
+// TestServicesThatRunOtherPeoplesProcessesHaveAnInit: the worker's own process does not reap
+// children it did not start. An agent or a project's tests leave orphans (hundreds of `git` from
+// one `go test ./...` of this repository), which stay zombies under a PID 1 that never waits for
+// them and count against the pids limit: the third check run of task 1071 (2026-12-04) could not
+// fork any more (EAGAIN). The engine's init reaps them and passes signals on. `toolchain` runs
+// installers as the agent user under the same binary.
+func TestServicesThatRunOtherPeoplesProcessesHaveAnInit(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Services map[string]struct {
+			Init bool `yaml:"init"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"worker", "toolchain"} {
+		if !c.Services[name].Init {
+			t.Errorf("service %s needs init: true, or orphaned processes stay zombies and use up its pids limit", name)
+		}
+	}
+}
+
 // TestPreviewSubnetsAvoidDockersPools: Docker hands its own networks out of 172.17.0.0/16 to
 // 172.31.0.0/16 and 192.168.0.0/16 (checked here as 172.16.0.0/12, which holds them), so a fixed subnet there collides on a busy engine (found on the Mac,
 // 2026-11-28). The instance, the upgrade check stack and the drill each have their own.

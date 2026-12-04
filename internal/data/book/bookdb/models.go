@@ -157,6 +157,28 @@ type BookDocument struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type BookEnvironmentDeployment struct {
+	ID          int64
+	Tenant      string
+	Environment string
+	TaskID      pgtype.Int8
+	Revision    string
+	Previous    pgtype.Text
+	PromotedBy  string
+	Result      string
+	FinishedAt  pgtype.Timestamptz
+}
+
+type BookEnvironmentWaiting struct {
+	ID          int64
+	Tenant      string
+	Environment string
+	TaskID      int64
+	Revision    string
+	State       string
+	CreatedAt   pgtype.Timestamptz
+}
+
 type BookEvent struct {
 	ID        int64
 	Tenant    string

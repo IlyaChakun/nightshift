@@ -41,13 +41,27 @@ function Shell() {
   return (
     <div className="shell">
       <header>
-        <Link to="/">
+        <Link to="/" activeOptions={{ exact: true }}>
           <strong>Nightshift</strong>
         </Link>
         {instance.data?.version && (
           <span className="muted" title="Running version">
             {instance.data.version}
           </span>
+        )}
+        <nav aria-label="Factory">
+          <Link to="/" activeOptions={{ exact: true }}>
+            All tenants
+          </Link>
+        </nav>
+        {!tenant && (
+          <nav aria-label="Tenants">
+            {data?.tenants.map((t) => (
+              <Link key={t.name} to="/t/$tenant/overview" params={{ tenant: t.name }}>
+                {t.name}
+              </Link>
+            ))}
+          </nav>
         )}
         {tenant && (
           <>

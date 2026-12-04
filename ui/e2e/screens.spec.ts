@@ -14,16 +14,24 @@ test("the root shows the whole factory, not one tenant", async ({ page }) => {
   const methods = await serveFixtures(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "The whole factory" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Factory: all tenants" })).toBeVisible();
   await expect(page.getByRole("row", { name: /example-team/ })).toBeVisible();
   await expect(page).toHaveTitle("All tenants · Nightshift");
   await expectReadOnly(page, methods);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.setViewportSize(phone);
   await noOverflow(page);
-  await page.getByRole("link", { name: "example-solo" }).click();
+  await expect(page.getByRole("navigation", { name: "Tenants" }).getByRole("link")).not.toHaveCount(0);
+  await expect(page.getByRole("link", { name: "All tenants" })).toHaveAttribute("aria-current", "page");
+  await page
+    .getByRole("row", { name: /example-solo/ })
+    .getByRole("link")
+    .click();
   await expect(page).toHaveURL(/\/t\/example-solo\/overview$/);
+  await expect(page.getByRole("navigation", { name: "Screens" })).toBeVisible();
   await expect(page).toHaveTitle("Overview · example-solo · Nightshift");
+  await page.getByRole("link", { name: "All tenants" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("Overview answers what needs me, what runs, how the day went", async ({ page }) => {

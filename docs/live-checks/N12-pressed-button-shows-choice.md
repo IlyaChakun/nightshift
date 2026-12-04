@@ -1,6 +1,6 @@
 # A pressed chat button shows the choice
 
-Plan: `docs/plan/phase-5/README.md`, item N12; source: the owner's report of 2026-11-29 that pressing a Slack button changed nothing on the card. Runs on the owner's Mac stable instance, on a tag that holds N12.
+Plan: `docs/plan/mvp-followups/README.md`, item N12; source: the owner's report of 2026-11-29 that pressing a Slack button changed nothing on the card. Runs on the owner's Mac stable instance, on a tag that holds N12.
 
 1. In the sandbox channel, bring a task to a spec card and press Edit (or any button of a card).
 2. Within a few seconds the same card loses its buttons and ends with the line "✅ Выбрано: *Edit* — @you" (or "Chosen"); the reply follows in the thread as before.

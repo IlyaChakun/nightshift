@@ -1,6 +1,6 @@
 # P7b — Continue gives an escalated task a fresh budget
 
-Plan: [`docs/plan/phase-6/P7b-continue-fresh-budget.md`](../plan/phase-6/P7b-continue-fresh-budget.md). Checked on Postgres without a model: `TestContinueGivesAnEscalatedTaskAFreshBudget`.
+Plan: [`docs/mvp/phase-6/P7b-continue-fresh-budget.md`](../mvp/phase-6/P7b-continue-fresh-budget.md). Checked on Postgres without a model: `TestContinueGivesAnEscalatedTaskAFreshBudget`.
 
 Runs on the owner's Mac stable instance, on a tag that holds P7b, on `example-solo`.
 

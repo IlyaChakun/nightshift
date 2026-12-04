@@ -1,6 +1,6 @@
 # Lead near misses reach the owner without retyping
 
-Plan: `docs/plan/phase-5/README.md`, item N17; source: the live market-brain run of 2026-12-02 in which seven of eleven Lead jobs were bounced by a gate and one ended as "write again". Runs on the owner's Mac stable instance, on a tag that holds N17, in the sandbox channel.
+Plan: `docs/plan/mvp-followups/README.md`, item N17; source: the live market-brain run of 2026-12-02 in which seven of eleven Lead jobs were bounced by a gate and one ended as "write again". Runs on the owner's Mac stable instance, on a tag that holds N17, in the sandbox channel.
 
 1. Post a planning task that needs two clarifying rounds and a spec, in Russian, with bullet lists in the answers (for example "Сделай план из трёх фаз после PR #15, без сроков, с вопросами ко мне").
 2. Answer Lead's questions until the spec card arrives.

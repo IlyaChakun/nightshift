@@ -1,6 +1,6 @@
 # The owner chooses who merges
 
-Plan: `docs/plan/phase-5/README.md`, item N11; source: the owner's message of 2026-11-29 after a plan PR merged on its own while review was off. Runs on the owner's Mac stable instance, on a tag that holds N11, on a tenant whose review is off or `blast_radius`.
+Plan: `docs/plan/mvp-followups/README.md`, item N11; source: the owner's message of 2026-11-29 after a plan PR merged on its own while review was off. Runs on the owner's Mac stable instance, on a tag that holds N11, on a tenant whose review is off or `blast_radius`.
 
 1. Start a planning task in Slack. Before the spec, Lead asks whether the factory merges or you look first, and recommends that you look.
 2. Choose to look. The spec card shows "Мерж: PR ждёт тебя".

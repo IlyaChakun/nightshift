@@ -1,6 +1,6 @@
 # A person's Merge on GitHub releases the verified head
 
-The [MVP validation V4 item](../plan/mvp-validation/README.md) found that a Merge pressed on GitHub, instead of an Approve review, ended a verified solo task in `merged_by_team` without a release. Now an approver's Merge of the head the factory verified counts as the approval (`humanMerge` in `internal/control/dispatch/gate.go`).
+The [MVP validation V4 item](../mvp/validation/README.md) found that a Merge pressed on GitHub, instead of an Approve review, ended a verified solo task in `merged_by_team` without a release. Now an approver's Merge of the head the factory verified counts as the approval (`humanMerge` in `internal/control/dispatch/gate.go`).
 
 On the stable instance with the `deploy` profile on, run V4 twice on the sandbox tenant, each time up to `human_review` with an evidence card:
 

@@ -41,7 +41,7 @@ function Shell() {
   return (
     <div className="shell">
       <header>
-        <Link to="/">
+        <Link to="/" activeOptions={{ exact: true }}>
           <strong>Nightshift</strong>
         </Link>
         {instance.data?.version && (

@@ -351,6 +351,27 @@ func (c *Client) AddLabels(ctx context.Context, ref codehost.PRRef, labels []str
 	return c.do(ctx, http.MethodPost, base+"/issues/"+strconv.Itoa(ref.Number)+"/labels", map[string]any{"labels": labels}, nil)
 }
 
+// ClosePR closes the pull request, then comments on it; the branch stays. The comment comes
+// only after the close succeeded, so a caller that retries a refused close never leaves the
+// same comment twice. A refused comment is returned after the close.
+func (c *Client) ClosePR(ctx context.Context, ref codehost.PRRef, comment string) error {
+	base, err := repoPath(ref.Repo)
+	if err != nil {
+		return err
+	}
+	n := strconv.Itoa(ref.Number)
+	if err := c.do(ctx, http.MethodPatch, base+"/pulls/"+n, map[string]string{"state": "closed"}, nil); err != nil {
+		return err
+	}
+	if comment == "" {
+		return nil
+	}
+	if err := c.do(ctx, http.MethodPost, base+"/issues/"+n+"/comments", map[string]string{"body": comment}, nil); err != nil {
+		return fmt.Errorf("%w: %w", codehost.ErrCommentRefused, err)
+	}
+	return nil
+}
+
 // SetStatus publishes a commit status, for example nightshift/human-review.
 func (c *Client) SetStatus(ctx context.Context, repo, sha string, st codehost.CommitStatus) error {
 	base, err := repoPath(repo)

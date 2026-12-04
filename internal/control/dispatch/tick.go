@@ -263,7 +263,8 @@ func sweepDue(last, now time.Time, waiting bool) bool {
 }
 
 // teardownPreviews removes the previews of ended tasks, each under the step timeout, so a hung
-// deployer cannot hold the tenant's loop for longer than one step per task.
+// deployer cannot hold the tenant's loop for longer than one step per task. The same sweep
+// closes the pull requests of canceled tasks, each under the step timeout too.
 func (t *Ticker) teardownPreviews(ctx context.Context, tenant config.Tenant, waiting bool) {
 	if t.For == nil {
 		return
@@ -287,6 +288,9 @@ func (t *Ticker) teardownPreviews(ctx context.Context, tenant config.Tenant, wai
 	}
 	if err := c.TeardownPreviews(ctx, tenant, t.stepLimit()); err != nil {
 		t.Log.WarnContext(ctx, "conductor: preview teardown failed; the next sweep tries again", "tenant", tenant.Name, "error", err)
+	}
+	if err := c.CloseCanceledPRs(ctx, tenant, t.stepLimit()); err != nil {
+		t.Log.WarnContext(ctx, "conductor: closing pull requests of canceled tasks failed; the next sweep tries again", "tenant", tenant.Name, "error", err)
 	}
 }
 

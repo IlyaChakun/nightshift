@@ -41,7 +41,7 @@ The slices, their checks and the live check: `docs/plan/ui/W11-web-chat-door.md`
 - Good: the smallest slice (reading threads) changes no protection.
 - Bad: the UI stops being read only, which relaxes a protection of ADR 0034; the owner agreed on 2026-12-04 (`docs/decisions.md`, "Taken"). The guards cover other sites in the browser and the sign-in covers a person or process without the token; a process that can read the secrets directory can decide, as it can through the terminal.
 - Bad: no phone notification without Slack; a browser notification works only while the tab is open.
-- Bad: a feature during the feature freeze; the owner chose to build it now through the stable factory.
+- Bad: a feature during the feature freeze; the owner chose to build it now.
 - Bad: more screens and routes to keep masked and tested.
 
 ## Pros and Cons of the Options

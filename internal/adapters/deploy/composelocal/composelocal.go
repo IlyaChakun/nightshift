@@ -112,21 +112,38 @@ var safeName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 // letters, digits and dashes, short enough to leave room for a tenant and a task in a DNS label.
 func ValidPrefix(p string) bool { return len(p) <= 16 && safeName.MatchString(p) }
 
-// project is the compose project of an environment: `<prefix>-<tenant>-<task>`, or
-// `<prefix>-<tenant>-prod`, with the prefix "ns" unless Config.Prefix says otherwise.
+// project is the compose project of an environment: `<prefix>-<tenant>-<task>` for a preview,
+// `<prefix>-<tenant>-env-<name>` for a named environment, or `<prefix>-<tenant>-prod` for the
+// project's single release target, with the prefix "ns" unless Config.Prefix says otherwise.
 func (d *Deployer) project(e deployapi.EnvRef) (string, error) {
 	prefix := cmp.Or(d.Cfg.Prefix, "ns")
 	if !ValidPrefix(prefix) {
 		return "", fmt.Errorf("composelocal: %q is not a safe project prefix", prefix)
 	}
-	task := e.Task
-	if task == "" {
-		task = "prod"
+	name, err := EnvName(e)
+	if err != nil || !safeName.MatchString(e.Tenant) {
+		return "", fmt.Errorf("composelocal: %q/%q/%q is not a safe environment name", e.Tenant, e.Task, e.Env)
 	}
-	if !safeName.MatchString(e.Tenant) || !safeName.MatchString(task) {
-		return "", fmt.Errorf("composelocal: %q/%q is not a safe environment name", e.Tenant, e.Task)
+	return prefix + "-" + e.Tenant + "-" + name, nil
+}
+
+// EnvName is the part of a project or directory name that tells an environment apart: the task,
+// `env-<name>`, or `prod` for the single release target. A preview of a named environment, and
+// a name that is not a lower-case slug, are refused.
+func EnvName(e deployapi.EnvRef) (string, error) {
+	switch {
+	case e.Task != "" && e.Env != "":
+		return "", errors.New("composelocal: a preview belongs to no named environment")
+	case e.Task != "" && safeName.MatchString(e.Task):
+		return e.Task, nil
+	case e.Task != "":
+		return "", fmt.Errorf("composelocal: %q is not a safe task name", e.Task)
+	case e.Env == "":
+		return "prod", nil
+	case safeName.MatchString(e.Env):
+		return "env-" + e.Env, nil
 	}
-	return prefix + "-" + e.Tenant + "-" + task, nil
+	return "", fmt.Errorf("composelocal: %q is not a safe environment name", e.Env)
 }
 
 func (d *Deployer) compose(ctx context.Context, dir, proj string, args ...string) ([]byte, error) {
@@ -355,9 +372,12 @@ func (d *Deployer) Down(ctx context.Context, e deployapi.EnvRef) error {
 	return err
 }
 
-// Release brings production up at rev and returns the revision that was live before.
-func (d *Deployer) Release(ctx context.Context, rev deployapi.Revision) (deployapi.Released, error) {
-	prod := deployapi.EnvRef{Tenant: d.Cfg.Tenant}
+// Release brings the environment up at rev and returns the revision that was live before.
+func (d *Deployer) Release(ctx context.Context, e deployapi.EnvRef, rev deployapi.Revision) (deployapi.Released, error) {
+	prod, err := d.target(e)
+	if err != nil {
+		return deployapi.Released{}, err
+	}
 	cur, err := d.Status(ctx, prod)
 	if err != nil {
 		return deployapi.Released{}, err
@@ -376,10 +396,22 @@ func (d *Deployer) Release(ctx context.Context, rev deployapi.Revision) (deploya
 	return deployapi.Released{Revision: rev, Previous: previous}, nil
 }
 
-// Rollback brings production up at the earlier revision.
-func (d *Deployer) Rollback(ctx context.Context, to deployapi.Revision) error {
-	_, err := d.up(ctx, deployapi.EnvRef{Tenant: d.Cfg.Tenant}, to, "")
+// Rollback brings the environment up at the earlier revision.
+func (d *Deployer) Rollback(ctx context.Context, e deployapi.EnvRef, to deployapi.Revision) error {
+	env, err := d.target(e)
+	if err != nil {
+		return err
+	}
+	_, err = d.up(ctx, env, to, "")
 	return err
+}
+
+// target is the environment a release or rollback changes: one of this tenant's, never a preview.
+func (d *Deployer) target(e deployapi.EnvRef) (deployapi.EnvRef, error) {
+	if e.Task != "" {
+		return deployapi.EnvRef{}, fmt.Errorf("composelocal: a preview is not released: %w", deployapi.ErrUnsupported)
+	}
+	return deployapi.EnvRef{Tenant: d.Cfg.Tenant, Env: e.Env}, nil
 }
 
 // Smoke checks that every container is healthy, then runs the project's own check with the

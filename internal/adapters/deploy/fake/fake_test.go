@@ -57,16 +57,16 @@ func TestUpNeedsATask(t *testing.T) {
 func TestReleaseKeepsThePreviousRevisionAcrossRetries(t *testing.T) {
 	t.Parallel()
 	d := New()
-	r1, _ := d.Release(ctx, "r1")
+	r1, _ := d.Release(ctx, deployapi.EnvRef{}, "r1")
 	if r1.Previous != "" {
 		t.Errorf("first release Previous = %q, want empty", r1.Previous)
 	}
-	r2, _ := d.Release(ctx, "r2")
-	again, _ := d.Release(ctx, "r2") // a retry after a restart
+	r2, _ := d.Release(ctx, deployapi.EnvRef{}, "r2")
+	again, _ := d.Release(ctx, deployapi.EnvRef{}, "r2") // a retry after a restart
 	if r2.Previous != "r1" || again != r2 {
 		t.Errorf("release r2 = %+v, retry = %+v; want Previous r1 both times", r2, again)
 	}
-	if err := d.Rollback(ctx, r2.Previous); err != nil {
+	if err := d.Rollback(ctx, deployapi.EnvRef{}, r2.Previous); err != nil {
 		t.Fatal(err)
 	}
 	if got := d.Production(); got != "r1" {
@@ -110,7 +110,7 @@ func TestSmokeCanBeScriptedAndStatusSeesACrash(t *testing.T) {
 func TestDownRefusesProduction(t *testing.T) {
 	t.Parallel()
 	d := New()
-	_, _ = d.Release(ctx, "r1")
+	_, _ = d.Release(ctx, deployapi.EnvRef{}, "r1")
 	if err := d.Down(ctx, prod); err == nil {
 		t.Error("Down accepted production")
 	}

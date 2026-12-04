@@ -7,9 +7,9 @@ Done when: on the owner's Mac a real tenant with one `local` environment gets a 
 ## Status
 
 - State: open for stage 1 (owner, 2026-12-04, `docs/decisions.md`, "Taken"); stage 2 is proposed.
-- Last done: E1, environments in `tenant.yaml` and targets in `project.yaml`, checked by `config validate`; live check pending.
+- Last done: E2, deploy operations and `compose-local` projects name their environment; E1 before it. Live checks pending.
 - Built before this stream and reused: the `Deployer` interface, `compose-local`, the deployer service, the deploy step journal, the automatic rollback and revert, the production button (phase 6).
-- Next: E2.
+- Next: E2b.
 - Not verified: whether the first real tenant declares a release target today; its repository was not read.
 
 ## Rules for this stream
@@ -24,7 +24,8 @@ Done when: on the owner's Mac a real tenant with one `local` environment gets a 
 Stage 1, local only:
 
 - [x] E1. `feat(schema): environments in the tenant and the project` — `environments` in `schemas/tenant.json` (name, order, `promote`, `production`, secret names, hosts) and a target per environment in `schemas/project.json`; today's `capabilities.release` reads as one environment (`config.Stages`: the tenant's first, else `release`, `auto`); `config validate` refuses an environment the tenant does not list, `production` with `promote: auto`, and a secret name or host outside the tenant's list; T1 in `internal/customization/config/environments_test.go` and `cmd/nightshift/configcmd_test.go`; merged, live check pending ([`E1-environments-config.md`](../../live-checks/E1-environments-config.md)).
-- [ ] E2. `feat(deploy): operations name their environment` — the environment in `deployapi.EnvRef` and in `Release` and `Rollback`; a `deployments` table (tenant, environment, revision, previous, decision, result, times) beside the step journal; `compose-local` projects named per environment; T1 contract tests on the twin, T2. Skill `add-migration`.
+- [x] E2. `feat(deploy): operations name their environment` — the environment in `deployapi.EnvRef` (`Env`) and in `Release` and `Rollback`; `compose-local` projects and the deployer's checkouts named per environment (`ns-<tenant>-env-<name>`, `composelocal.EnvName`); the contract suite checks that named environments keep their own live revision and way back; T1 in `internal/execution/deployapi/deploytest`, `internal/control/deploy/deploy_test.go`, `internal/adapters/deploy/composelocal`; merged, live check pending ([`E2-environment-projects.md`](../../live-checks/E2-environment-projects.md)).
+- [ ] E2b. `feat(book): deployments per environment` — a `deployments` table (tenant, environment, revision, previous, decision, result, times) beside the step journal, and the step journal keyed by environment too, so one task's release can go to several environments; T3. Skill `add-migration`.
 - [ ] E3. `feat(dispatch): promotion along the environments` — after the merge, deploy and smoke each `auto` environment in order; at a `button` environment one card bound to revision and environment; the first deploy to a new environment waits for the button; a failure on a later environment rolls it back and holds promotions; T4 scenario `deploy-promote` on the twins.
 - [ ] E4. `feat(dispatch): a failed deploy becomes a task with its log` — a masked excerpt of the deploy output on the finding (as J16 does for CI logs); a platform failure after three attempts goes to Lead with the same log; T4.
 - [ ] E5. `feat(readapi,ui): what runs where` — one read route and one screen per tenant: environment, live revision, since when, promoted by, revision before, last smoke; no button; contract and Playwright tests as the UI stream requires.

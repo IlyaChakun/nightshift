@@ -129,8 +129,8 @@ func validate(req remote.Request, op string) error {
 	if !nameRe.MatchString(req.Tenant) {
 		return errors.New("bad tenant")
 	}
-	if req.Env.Task != "" && !nameRe.MatchString(req.Env.Task) {
-		return errors.New("bad task")
+	if _, err := composelocal.EnvName(req.Env); err != nil {
+		return errors.New("bad task or environment")
 	}
 	if (op == "up" || op == "release" || op == "rollback") && !revRe.MatchString(string(req.Rev)) {
 		return errors.New("a revision is a full commit hash")
@@ -179,13 +179,13 @@ func (s *Server) run(ctx context.Context, op string, req remote.Request) (remote
 		}
 		return remote.Response{}, co.forget(req.Env)
 	case "release":
-		rel, err := d.Release(ctx, req.Rev)
+		rel, err := d.Release(ctx, req.Env, req.Rev)
 		if err == nil {
-			co.prune(keepProduction)
+			co.prune(req.Env, keepProduction)
 		}
 		return remote.Response{Released: &rel}, err
 	case "rollback":
-		return remote.Response{}, d.Rollback(ctx, req.Rev)
+		return remote.Response{}, d.Rollback(ctx, req.Env, req.Rev)
 	case "smoke":
 		sm, err := d.Smoke(ctx, req.Env)
 		return remote.Response{Smoke: &sm}, err
@@ -216,11 +216,17 @@ func (c *checkouts) within(p string) (string, error) {
 	return clean, nil
 }
 
+// envDir is the folder of an environment's checkouts. validate checked the names, so EnvName
+// cannot fail here; a failure still lands on a name no environment uses.
 func (c *checkouts) envDir(e deployapi.EnvRef) string {
-	if e.Task == "" {
-		return filepath.Join(c.root, "prod")
+	if e.Task != "" {
+		return filepath.Join(c.root, "preview-"+e.Task)
 	}
-	return filepath.Join(c.root, "preview-"+e.Task)
+	name, err := composelocal.EnvName(e)
+	if err != nil {
+		name = "invalid"
+	}
+	return filepath.Join(c.root, name)
 }
 
 // Checkout implements composelocal.Checkouts.
@@ -365,9 +371,9 @@ func (c *checkouts) forget(e deployapi.EnvRef) error {
 	return nil
 }
 
-// prune keeps the newest n production checkouts and the newest n of main.
-func (c *checkouts) prune(n int) {
-	for _, dir := range []string{filepath.Join(c.root, "prod"), filepath.Join(c.root, "main")} {
+// prune keeps the newest n checkouts of the released environment and the newest n of main.
+func (c *checkouts) prune(e deployapi.EnvRef, n int) {
+	for _, dir := range []string{c.envDir(e), filepath.Join(c.root, "main")} {
 		dir, err := c.within(dir)
 		if err != nil {
 			continue

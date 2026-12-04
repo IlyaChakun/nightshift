@@ -249,3 +249,24 @@ func TestANewRevisionOfTheSameTaskReleasesAgain(t *testing.T) {
 		t.Errorf("production = %q, want r2", got)
 	}
 }
+
+// E2: a release names its environment; a failed smoke there rolls back that environment only.
+func TestReleaseGoesToItsEnvironment(t *testing.T) {
+	t.Parallel()
+	d := fake.New()
+	r := &deploy.Runner{Journal: memJournal{}, Deployer: d}
+	if res, err := r.Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "local"}); err != nil || res.Outcome != deploy.Released {
+		t.Fatalf("release to local = %+v, %v", res, err)
+	}
+	if res, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 1, Rev: "r1", Env: "pilot"}); err != nil || res.Outcome != deploy.Released {
+		t.Fatalf("release to pilot = %+v, %v", res, err)
+	}
+	d.SetSmoke(deployapi.EnvRef{Env: "pilot"}, deployapi.SmokeResult{Detail: "pilot answers 500"})
+	res, err := (&deploy.Runner{Journal: memJournal{}, Deployer: d}).Release(ctx, deploy.Job{Tenant: "example-solo", TaskID: 2, Rev: "r2", Env: "pilot"})
+	if err != nil || res.Outcome != deploy.RolledBack || res.Previous != "r1" {
+		t.Fatalf("release of r2 to pilot = %+v, %v; want rolled back to r1", res, err)
+	}
+	if local, pilot, single := d.Live("local"), d.Live("pilot"), d.Production(); local != "r1" || pilot != "r1" || single != "" {
+		t.Errorf("live: local %q, pilot %q, single target %q; want r1, r1 and nothing", local, pilot, single)
+	}
+}

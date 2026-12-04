@@ -40,6 +40,7 @@ func Run(t *testing.T, f Factory) {
 		{"preview up and down", preview},
 		{"down of an absent preview is no error", downAbsent},
 		{"production is not taken down", downProduction},
+		{"named environments are apart", namedEnvironments},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -51,7 +52,7 @@ func Run(t *testing.T, f Factory) {
 
 func release(t *testing.T, tg Target, rev deployapi.Revision) deployapi.Released {
 	t.Helper()
-	r, err := tg.Deployer.Release(t.Context(), rev)
+	r, err := tg.Deployer.Release(t.Context(), deployapi.EnvRef{Tenant: tg.Tenant}, rev)
 	if err != nil {
 		t.Fatalf("Release(%s): %v", rev, err)
 	}
@@ -104,7 +105,7 @@ func rollback(t *testing.T, tg Target) {
 	release(t, tg, r1)
 	release(t, tg, r2)
 	for _, try := range []string{"first", "repeated"} {
-		if err := tg.Deployer.Rollback(t.Context(), r1); err != nil {
+		if err := tg.Deployer.Rollback(t.Context(), deployapi.EnvRef{Tenant: tg.Tenant}, r1); err != nil {
 			t.Fatalf("%s Rollback(%s): %v", try, r1, err)
 		}
 	}
@@ -118,7 +119,7 @@ func failedRollout(t *testing.T, tg Target) {
 	r1, prod := tg.Revisions[0], deployapi.EnvRef{Tenant: tg.Tenant}
 	release(t, tg, r1)
 	for _, try := range []string{"first", "repeated"} {
-		got, err := tg.Deployer.Release(t.Context(), tg.Bad)
+		got, err := tg.Deployer.Release(t.Context(), prod, tg.Bad)
 		if !errors.Is(err, deployapi.ErrRolloutFailed) {
 			t.Fatalf("%s release of an unhealthy revision: err = %v, want ErrRolloutFailed", try, err)
 		}
@@ -137,7 +138,7 @@ func failedRollout(t *testing.T, tg Target) {
 	if res, err := tg.Deployer.Smoke(t.Context(), prod); err != nil || res.OK {
 		t.Errorf("Smoke of unhealthy production = %+v, %v; want a failed check", res, err)
 	}
-	if err := tg.Deployer.Rollback(t.Context(), r1); err != nil {
+	if err := tg.Deployer.Rollback(t.Context(), deployapi.EnvRef{Tenant: tg.Tenant}, r1); err != nil {
 		t.Fatalf("Rollback(%s): %v", r1, err)
 	}
 	wantStatus(t, tg, prod, deployapi.EnvHealthy, r1)
@@ -182,4 +183,36 @@ func downProduction(t *testing.T, tg Target) {
 		t.Errorf("Down of production: err = %v, want ErrUnsupported", err)
 	}
 	wantStatus(t, tg, deployapi.EnvRef{Tenant: tg.Tenant}, deployapi.EnvHealthy, tg.Revisions[0])
+}
+
+// namedEnvironments: each environment of a tenant keeps its own live revision and its own way
+// back (ADR 0037), and the single release target is apart from both.
+func namedEnvironments(t *testing.T, tg Target) {
+	r1, r2 := tg.Revisions[0], tg.Revisions[1]
+	local, pilot := deployapi.EnvRef{Tenant: tg.Tenant, Env: "local"}, deployapi.EnvRef{Tenant: tg.Tenant, Env: "pilot"}
+	for _, step := range []struct {
+		env  deployapi.EnvRef
+		rev  deployapi.Revision
+		want deployapi.Released
+	}{
+		{local, r1, deployapi.Released{Revision: r1}},
+		{local, r2, deployapi.Released{Revision: r2, Previous: r1}},
+		{pilot, r1, deployapi.Released{Revision: r1}},
+	} {
+		got, err := tg.Deployer.Release(t.Context(), step.env, step.rev)
+		if err != nil || got != step.want {
+			t.Fatalf("Release(%s, %s) = %+v, %v; want %+v", step.env.Env, step.rev, got, err, step.want)
+		}
+	}
+	wantStatus(t, tg, local, deployapi.EnvHealthy, r2)
+	wantStatus(t, tg, pilot, deployapi.EnvHealthy, r1)
+	wantStatus(t, tg, deployapi.EnvRef{Tenant: tg.Tenant}, deployapi.EnvAbsent, "")
+	if err := tg.Deployer.Rollback(t.Context(), local, r1); err != nil {
+		t.Fatalf("Rollback(local, %s): %v", r1, err)
+	}
+	wantStatus(t, tg, local, deployapi.EnvHealthy, r1)
+	wantStatus(t, tg, pilot, deployapi.EnvHealthy, r1)
+	if got, err := tg.Deployer.Release(t.Context(), pilot, r2); err != nil || got != (deployapi.Released{Revision: r2, Previous: r1}) {
+		t.Errorf("Release(pilot, %s) = %+v, %v; want %s replacing %s", r2, got, err, r2, r1)
+	}
 }

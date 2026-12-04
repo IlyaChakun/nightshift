@@ -197,7 +197,7 @@ func TestAFailedRolloutKeepsItsKindAcrossTheService(t *testing.T) {
 	repos, branchSHA := mirrorOf(t)
 	stub := &dockerStub{rendered: `{"services":{"web":{"image":"ok","ports":[{"target":80}]}}}`, failUp: true}
 	c, _ := newClient(t, stub, repos)
-	rel, err := c.Release(t.Context(), deployapi.Revision(branchSHA))
+	rel, err := c.Release(t.Context(), deployapi.EnvRef{}, deployapi.Revision(branchSHA))
 	if !errors.Is(err, deployapi.ErrRolloutFailed) || rel.Revision != deployapi.Revision(branchSHA) {
 		t.Fatalf("Release = %+v, %v; want ErrRolloutFailed for the revision", rel, err)
 	}

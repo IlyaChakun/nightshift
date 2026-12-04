@@ -24,6 +24,8 @@ The factory's Slack Home tab is the panel where the owner acts (phone and deskto
 
 A standalone React app in the `ui` compose profile shows what the factory does and changes nothing. It reads a `GET`-only JSON API in `nightshift`; the rules (read only, the doors' masked read models, local only, each screen answers one question) are ADR 0034, the technical decisions ADR 0035. The routes and fields exist only in the contract `schemas/readapi.yaml`, and the screens only in `ui/`; tests keep both true, so this section does not list them.
 
+**A chat with Lead in the app (proposed, not built; ADR 0039).** A web door beside the read API would let the owner add a task, reply and press card buttons from a Chat screen: a tenant's channel lists its tasks as threads, read from the task events and outbox cards the other doors already use, and each write calls the same `doors` command as the MCP tool of that name, with source `web`. It stays local, off by default per tenant, and refuses requests from other sites. Until the owner decides (`docs/decisions.md`, question 30), the app only reads.
+
 ### Other ways to talk to the factory
 
 Slack is the default door, not a requirement. A tenant with `chat: { adapter: inbox }` gets the same task thread through other doors; thread, cards and decisions live in the book.

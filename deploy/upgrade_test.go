@@ -741,9 +741,10 @@ func interruptJourneys(t *testing.T, sig syscall.Signal, stuck string) {
 	// Live round of 2026-12-09: an interrupted run left stopped containers, their networks and a
 	// running preview, and the next upgrade's drill found no free address pool. After the
 	// interrupt the stack and its previews are removed; the stable instance's previews stay.
-	_, after, _ := strings.Cut(string(calls), "journeys stopped")
-	if !strings.Contains(after, "-p nscheck-example-solo-9 down -v") || !strings.Contains(after, "--profile deploy down --remove-orphans") || strings.Contains(string(calls), "-p ns-example-solo-3 down") {
-		t.Errorf("after the interrupt the development stack and its previews are not removed, or another stack's preview is:\n%s", after)
+	// The run's first step removes the preview once and the interrupt once more. The order against
+	// "journeys stopped" is not checked: the stand-in writes that line after the script has gone on.
+	if strings.Count(string(calls), "-p nscheck-example-solo-9 down -v") != 2 || !strings.Contains(string(calls), "--profile deploy down --remove-orphans") || strings.Contains(string(calls), "-p ns-example-solo-3 down") {
+		t.Errorf("after the interrupt the development stack and its previews are not removed, or another stack's preview is:\n%s", calls)
 	}
 	if text := out.String(); strings.Contains(text, "found defects") || !strings.Contains(text, "interrupted during the journeys on example-solo; nothing was tagged") {
 		t.Errorf("an interrupt must say so, not report defects:\n%s", text)

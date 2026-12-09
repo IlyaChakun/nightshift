@@ -39,6 +39,11 @@ body {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* A card text with paragraphs and lists, cut after a few lines. */
+.clip-box {
+  max-height: 7.5em;
+  overflow: hidden;
+}
 .path {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

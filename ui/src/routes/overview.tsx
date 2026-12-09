@@ -1,6 +1,7 @@
 import { Badge, Card, Flex, Grid, Heading, Link as RLink, Table, Text } from "@radix-ui/themes";
 import { Link, useParams } from "@tanstack/react-router";
 import { $api } from "../api";
+import { Digest } from "../components/Digest";
 import { StateBadge } from "../components/StateBadge";
 import { ago, usd } from "../format";
 
@@ -49,8 +50,8 @@ export function Overview() {
                     </Text>
                   </Flex>
                 </Flex>
-                <Text as="p" size="2" mt="2" className="clip">
-                  {w.text}
+                <Text as="div" size="2" mt="2" className="clip-box">
+                  <Digest text={w.text} />
                 </Text>
                 <Text size="1" className="muted">
                   Answer it in {w.where}, the terminal or the MCP door; this page only reads.

@@ -13,6 +13,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/ilyachakun/nightshift/internal/adapters/github/fake"
+	"github.com/ilyachakun/nightshift/internal/control/codehost"
 	"github.com/ilyachakun/nightshift/internal/control/dispatch"
 	"github.com/ilyachakun/nightshift/internal/control/doors"
 	"github.com/ilyachakun/nightshift/internal/control/flow"
@@ -204,7 +205,7 @@ func (l *life) exec(sql string, args ...any) {
 
 // checkLive fails when the task has not ended and none holds: (a) a job of it is queued or
 // running; (b) a card waits for the owner on its current version (a Decision needed card, a
-// review asked on its current head, Lead's "write again" after its last job); (c) it waits on the code host for CI of its pushed head;
+// review asked on its current head, Lead's "write again" after its last job); (c) it waits on the code host for CI of its pushed head, which has not reported;
 // (d) one more tick changes its state, its version or its jobs (a new one, or one consumed).
 func (l *life) checkLive(rt *rapid.T) {
 	if flow.State(l.task.State).Ended() || l.has(`SELECT 1 FROM book.jobs WHERE task_id = $1 AND state IN ('queued', 'running')`) {
@@ -227,7 +228,8 @@ func (l *life) checkLive(rt *rapid.T) {
 			return
 		}
 	case flow.Checks:
-		if l.task.HeadSha.Valid && l.task.PrNumber.Valid {
+		// Only CI that has not reported is a wait; a green or red result must move on a tick.
+		if res, err := l.c.Forge.CI(l.t.Context(), l.task.Repo, l.task.HeadSha.String); err == nil && res.State == codehost.CIPending && l.task.PrNumber.Valid {
 			return
 		}
 	}

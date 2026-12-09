@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Says whether this agent thread has reached a handoff trigger of docs/plan.md ("How threads
-# are run"): context near 250k tokens, about 10 merged PRs, or about 4 hours. It reads the
+# are run"): context near 200k tokens, about 10 merged PRs, or about 4 hours. It reads the
 # Claude Code transcript of this session and asks GitHub for the PRs this session merged.
 # Exit 1 means hand off now (skill finish-task); exit 0 also covers "cannot tell", which it
 # says, so a missing tool never sends a thread away.
@@ -17,7 +17,7 @@ while (($#)); do
     *) usage ;;
   esac
 done
-max_context=250000 max_merged=10 max_hours=4
+max_context=200000 max_merged=10 max_hours=4
 unknown() { echo "thread-size: $1; check the triggers by hand" >&2; exit 0; }
 
 # This session's transcript; the newest one only when the session id is not set.

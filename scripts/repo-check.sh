@@ -83,6 +83,14 @@ for f in docs/live-checks/*.md; do
     fail=1
   fi
 done
+# A plan item is ticked after its live check passed (docs/plan/live-checks.md, "How to use"):
+# a ticked line that still says the check is pending claims more than was checked.
+ticked=$(grep -rnE '^[[:space:]]*- \[x\].*(live checks? (is )?(pending|open)|checks? pending)' docs/plan --include='*.md' | cut -d: -f1,2 || true)
+if [[ -n $ticked ]]; then
+  echo "repo-check: a ticked plan item says its live check is pending; untick it until the check passes:" >&2
+  echo "$ticked" >&2
+  fail=1
+fi
 # Two branches can each add the next ADR number under different names, and git merges that
 # without a conflict: one number must name one ADR.
 dup=$(ls docs/adr 2>/dev/null | sed -nE 's/^([0-9]{4})-.*/\1/p' | sort | uniq -d | tr '\n' ' ')

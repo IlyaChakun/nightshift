@@ -29,6 +29,10 @@ updates:
     open-pull-requests-limit: 5
     groups:
       compose-images: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # The server and its backup client move to a new major version together, with a dump and
+      # restore step: docs/plan/mvp-followups/U1-postgres-major-upgrade.md.
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
   - package-ecosystem: npm
     directory: /ui
     schedule: { interval: weekly }

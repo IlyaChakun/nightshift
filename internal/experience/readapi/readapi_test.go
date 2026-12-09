@@ -79,7 +79,7 @@ func (fake) Overview(_ context.Context, tenant string) (readapi.Overview, error)
 	}
 	return readapi.Overview{
 		Version: "v0.1.0",
-		Waiting: []readapi.Waiting{{Task: readapi.TaskItem{ID: 8, Title: "Add search", State: "spec", Repo: "example/app", Updated: at}, Since: at, Text: "Goal: search.", Where: "fake"}},
+		Waiting: []readapi.Waiting{{Task: readapi.TaskItem{ID: 8, Title: "Add search", State: "spec", Repo: "example/app", Updated: at}, Since: at, Text: "Spec: one task.\n*Add search*\n---\n• AC-1: a query finds a title", Where: "fake"}},
 		Running: []readapi.Running{{Role: "builder", Task: "Add a health page", Since: at}},
 		Day:     readapi.Day{TasksCreated: 3, TasksFinished: 2, Jobs: 9, Tokens: 120000, CostUSD: 4.5, EstimatedUSD: 4.5, LimitHits: 1},
 		Lead:    readapi.Lead{Specs: 3, Clean: 2, Edits: 1, SentBack: 1},

@@ -70,6 +70,7 @@ esac
 	r.write(r.bin, "docker", `#!/bin/sh
 echo "docker $*" >>"$CALLS"
 case "$*" in
+*"--profile deploy down --remove-orphans"|*"--profile deploy stop") [ -z "$DEV_STUCK" ] || exit 1 ;;
 "compose ls "*) printf '%s\n' $LEFT_PREVIEWS ;;
 *Mounts*) echo "$WORKER_MOUNTS" ;;
 "inspect "*) echo "$NIGHTSHIFT_STABLE_HOME/releases/$(cat "$NIGHTSHIFT_STABLE_HOME/running")/deploy/docker-compose.yml" ;;
@@ -682,16 +683,23 @@ func TestTheJourneysRunBeforeTheTagAndStopItOnAFinding(t *testing.T) {
 // an interrupt there ended with "the journeys found defects"; it now says it was interrupted.
 func TestATermDuringTheJourneysStopsThemAtOnce(t *testing.T) {
 	t.Parallel()
-	interruptJourneys(t, syscall.SIGTERM)
+	interruptJourneys(t, syscall.SIGTERM, "")
 }
 
-func interruptJourneys(t *testing.T, sig syscall.Signal) {
+// One subscription session at a time: when the interrupted development stack will not stop, the
+// stable worker stays paused and the operator is told (review of #680).
+func TestAnInterruptedStackThatWillNotStopKeepsTheStableWorkerPaused(t *testing.T) {
+	t.Parallel()
+	interruptJourneys(t, syscall.SIGTERM, "DEV_STUCK=1")
+}
+
+func interruptJourneys(t *testing.T, sig syscall.Signal, stuck string) {
 	t.Helper()
 	r := newUpgradeRepo(t)
 	var out strings.Builder
 	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(r.dir, "deploy/upgrade.sh"), "--check-only")                              //nolint:gosec // the script under test
 	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.bin, "PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.log, "JOURNEYS_HANG=1", //nolint:forbidigo // the stand-ins first
-		"LEFT_PREVIEWS=nscheck-example-solo-9 ns-example-solo-3", "DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
+		stuck, "LEFT_PREVIEWS=nscheck-example-solo-9 ns-example-solo-3", "DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
 		"NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=")
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
@@ -720,6 +728,12 @@ func interruptJourneys(t *testing.T, sig syscall.Signal) {
 	}
 	if code := cmd.ProcessState.ExitCode(); code != 130 {
 		t.Errorf("exit code %d, want 130 (%v)\n%s", code, err, out.String())
+	}
+	if stuck != "" {
+		if strings.Contains(string(calls), "stable compose start worker") || !strings.Contains(out.String(), "did not stop; stop it, then: scripts/stable.sh compose start worker") {
+			t.Fatalf("the stable worker must stay paused while the development stack may still run:\n%s\n%s", out.String(), calls)
+		}
+		return
 	}
 	if !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
 		t.Fatalf("exit %v; the journeys were not stopped or the stable worker not woken:\n%s", err, calls)

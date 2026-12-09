@@ -60,12 +60,20 @@ dev() {
 book() { "$1" exec -T postgres psql -U postgres -d book -tA -c "$2"; }
 stable_compose() { stable compose "$@"; }
 
+# by_name <project> <args>...: docker compose on a project known only by its name, from its
+# containers' labels. Run from /, so that a compose file of the current directory is not read.
+by_name() {
+  local project=$1
+  shift
+  (cd / && docker compose -p "$project" "$@")
+}
+
 # drop_previews removes the previews the development stack's tasks left: each is a compose project
 # of its own, which `dev down` does not touch.
 drop_previews() {
   local p
   for p in $(docker compose ls -a -q 2>/dev/null | grep "^$check_prefix-" || true); do
-    docker compose -p "$p" down -v --remove-orphans >/dev/null 2>&1 || true
+    by_name "$p" down -v --remove-orphans >/dev/null 2>&1 || true
   done
 }
 
@@ -75,7 +83,7 @@ drop_previews() {
 # subnetted" after an interrupted run). The development book's volume stays.
 drop_leftovers() {
   drop_previews
-  docker compose -p "$dev_project" down --remove-orphans >/dev/null 2>&1 || true
+  by_name "$dev_project" down --remove-orphans >/dev/null 2>&1 || true
 }
 
 # child is a long step run in the background (journeys), so an interrupt reaches the trap at once;
@@ -116,10 +124,14 @@ cleanup() {
   # stack may still run a job.
   # After a failure the containers are only stopped, so their logs stay for a look; the next
   # run removes them. An interrupt is no failure to look at: its stack and previews go at once.
+  local stopped=1
   if ((dev_started && was_interrupted)); then
     drop_previews
-    dev down --remove-orphans >/dev/null 2>&1 || dev stop >/dev/null 2>&1 || echo "upgrade: the development stack did not stop; stop it" >&2
-  elif ((dev_started)) && ! dev stop >/dev/null 2>&1; then
+    dev down --remove-orphans >/dev/null 2>&1 || dev stop >/dev/null 2>&1 || stopped=0
+  elif ((dev_started)); then
+    dev stop >/dev/null 2>&1 || stopped=0
+  fi
+  if ((!stopped)); then
     if ((stable_paused)); then
       echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose start worker" >&2
     else

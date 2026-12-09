@@ -66,7 +66,7 @@ func statusText(taskID int64, step int, since time.Time, ru bool, mark statusMar
 	b.WriteString(statusHead(taskID, ru))
 	at := ""
 	if !since.IsZero() {
-		at = since.Format("15:04")
+		at = clock(since)
 	}
 	for i, st := range statusSteps {
 		if !human && st.states[0] == flow.HumanReview {
@@ -127,7 +127,8 @@ func manualLine(step, at string, ru bool) string {
 
 // closedText is the last status of an approved task that left the steps: canceled, or sent back
 // to Lead for the spec.
-func closedText(taskID int64, state flow.State, at string, ru bool) string {
+func closedText(taskID int64, state flow.State, since time.Time, ru bool) string {
+	at := clock(since)
 	line := map[bool]map[flow.State]string{
 		false: {flow.Canceled: "✕ *Canceled* (" + at + ")", flow.Grilling: "↩ *Back with Lead for the spec* (since " + at + ")"},
 		true:  {flow.Canceled: "✕ *Отменена* (" + at + ")", flow.Grilling: "↩ *Спека снова у Lead* (с " + at + ")"},
@@ -175,10 +176,10 @@ func (c *Conductor) showStatusFrom(ctx context.Context, q *bookdb.Queries, t con
 	ru := c.russian(ctx, task)
 	text := statusText(task.ID, step, since, ru, mark, reviewed || step <= stepOf(flow.HumanReview))
 	if step == len(statusSteps)-1 {
-		text += waitLine(waitingEnv(ctx, q, task), since.Format("15:04"), ru)
+		text += waitLine(waitingEnv(ctx, q, task), since, ru)
 	}
 	if closed {
-		text = closedText(task.ID, state, since.Format("15:04"), ru)
+		text = closedText(task.ID, state, since, ru)
 	}
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: task.Tenant, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
@@ -218,7 +219,7 @@ func (c *Conductor) showStatusWait(ctx context.Context, q *bookdb.Queries, t con
 	_, reviewed := statusHistory(ctx, q, task)
 	ru := c.russian(ctx, task)
 	since := localTime(t, c.now())
-	text := statusText(task.ID, step, time.Time{}, ru, markWorking, reviewed) + waitLine(waitingEnv(ctx, q, task), since.Format("15:04"), ru)
+	text := statusText(task.ID, step, time.Time{}, ru, markWorking, reviewed) + waitLine(waitingEnv(ctx, q, task), since, ru)
 	card, err := json.Marshal(chatapi.Card{
 		Tenant: task.Tenant, TaskID: strconv.FormatInt(task.ID, 10), Version: int(task.Version),
 		Kind: chatapi.CardBlocker, Text: text, Thread: ref, Slot: fmt.Sprintf("status:%d", task.ID),
@@ -249,7 +250,8 @@ func waitingEnv(ctx context.Context, q *bookdb.Queries, task bookdb.BookTask) st
 
 // waitLine is the last line of a merged task's status while its revision waits for a person's
 // Promote before env; nothing when env is empty.
-func waitLine(env, at string, ru bool) string {
+func waitLine(env string, since time.Time, ru bool) string {
+	at := clock(since)
 	switch {
 	case env == "":
 		return ""
@@ -269,6 +271,12 @@ func statusPlace(state flow.State, esc escalation) (int, statusMark) {
 		return stepOf(esc.From), markManual
 	}
 	return stepOf(esc.From), markPaused
+}
+
+// clock is a status time, 24-hour with its zone named, as the digest and the web UI write it
+// (live round of 2026-12-09: "since 10:51" named none).
+func clock(at time.Time) string {
+	return at.Format("15:04 MST")
 }
 
 // localTime is at in the tenant's time zone, or UTC without one.

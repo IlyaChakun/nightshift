@@ -30,9 +30,11 @@ ORDER BY w.created_at, w.id;
 -- The environment each released task of the tenant waits before for a person's Promote: the task
 -- of a waiting revision and the earlier tasks it carries, the newest wait of a task when it has
 -- more than one. A task the flow took back (rolled back, building again) waits for no Promote.
-SELECT DISTINCT ON (x.task_id) x.task_id::bigint AS task_id, x.environment
+-- carrier is the task of the waiting revision: the task itself, or the later task whose card
+-- the owner decides on.
+SELECT DISTINCT ON (x.task_id) x.task_id::bigint AS task_id, x.environment, x.carrier::bigint AS carrier
 FROM (
-    SELECT unnest(array_prepend(w.task_id, w.includes)) AS task_id, w.environment, w.id
+    SELECT unnest(array_prepend(w.task_id, w.includes)) AS task_id, w.environment, w.id, w.task_id AS carrier
     FROM book.environment_waiting w
     WHERE w.tenant = @tenant AND w.state = 'waiting'
 ) x

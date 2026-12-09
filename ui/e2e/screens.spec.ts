@@ -54,6 +54,14 @@ test("Overview answers what needs me, what runs, how the day went", async ({ pag
   await noOverflow(page);
 });
 
+// Live round of 2026-12-09: /t/<tenant> alone showed an empty page under the header.
+test("a tenant without a screen opens its Overview", async ({ page }) => {
+  await serveFixtures(page);
+  await page.goto("/t/example-solo");
+  await expect(page).toHaveURL(/\/t\/example-solo\/overview$/);
+  await expect(page.getByRole("heading", { name: "Overview · example-solo" })).toBeVisible();
+});
+
 test("a quiet tenant says where the work is", async ({ page }) => {
   await serveFixtures(page);
   await page.route("**/api/v1/tenants/example-team/overview", (route) =>

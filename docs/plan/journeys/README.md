@@ -7,7 +7,7 @@ Done when: every item below is merged with its test, `deploy/upgrade.sh` runs th
 ## Status
 
 - Last done: live checks of 2026-12-09 on fe859be: J13 step 2 and J14 step 2 passed (a rerun on the same commit; an interrupt ends the journeys in seconds). Before them J16 and J4, merged, live check pending.
-- Next: J4 step 2 (needs a development stack started without Lead) and J16 (needs a task with a red CI job); the interrupt's last line says "found defects" and gets a fix; then the stream is done.
+- Next: J4 step 2 (needs a development stack started without Lead) and J16 (needs a task with a red CI job); then the stream is done.
 - Open: none. `pr_in_thread` matches the thread note of #529 ("Builder opened pull request #N").
 
 ## Rules for this stream

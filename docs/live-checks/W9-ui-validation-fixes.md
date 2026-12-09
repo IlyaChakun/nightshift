@@ -7,5 +7,7 @@
 - Walkthrough. Open every screen on the real instance with real data of every tenant (a browser, desktop and phone width), take a screenshot of each, and for each screen write whether the owner would understand it without help: what the screen says it shows, which tenant, whether any number or label could be misread. A check that numbers match the book is not enough; fixtures missed these defects.
 Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: in part. Every page header shows the running tag; `/` says "Factory: all tenants" and asks to pick one; the page of escalated task 1071 says why at the top and where to answer. Not reported: the other lines of Expect, and the per-screen reading of the walkthrough.
 
+Run 2026-12-09 on `factory-stable-2026-12-09.2` (fe859be), by the Mac thread's result file (`live-round-2026-12-09.md` in the project files), read by the thread that records it; raw output in `~/nightshift-evals/2026-12-09/` on the Mac, not read (`shots/`, desktop and phone width): passed. `/` lists the three tenants, the header shows the tag, a quiet Overview says where the work is, Activity has no `worker.*` rows, the Tenants links resolve, Health shows the shared worker's last job, times are 24-hour with a zone. Found, fixed separately: `/t/<tenant>` without a screen is blank, `/` labels the cost "Cost, 24 h" without "API prices", an escalated task on the Overview shows raw handoff arrays, a superseded promotion's task stays in "Waiting for you", "since 10:51" has no zone.
+
 Where: stack
-Status: pending
+Status: passed 2026-12-09, `~/nightshift-evals/2026-12-09/shots/` on the Mac

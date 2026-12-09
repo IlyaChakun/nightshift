@@ -8,5 +8,7 @@ The unit tests `TestAgentCanReadTheStandards` (runner, fake harness) and `TestCh
 
 Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: in part. As uid 20001 in the worker, `/standards/industry/go/style.md` is readable and `touch /standards/x` fails with "Read-only file system". Not seen: the checklist line and the agent's transcript, which need a Go task (the sandbox is not a Go stack).
 
+Run 2026-12-09 on `factory-stable-2026-12-09.2` (fe859be), by the Mac thread's result file (`live-round-2026-12-09.md` in the project files), read by the thread that records it; raw output in `~/nightshift-evals/2026-12-09/` on the Mac, not read (`D3-G8-job-payload.json`): in part. The checklist line is there, worded "Go code follows the rules in style.md that no linter checks (go.style), details: /standards/industry/go/style.md"; the transcript has no read of the file, so the agent did not open it.
+
 Where: model
 Status: pending

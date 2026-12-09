@@ -9,5 +9,7 @@ Expect: step 1 shows no "stack go" or "stack ts" warning. Step 2 ends within sec
 
 Run 2026-12-04 on `factory-stable-2026-12-04.2` (160b376), by the Mac thread's result file, read by the validation thread; raw output in `~/nightshift-evals/2026-12-04/mvp-validation/` on the Mac, not read: step 1 passed on a market-brain checkout at c44d85f, no "stack go" or "stack ts" warning. Not run: step 2 (the interrupt).
 
+Run 2026-12-09 on `factory-stable-2026-12-09.2` (fe859be), by the Mac thread's result file (`live-round-2026-12-09.md` in the project files), read by the thread that records it; raw output in `~/nightshift-evals/2026-12-09/` on the Mac, not read (`J14-run.txt`): step 2 passed. An interrupt 8 s after `upgrade: journeys` ended the run in 7 s; no `deploy-*` container and no `eval journeys` process stayed, the stable worker was up, no tag was made. Found: the last line said the journeys "found defects" on a plain interrupt.
+
 Where: stack
-Status: pending
+Status: passed 2026-12-09, `~/nightshift-evals/2026-12-09/J14-run.txt` on the Mac (step 1 on 2026-12-04)

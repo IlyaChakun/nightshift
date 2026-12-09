@@ -88,7 +88,7 @@ jobs:
           restore-keys: |
             lint-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml', '.golangci.yml') }}-
             lint-${{ runner.os }}-
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: go golangci-lint sqlc # only what this job runs
       - run: make fmt gen-check lint
@@ -123,7 +123,7 @@ jobs:
           restore-keys: |
             test-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml', '.golangci.yml') }}-
             test-${{ runner.os }}-
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: go # only what this job runs
       - run: make test
@@ -165,9 +165,9 @@ jobs:
             checks-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml', '.golangci.yml') }}-
             checks-${{ runner.os }}-
       - if: needs.changes.outputs.code == 'true'
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - if: needs.changes.outputs.code != 'true'
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: gitleaks node npm:markdownlint-cli2 # documents only need these; the npm tool installs with the pinned node
       - if: needs.changes.outputs.code == 'true'
@@ -203,7 +203,7 @@ jobs:
           restore-keys: |
             engine-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}-
             engine-${{ runner.os }}-
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: go # only what this job runs
       - run: docker version && docker compose version
@@ -249,7 +249,7 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           install_args: node # only what this job runs
       - run: cd ui && npm ci --ignore-scripts && npx playwright install --with-deps chromium

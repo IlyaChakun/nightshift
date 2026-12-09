@@ -1,6 +1,6 @@
 # J13. An upgrade rerun on the same commit, and leftover tasks of the check book
 
-State: open
+State: done
 
 Source: the coordinator, 2026-12-02, after the night's Mac upgrades. A rerun on the same commit asked for the same journey changes, and Lead canceled them as duplicates ("Task 93 made the same request"). Smoke tasks of 2026-11-25, left open in the development book and looping on a GitHub App 404, failed the log step, because only sandbox and journey tasks were canceled, by title.
 

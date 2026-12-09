@@ -727,7 +727,7 @@ func interruptJourneys(t *testing.T, sig syscall.Signal) {
 	// Live round of 2026-12-09: an interrupted run left stopped containers, their networks and a
 	// running preview, and the next upgrade's drill found no free address pool. After the
 	// interrupt the stack and its previews are removed; the stable instance's previews stay.
-	after := string(calls)[strings.Index(string(calls), "journeys stopped"):]
+	_, after, _ := strings.Cut(string(calls), "journeys stopped")
 	if !strings.Contains(after, "-p nscheck-example-solo-9 down -v") || !strings.Contains(after, "--profile deploy down --remove-orphans") || strings.Contains(string(calls), "-p ns-example-solo-3 down") {
 		t.Errorf("after the interrupt the development stack and its previews are not removed, or another stack's preview is:\n%s", after)
 	}

@@ -41,6 +41,9 @@ test("Overview answers what needs me, what runs, how the day went", async ({ pag
   await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
   await expect(page.getByText("#8 Add search")).toBeVisible();
   await expect(page.getByText("this page only reads")).toBeVisible();
+  // A card's text is chat text: its marks render, they are not shown (live round of 2026-12-09).
+  await expect(page.getByRole("listitem").filter({ hasText: "AC-1: a query finds a title" })).toBeVisible();
+  await expect(page.getByText("*Add search*")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /approve|reject|cancel/i })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Running now" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "builder" })).toBeVisible();

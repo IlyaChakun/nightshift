@@ -260,7 +260,7 @@ func TestTheOverviewShowsWhatTheOwnerWasAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, stmt := range []string{
-		`UPDATE book.tasks SET state = CASE WHEN id = $1::bigint THEN 'spec' ELSE 'human_review' END WHERE id IN ($1::bigint, $2::bigint)`,
+		`UPDATE book.tasks SET state = CASE WHEN id = $1::bigint THEN 'spec' ELSE 'human_review' END, pr_number = CASE WHEN id = $2::bigint THEN 9 END WHERE id IN ($1::bigint, $2::bigint)`,
 		`INSERT INTO book.events (tenant, task_id, kind, actor, payload) VALUES
 			('example-solo', $1::bigint, 'lead.spec', 'lead', '{"spec":{"goal":"export","tasks":[{"title":"csv"}]},"merge":"owner"}'),
 			('example-solo', $2::bigint, 'task_created', 'cli:U0PERSON1', '{"text":"Import the old data","source":"cli"}'),
@@ -279,7 +279,7 @@ func TestTheOverviewShowsWhatTheOwnerWasAsked(t *testing.T) {
 		t.Fatalf("waiting %+v (%v)", o.Waiting, err)
 	}
 	for _, w := range o.Waiting {
-		want := map[int64]string{spec.ID: "Spec: export the report as CSV. One task.", review.ID: "task_created Import the old data", status.ID: "Waits for your review of pull request 7"}[w.Task.ID]
+		want := map[int64]string{spec.ID: "Spec: export the report as CSV. One task.", review.ID: "Pull request #9 passed the checks and Verifier. It waits for your review on the code host.", status.ID: "Waits for your review of pull request 7"}[w.Task.ID]
 		if w.Text != want {
 			t.Errorf("the card of %s reads %q, want %q", w.Task.Title, w.Text, want)
 		}

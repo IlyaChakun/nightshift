@@ -277,7 +277,7 @@ func (b *Book) cardsWaiting(ctx context.Context, q *bookdb.Queries, tenant strin
 			// Its newest text is Builder's handoff, a payload: say why it stopped, as the task page does.
 			text, err = b.escalatedText(ctx, q, t.ID)
 		} else {
-			text, err = b.askedText(ctx, tenant, t.ID, t.State)
+			text, err = b.askedText(ctx, tenant, t.ID, t.State, int(t.PrNumber.Int32))
 		}
 		if err != nil {
 			return err
@@ -289,10 +289,11 @@ func (b *Book) cardsWaiting(ctx context.Context, q *bookdb.Queries, tenant strin
 
 // askedText is what the owner was asked about a waiting task. While a spec or a design waits it is
 // Lead's card, the one that waits or else the newest. Later it is a promotion card that waits, else
-// the task's status line, which names the pull request of a review. A task with no card falls back
+// the task's status line. A review with no card says that its pull request waits. Any other task with
+// no card falls back
 // to the newest text written about it (live round of 2026-12-09: a spec card showed the `lead.spec`
 // payload and a review the handoff arrays, the newest events of their tasks).
-func (b *Book) askedText(ctx context.Context, tenant string, id int64, state string) (string, error) {
+func (b *Book) askedText(ctx context.Context, tenant string, id int64, state string, pr int) (string, error) {
 	entries, err := b.conversation(ctx, tenant, id, state)
 	if err != nil {
 		return "", err
@@ -317,6 +318,13 @@ func (b *Book) askedText(ctx context.Context, tenant string, id int64, state str
 	}
 	if text := cmp.Or(newest, status); text != "" {
 		return text, nil
+	}
+	if state == string(flow.HumanReview) {
+		// The chat gets no card for a review: the pull request itself asks (live round of 2026-12-09).
+		if pr > 0 {
+			return fmt.Sprintf("Pull request #%d passed the checks and Verifier. It waits for your review on the code host.", pr), nil
+		}
+		return "The pull request passed the checks and Verifier. It waits for your review on the code host.", nil
 	}
 	return b.newestText(ctx, tenant, id)
 }

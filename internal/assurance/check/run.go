@@ -260,8 +260,8 @@ func environmentFailure(tool, what string, output []byte) bool {
 }
 
 // failLine marks a line that names what failed in the output of common test runners and
-// compilers: "--- FAIL: TestX" and "FAIL\tpkg" (go), "FAILED tests/x.py" (pytest), "not ok" (TAP).
-var failLine = regexp.MustCompile(`\bFAIL(ED)?\b|\bpanic:|\b[Ee]rror:|^not ok\b`)
+// compilers: "--- FAIL: TestX" and "FAIL\tpkg" (go), "FAILED tests/x.py" (pytest), "error TS2304:" (tsc), "✕" (jest), "not ok" (TAP).
+var failLine = regexp.MustCompile(`\bFAIL(ED)?\b|\bpanic:|\b[Ee]rror( TS\d+)?:|^not ok\b|✕`)
 
 const (
 	maxFailLines = 12  // failing lines kept from before the tail

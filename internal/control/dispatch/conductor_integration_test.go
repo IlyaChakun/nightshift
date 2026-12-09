@@ -45,6 +45,10 @@ type rig struct {
 	twin      *fake.Server
 	task      bookdb.BookTask
 	deploy    *deployfake.Deployer // the deploy twin of a scenario with a deploy
+	// tickErr, when set, takes a tick's error instead of failing the test, as the ticker logs it
+	// and tries again on the next tick (the fault scenarios).
+	tickErr func(error)
+	failed  bool // a fault scenario's tick failed since the flag was cleared
 }
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -129,7 +133,10 @@ func (r *rig) reload() {
 func (r *rig) advance() {
 	r.t.Helper()
 	if err := r.c.Advance(r.t.Context(), r.tenant, r.task); err != nil {
-		r.t.Fatal(err)
+		if r.tickErr == nil {
+			r.t.Fatal(err)
+		}
+		r.tickErr(err)
 	}
 	r.reload()
 }

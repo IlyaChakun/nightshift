@@ -110,6 +110,10 @@ type Server struct {
 	noClose      bool                    // FailClose: the state change of a pull request is refused
 	history      map[string][]HistoryRun // repo -> scripted workflow runs
 	defaultBr    map[string]string       // repo -> default branch
+	faults       []Fault                 // Inject: armed, not fired yet
+	fired        []Fault
+	calls        map[string]int // route -> calls
+	okCalls      map[string]int // route -> calls answered with a 2xx
 }
 
 // New starts a twin on a test server that wants the bearer token.
@@ -146,7 +150,7 @@ func NewServer(token string) *Server {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runs/{id}/jobs", s.runJobs)
 	mux.HandleFunc("GET /repos/{owner}/{repo}", s.repoDoc)
 	mux.HandleFunc("POST /graphql", s.graphql)
-	s.handler = s.logStorage(s.route(s.auth(mux)))
+	s.handler = s.logStorage(s.route(s.auth(s.faulty(mux))))
 	return s
 }
 

@@ -6,14 +6,14 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 
 ## Status
 
-- Last done: K1 (doc-lint finds two ADRs with one number); before it, the open items of phases 3 to 6 and the MVP validation proposals moved here (2026-12-04).
+- Last done: X1 and X2 (a liveness property of the conductor under outside events, and seeded faults in the twins; neither found a stuck task or a repeated side effect); K1 before them.
 - Next: run the pending live checks of the built items (N9–N27, A0x, P5a–P8), then the unbuilt ones by need of a tenant.
 - Open: P3 waits for its first tenant; M4 needs an ADR.
 
 ## From Phase 3 — Builder, checks, gates
 
-- [ ] X1. `test(flow)`: liveness property, a rapid model of the conductor with outside events (merge or close on GitHub, cancel, CI result, worker death); every task not terminal has a next step or a recorded wait reason; T2
-- [ ] X2. `test(scenarios)`: seeded faults in the twins (push, PR or merge fails at step N, a worker dies, a limit hits), the seed is printed and replayable, `sometimes` checks that a scenario reaches its state; T5; after X1
+- [x] X1. `test(flow)`: liveness property, a rapid model of the conductor with outside events (merge or close on GitHub, cancel, CI result, worker death); every task not terminal has a next step or a recorded wait reason; T2; `internal/control/dispatch/liveness_integration_test.go` (one solo task from `queued`; the team profile, preview, the Verifier and several tasks at once are not drawn)
+- [x] X2. `test(scenarios)`: seeded faults in the twins (push, PR or merge fails at step N, a worker dies, a limit hits), the seed is printed and replayable, `sometimes` checks that a scenario reaches its state; T5; `internal/control/dispatch/faults_integration_test.go` (one fault per run, on the happy-path and changes-requested scenarios; the deploy scenarios and a push whose reply is lost are not drawn)
 - [ ] D2. Small plan tasks go through the stable instance one at a time, each reviewed; its defects get normal PRs
 - [ ] D3. Stop hook self-audit (#253 closed; branch `claude/project-thread-itaacy`): reopen after Mac live check
 

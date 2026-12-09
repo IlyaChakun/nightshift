@@ -54,7 +54,12 @@ export function Overview() {
                   <Digest text={w.text} />
                 </Text>
                 <Text size="1" className="muted">
-                  Answer it in {w.where}, the terminal or the MCP door; this page only reads.
+                  Answer it in {w.where}, the terminal or the MCP door; this page only reads. The whole text
+                  is in{" "}
+                  <Link to="/t/$tenant/chat" params={{ tenant }} search={{ task: w.task.id }}>
+                    its conversation
+                  </Link>
+                  .
                 </Text>
               </Card>
             ))}

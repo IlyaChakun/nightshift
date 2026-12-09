@@ -66,6 +66,5 @@
 | Chromium starts as uid 20001 | passed 2026-11-26 on 0fa148c: Chromium 156.0.8078.108, `playwright-core` 1.56.1 | `~/nightshift-evals/2026-11-26/chromium-check.txt` |
 | Pre-#310 shared HOME (phase 5 M5) | Passed 2026-11-26 on the Mac. The upgrade moved the two entries present. All three legacy paths are absent on the stable worker, the archive has uid 0 and mode 0700, and uid 20001 was refused a directory listing. | `~/nightshift-evals/2026-11-26/upgrade-63a5a80.log`, `legacy-home.txt` in the same directory |
 | An upgrade reruns on the same commit (J13) | passed 2026-12-09 on 6f61a62 (step 1 on 2026-12-03) | `docs/live-checks/J13-upgrade-reruns.md` |
-| An interrupt stops the journeys (J14) | passed 2026-12-09 on fe859be (step 1 on 2026-12-04); the last line says "found defects" on an interrupt | `docs/live-checks/J14-interrupt-and-doctor.md` |
 | One subscription session across stacks (B3) | passed 2026-12-09 on fe859be, a real 8 s lock wait | `docs/live-checks/B3-shared-subscription-session.md` |
 | Web UI fixes of the validation of 2026-12-03 (W9) | passed 2026-12-09 on fe859be, five findings | `docs/live-checks/W9-ui-validation-fixes.md` |

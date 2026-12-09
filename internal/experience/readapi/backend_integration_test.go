@@ -200,6 +200,36 @@ func TestBookOverviewHealthMemoryAndSearch(t *testing.T) {
 	unknownTenantRefused(t, b)
 }
 
+// Live round of 2026-12-09: an escalated task's card on the Overview showed Builder's handoff as
+// "handoff decisions: [...] done: [...] pending: [...]". It says why the task stopped and what the
+// owner decides, as the task page does, with no payload.
+func TestTheOverviewSaysWhyAnEscalatedTaskStopped(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	task, err := bookdb.New(svc).CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add export"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `UPDATE book.tasks SET state = 'escalated' WHERE id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `INSERT INTO book.events (tenant, task_id, kind, actor, payload) VALUES
+		('example-solo', $1, 'task.moved', 'system', '{"from":"building","to":"escalated","event":"budget_exhausted"}'),
+		('example-solo', $1, 'handoff', 'builder', '{"decisions":["use csv"],"done":["export"],"pending":["tests"]}')`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	b := &readapi.Book{Pool: readOnlyPool(t, db), Mask: mask.NewMasker(), Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}}
+	o, err := b.Overview(ctx, "example-solo")
+	if err != nil || len(o.Waiting) != 1 {
+		t.Fatalf("waiting %+v (%v)", o.Waiting, err)
+	}
+	text := o.Waiting[0].Text
+	if strings.Contains(text, "[") || strings.Contains(text, "decisions") || !strings.Contains(text, "escalated after building, cause: budget exhausted") || !strings.Contains(text, "cancel") {
+		t.Errorf("the card reads %q", text)
+	}
+}
+
 func unknownTenantRefused(t *testing.T, b *readapi.Book) {
 	t.Helper()
 	ctx := t.Context()
@@ -503,6 +533,15 @@ func checkWaitsBeforeProd(t *testing.T, b *readapi.Book, waiting, held, carried 
 	}
 	if slices.ContainsFunc(over.Waiting, func(w readapi.Waiting) bool { return w.Task.ID == held }) {
 		t.Errorf("the overview asks about a held revision: %+v", over.Waiting)
+	}
+	// Live round of 2026-12-09 (task 1077): a task whose own card was superseded is carried by the
+	// later revision; the owner decides on that one, so only it waits for them.
+	if slices.ContainsFunc(over.Waiting, func(w readapi.Waiting) bool { return w.Task.ID == carried }) {
+		t.Errorf("the overview asks about a task a later revision carries: %+v", over.Waiting)
+	}
+	page, err := b.Task(ctx, "example-solo", carried)
+	if want := fmt.Sprintf("goes with the revision of #%d", waiting); err != nil || page.Task.Waits != "prod" || !strings.Contains(page.Outcome, want) {
+		t.Errorf("the carried task's page reads %+v %q (%v), want %q", page.Task, page.Outcome, err, want)
 	}
 }
 

@@ -6,6 +6,12 @@ import (
 	"strings"
 )
 
+// escalatedAsk is what the "Decision needed" card of an escalated task asks the owner.
+const escalatedAsk = "It waits for your decision: continue with a fresh budget, send the spec back to Lead, or cancel."
+
+// mergedAsk replaces it for a merged change whose release failed with nothing to roll back to.
+const mergedAsk = "The change is merged and its release failed: production needs a fix by hand or a revert pull request."
+
 // payloadStart finds where an event line turns from its kind into the raw payload.
 var payloadStart = regexp.MustCompile(`^([a-z][a-z0-9_.]*) [{\[]`)
 

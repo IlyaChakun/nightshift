@@ -5,6 +5,7 @@ import {
   createRouter,
   Link,
   Outlet,
+  redirect,
   useNavigate,
   useParams,
   useRouterState,
@@ -136,6 +137,14 @@ const rootRoute = createRootRoute({ component: Shell });
 const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Instance });
 
 const tenantRoute = createRoute({ getParentRoute: () => rootRoute, path: "/t/$tenant" });
+// A tenant without a screen opens its Overview (live round of 2026-12-09: it showed an empty page).
+const tenantIndexRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/",
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/t/$tenant/overview", params, replace: true });
+  },
+});
 const overviewRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "overview",
@@ -210,6 +219,7 @@ const taskRoute = createRoute({ getParentRoute: () => tenantRoute, path: "tasks/
 const routeTree = rootRoute.addChildren([
   indexRoute,
   tenantRoute.addChildren([
+    tenantIndexRoute,
     overviewRoute,
     chatRoute,
     tasksRoute,

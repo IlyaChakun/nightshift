@@ -2,10 +2,12 @@ package readapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -30,24 +32,8 @@ func (b *Book) Overview(ctx context.Context, tenant string) (Overview, error) {
 	}
 	q := bookdb.New(b.Pool)
 	o := Overview{Version: b.Version, Waiting: []Waiting{}, Running: []Running{}, CI: CI{Repos: []CIRepo{}, Signals: []CISignal{}}}
-	waiting, err := q.ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: tenant, States: flow.Names(flow.State.WaitsForOwner)})
-	if err != nil {
-		return Overview{}, fmt.Errorf("readapi: waiting: %w", err)
-	}
-	where := b.Config[tenant].Chat.Adapter
-	for _, t := range waiting {
-		entries, err := summary.MaskedTimeline(ctx, b.Pool, tenant, t.ID, b.Mask.String)
-		if err != nil {
-			return Overview{}, fmt.Errorf("readapi: card text: %w", err)
-		}
-		text := ""
-		for _, e := range slices.Backward(entries) { // the newest text Lead, the conductor or the owner wrote
-			if e.Full != "" {
-				text = e.Full
-				break
-			}
-		}
-		o.Waiting = append(o.Waiting, Waiting{Task: b.item(t.ID, t.Title, t.State, t.Repo, int(t.PrNumber.Int32), t.UpdatedAt.Time), Since: t.UpdatedAt.Time, Text: text, Where: where})
+	if err := b.cardsWaiting(ctx, q, tenant, &o); err != nil {
+		return Overview{}, err
 	}
 	if err := b.promotionsWaiting(ctx, q, tenant, &o); err != nil {
 		return Overview{}, err
@@ -238,7 +224,9 @@ func (b *Book) promotionsWaiting(ctx context.Context, q *bookdb.Queries, tenant 
 	}
 	where := b.Config[tenant].Chat.Adapter
 	for _, w := range waits {
-		if slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
+		// An earlier task the waiting revision carries: the owner decides on the carrier's card,
+		// which is listed itself (live round of 2026-12-09, task 1077), as the inbox door does.
+		if w.Carrier != w.TaskID || slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
 			continue
 		}
 		t, err := q.GetTask(ctx, w.TaskID)
@@ -251,4 +239,63 @@ func (b *Book) promotionsWaiting(ctx context.Context, q *bookdb.Queries, tenant 
 		o.Waiting = append(o.Waiting, Waiting{Task: it, Since: t.UpdatedAt.Time, Text: text, Where: where})
 	}
 	return nil
+}
+
+// escalatedText is the card text of an escalated task: why it stopped, from its last move, and
+// what the owner decides (live round of 2026-12-09: the card showed the handoff's arrays).
+func (b *Book) escalatedText(ctx context.Context, q *bookdb.Queries, id int64) (string, error) {
+	events, err := q.ListTaskEvents(ctx, pgtype.Int8{Int64: id, Valid: true})
+	if err != nil {
+		return "", fmt.Errorf("readapi: escalated task: %w", err)
+	}
+	ask := escalatedAsk
+	for _, e := range slices.Backward(events) {
+		var p struct{ From, Event string }
+		if e.Kind == "task.moved" && json.Unmarshal(e.Payload, &p) == nil {
+			if p.From == string(flow.Merging) && p.Event == string(flow.InfraFailed) {
+				ask = mergedAsk // no button undoes a merge
+			}
+			break
+		}
+	}
+	return strings.TrimSpace(outcomeOf(string(flow.Escalated), "", events) + " " + ask), nil
+}
+
+// cardsWaiting adds the tenant's tasks whose next step is the owner's, each with the newest text
+// Lead, the conductor or the owner wrote; an escalated task says why it stopped instead.
+func (b *Book) cardsWaiting(ctx context.Context, q *bookdb.Queries, tenant string, o *Overview) error {
+	waiting, err := q.ListActiveTasks(ctx, bookdb.ListActiveTasksParams{Tenant: tenant, States: flow.Names(flow.State.WaitsForOwner)})
+	if err != nil {
+		return fmt.Errorf("readapi: waiting: %w", err)
+	}
+	where := b.Config[tenant].Chat.Adapter
+	for _, t := range waiting {
+		var text string
+		var err error
+		if t.State == string(flow.Escalated) {
+			// Its newest text is Builder's handoff, a payload: say why it stopped, as the task page does.
+			text, err = b.escalatedText(ctx, q, t.ID)
+		} else {
+			text, err = b.newestText(ctx, tenant, t.ID)
+		}
+		if err != nil {
+			return err
+		}
+		o.Waiting = append(o.Waiting, Waiting{Task: b.item(t.ID, t.Title, t.State, t.Repo, int(t.PrNumber.Int32), t.UpdatedAt.Time), Since: t.UpdatedAt.Time, Text: text, Where: where})
+	}
+	return nil
+}
+
+// newestText is the newest whole text Lead, the conductor or the owner wrote about the task.
+func (b *Book) newestText(ctx context.Context, tenant string, id int64) (string, error) {
+	entries, err := summary.MaskedTimeline(ctx, b.Pool, tenant, id, b.Mask.String)
+	if err != nil {
+		return "", fmt.Errorf("readapi: card text: %w", err)
+	}
+	for _, e := range slices.Backward(entries) {
+		if e.Full != "" {
+			return e.Full, nil
+		}
+	}
+	return "", nil
 }

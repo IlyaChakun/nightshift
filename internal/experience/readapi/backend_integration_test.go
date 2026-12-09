@@ -500,6 +500,10 @@ func TestBookReadsEnvironmentsThroughViews(t *testing.T) {
 		t.Errorf("prod %+v waiting %+v", prod, prod.Waiting)
 	}
 	checkWaitsBeforeProd(t, b, task.ID, api.ID, carried.ID)
+	if _, err := svc.Exec(ctx, `UPDATE book.tasks SET state = 'building' WHERE id = $1`, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	checkCarrierTakenBack(t, b, carried.ID)
 	if _, err := ro.Exec(ctx, `SELECT decision FROM book.deployments`); err == nil {
 		t.Error("the read-only role reads the deployments table, with a person's id and the platform output")
 	}
@@ -542,6 +546,20 @@ func checkWaitsBeforeProd(t *testing.T, b *readapi.Book, waiting, held, carried 
 	page, err := b.Task(ctx, "example-solo", carried)
 	if want := fmt.Sprintf("goes with the revision of #%d", waiting); err != nil || page.Task.Waits != "prod" || !strings.Contains(page.Outcome, want) {
 		t.Errorf("the carried task's page reads %+v %q (%v), want %q", page.Task, page.Outcome, err, want)
+	}
+}
+
+// checkCarrierTakenBack: the carrier went back to Builder while its promotion still waits, so
+// nobody decides on its card and the carried task is asked about itself again (review of #679).
+func checkCarrierTakenBack(t *testing.T, b *readapi.Book, carried int64) {
+	t.Helper()
+	ctx := t.Context()
+	over, err := b.Overview(ctx, "example-solo")
+	if err != nil || !slices.ContainsFunc(over.Waiting, func(w readapi.Waiting) bool { return w.Task.ID == carried && w.Task.Waits == "prod" }) {
+		t.Errorf("with its carrier taken back, the carried task is not asked about: %+v (%v)", over.Waiting, err)
+	}
+	if page, err := b.Task(ctx, "example-solo", carried); err != nil || strings.Contains(page.Outcome, "goes with") {
+		t.Errorf("the carried task's page still points at a carrier that waits for nothing: %q (%v)", page.Outcome, err)
 	}
 }
 

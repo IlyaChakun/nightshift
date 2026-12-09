@@ -226,7 +226,7 @@ func (b *Book) promotionsWaiting(ctx context.Context, q *bookdb.Queries, tenant 
 	for _, w := range waits {
 		// An earlier task the waiting revision carries: the owner decides on the carrier's card,
 		// which is listed itself (live round of 2026-12-09, task 1077), as the inbox door does.
-		if w.Carrier != w.TaskID || slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
+		if carried(waits, w) || slices.ContainsFunc(o.Waiting, func(x Waiting) bool { return x.Task.ID == w.TaskID }) {
 			continue
 		}
 		t, err := q.GetTask(ctx, w.TaskID)

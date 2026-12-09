@@ -193,7 +193,7 @@ func (b *Book) outcome(ctx context.Context, tenant string, task TaskItem, events
 		return "", fmt.Errorf("readapi: promotion waits: %w", err)
 	}
 	for _, w := range waits {
-		if w.TaskID == task.ID && w.Carrier != task.ID {
+		if w.TaskID == task.ID && carried(waits, w) {
 			return fmt.Sprintf("Merged, but not deployed to %s yet: it goes with the revision of #%d, which waits for a person's Promote.", w.Environment, w.Carrier), nil
 		}
 	}
@@ -274,4 +274,13 @@ func outcomeOf(state, waits string, events []bookdb.BookEvent) string {
 		return out + "."
 	}
 	return ""
+}
+
+// carried reports whether a later waiting revision carries w's task and the owner can decide on
+// that revision's card: its own task still waits. A carrier the flow took back (building again,
+// rolled back) is asked about nowhere, so its earlier tasks wait for themselves.
+func carried(waits []bookdb.TaskPromotionWaitsRow, w bookdb.TaskPromotionWaitsRow) bool {
+	return w.Carrier != w.TaskID && slices.ContainsFunc(waits, func(x bookdb.TaskPromotionWaitsRow) bool {
+		return x.TaskID == w.Carrier && x.Carrier == w.Carrier
+	})
 }

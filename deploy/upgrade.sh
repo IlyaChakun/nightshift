@@ -17,6 +17,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 state=${NIGHTSHIFT_STABLE_HOME:-$HOME/.nightshift/stable}
 tenant=${NIGHTSHIFT_CHECK_TENANT:-example-solo}
 dev_project=${NIGHTSHIFT_CHECK_PROJECT:-deploy}
+check_prefix=nscheck # the previews of the development stack are the compose projects "nscheck-..."
 task_timeout=${NIGHTSHIFT_CHECK_TASK_SECONDS:-600}
 idle_timeout=${NIGHTSHIFT_CHECK_IDLE_SECONDS:-900}
 ci_timeout=${NIGHTSHIFT_CHECK_CI_SECONDS:-900}
@@ -51,7 +52,7 @@ dev() {
   # The shared subscription lock (ADR 0036), when the checked commit has it.
   if [[ -f $work/dev/deploy/docker-compose.sublease.yml ]]; then files+=(-f "$work/dev/deploy/docker-compose.sublease.yml"); fi
   NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
-    NIGHTSHIFT_PREVIEW_SUBNET=$dev_preview_subnet NIGHTSHIFT_DEPLOY_DIR=$dev_deploy_dir NIGHTSHIFT_ENV_PREFIX=nscheck \
+    NIGHTSHIFT_PREVIEW_SUBNET=$dev_preview_subnet NIGHTSHIFT_DEPLOY_DIR=$dev_deploy_dir NIGHTSHIFT_ENV_PREFIX=$check_prefix \
     docker compose -p "$dev_project" --env-file "$repo/deploy/.env" "${files[@]}" --profile deploy "$@"
 }
 
@@ -59,9 +60,27 @@ dev() {
 book() { "$1" exec -T postgres psql -U postgres -d book -tA -c "$2"; }
 stable_compose() { stable compose "$@"; }
 
+# drop_previews removes the previews the development stack's tasks left: each is a compose project
+# of its own, which `dev down` does not touch.
+drop_previews() {
+  local p
+  for p in $(docker compose ls -a -q 2>/dev/null | grep "^$check_prefix-" || true); do
+    docker compose -p "$p" down -v --remove-orphans >/dev/null 2>&1 || true
+  done
+}
+
+# drop_leftovers removes what an earlier run left of the development stack: stopped containers and
+# their networks after a failure, previews after an interrupt. They hold address pools the drill
+# and the new stack need (live round of 2026-12-09: "all predefined address pools have been fully
+# subnetted" after an interrupted run). The development book's volume stays.
+drop_leftovers() {
+  drop_previews
+  docker compose -p "$dev_project" down --remove-orphans >/dev/null 2>&1 || true
+}
+
 # child is a long step run in the background (journeys), so an interrupt reaches the trap at once;
 # child_step names it for the interrupt's last line.
-child="" child_step=""
+child="" child_step="" was_interrupted=0
 stop_child() {
   if [[ -n $child ]]; then
     # The child is a subshell running dev(); its own child is docker compose, so stop that first.
@@ -81,6 +100,7 @@ interrupted() {
   else
     echo "upgrade: interrupted" >&2
   fi
+  was_interrupted=1
   stop_child
   exit 130
 }
@@ -94,8 +114,12 @@ cleanup() {
   fi
   # One subscription session at a time: the stable worker stays down while the development
   # stack may still run a job.
-  # After a failure the containers are only stopped, so their logs stay for a look.
-  if ((dev_started)) && ! dev stop >/dev/null 2>&1; then
+  # After a failure the containers are only stopped, so their logs stay for a look; the next
+  # run removes them. An interrupt is no failure to look at: its stack and previews go at once.
+  if ((dev_started && was_interrupted)); then
+    drop_previews
+    dev down --remove-orphans >/dev/null 2>&1 || dev stop >/dev/null 2>&1 || echo "upgrade: the development stack did not stop; stop it" >&2
+  elif ((dev_started)) && ! dev stop >/dev/null 2>&1; then
     if ((stable_paused)); then
       echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose start worker" >&2
     else
@@ -420,6 +444,8 @@ check() {
   local since found
   step "CI"
   ci_green
+  step "leftovers of an earlier run"
+  drop_leftovers
   step "drill"
   export_commit "$work/drill" # its own random secrets, never this checkout's
   NIGHTSHIFT_DRILL_PREVIEW_SUBNET=$drill_preview_subnet "$work/drill/scripts/drill.sh"

@@ -70,6 +70,7 @@ esac
 	r.write(r.bin, "docker", `#!/bin/sh
 echo "docker $*" >>"$CALLS"
 case "$*" in
+"compose ls "*) printf '%s\n' $LEFT_PREVIEWS ;;
 *Mounts*) echo "$WORKER_MOUNTS" ;;
 "inspect "*) echo "$NIGHTSHIFT_STABLE_HOME/releases/$(cat "$NIGHTSHIFT_STABLE_HOME/running")/deploy/docker-compose.yml" ;;
 *"task add"*) echo 'queued task #7 in example/app: x' ;;
@@ -235,6 +236,13 @@ func TestTheDevelopmentStackRunsTheDeployProfileOnItsOwnPreviewNetwork(t *testin
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	// The removal of an earlier run's leftovers is the one call without the stack's files: it
+	// runs before the commit is exported, on whatever the project still holds, and before the drill.
+	const leftovers = "docker compose -p deploy down --remove-orphans subnet="
+	if i, j := strings.Index(calls, leftovers), strings.Index(calls, "drill subnet="); i < 0 || j < i {
+		t.Errorf("the leftovers of an earlier run are not removed before the drill:\n%s", calls)
+	}
+	calls = strings.Replace(calls, leftovers, "leftovers removed subnet=", 1)
 	for line := range strings.SplitSeq(calls, "\n") {
 		if strings.HasPrefix(line, "docker compose -p deploy ") && !strings.Contains(line, "--profile deploy") {
 			t.Errorf("a development stack call without the deploy profile: %s", line)
@@ -683,7 +691,7 @@ func interruptJourneys(t *testing.T, sig syscall.Signal) {
 	var out strings.Builder
 	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(r.dir, "deploy/upgrade.sh"), "--check-only")                              //nolint:gosec // the script under test
 	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.bin, "PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.log, "JOURNEYS_HANG=1", //nolint:forbidigo // the stand-ins first
-		"DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
+		"LEFT_PREVIEWS=nscheck-example-solo-9 ns-example-solo-3", "DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
 		"NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=")
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
@@ -715,6 +723,13 @@ func interruptJourneys(t *testing.T, sig syscall.Signal) {
 	}
 	if !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
 		t.Fatalf("exit %v; the journeys were not stopped or the stable worker not woken:\n%s", err, calls)
+	}
+	// Live round of 2026-12-09: an interrupted run left stopped containers, their networks and a
+	// running preview, and the next upgrade's drill found no free address pool. After the
+	// interrupt the stack and its previews are removed; the stable instance's previews stay.
+	after := string(calls)[strings.Index(string(calls), "journeys stopped"):]
+	if !strings.Contains(after, "-p nscheck-example-solo-9 down -v") || !strings.Contains(after, "--profile deploy down --remove-orphans") || strings.Contains(string(calls), "-p ns-example-solo-3 down") {
+		t.Errorf("after the interrupt the development stack and its previews are not removed, or another stack's preview is:\n%s", after)
 	}
 	if text := out.String(); strings.Contains(text, "found defects") || !strings.Contains(text, "interrupted during the journeys on example-solo; nothing was tagged") {
 		t.Errorf("an interrupt must say so, not report defects:\n%s", text)

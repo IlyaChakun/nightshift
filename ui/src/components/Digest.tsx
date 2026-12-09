@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 // The digest is written for chat: *bold*, _italic_, `code`, <url|label>, "•" bullets and "---" rules. It is shown
 // as sentences, lists and short links.
 const token =
-  /\*([^*\n]+)\*|<(https?:\/\/[^|>\s]+)(?:\|([^>]+))?>|(https?:\/\/[^\s<>)]+)|(?<!\w)_((?:[^_\n]|_(?=\w))+)_(?!\w)|`([^`\n]+)`/g;
+  /\*([^*\n]+)\*|<(https?:\/\/[^|>\s]+)(?:\|([^>]+))?>|(https?:\/\/[^\s<>)]+)|(?<!\w)_(?!_)((?:[^_\n]|_(?=[^\W_])){1,500})_(?!\w)|`([^`\n]+)`/g;
 
 function host(url: string): string {
   try {
@@ -27,7 +27,8 @@ function inline(line: string): ReactNode[] {
           {m[3] ?? host(url)}
         </a>,
       );
-    else if (m[5] !== undefined) out.push(<em key={n++}>{m[5]}</em>);
+    else if (m[5] !== undefined)
+      out.push(<em key={n++}>{inline(m[5])}</em>); // a link inside stays a link
     else if (m[6] !== undefined) out.push(<code key={n++}>{m[6]}</code>);
     last = m.index + m[0].length;
   }

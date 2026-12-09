@@ -44,7 +44,12 @@ test("Overview answers what needs me, what runs, how the day went", async ({ pag
   // A card's text is chat text: its marks render, they are not shown (live round of 2026-12-09).
   await expect(page.getByRole("listitem").filter({ hasText: "AC-1: a query finds a title" })).toBeVisible();
   await expect(page.getByText("*Add search*")).toHaveCount(0);
-  await expect(page.locator("em", { hasText: "I understood: find a task_title by words." })).toBeVisible();
+  await expect(page.locator("em", { hasText: "I understood: find a task_title by words" })).toBeVisible();
+  await expect(page.locator("em").getByRole("link", { name: "the note" })).toHaveAttribute(
+    "href",
+    "https://example.com/a_b",
+  );
+  await expect(page.getByText("Not __init__.py.")).toBeVisible();
   await expect(page.locator("code", { hasText: "search.go" })).toBeVisible();
   await expect(page.getByRole("link", { name: "its conversation" })).toHaveAttribute(
     "href",

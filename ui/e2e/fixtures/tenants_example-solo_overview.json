@@ -10,7 +10,7 @@
         "updated": "2026-12-01T10:00:00Z"
       },
       "since": "2026-12-01T10:00:00Z",
-      "text": "Spec: one task in `search.go`.\n*Add search*\n_I understood: find a task_title by words._\n---\n• AC-1: a query finds a title",
+      "text": "Spec: one task in `search.go`.\n*Add search*\n_I understood: find a task_title by words, see \u003chttps://example.com/a_b|the note\u003e._ Not __init__.py.\n---\n• AC-1: a query finds a title",
       "where": "fake"
     }
   ],

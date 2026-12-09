@@ -12,7 +12,7 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 
 ## From Phase 3 — Builder, checks, gates
 
-- [ ] X1. `test(flow)`: liveness property, a rapid model of the conductor with outside events (merge or close on GitHub, cancel, CI result, worker death); every task not terminal has a next step or a recorded wait reason; T2
+- [ ] X1. `test(flow)`: liveness property, a rapid model of the conductor with outside events (merge or close on GitHub, cancel, CI result, worker death); every task not terminal has a next step or a recorded wait reason; T2; `internal/control/dispatch/liveness_integration_test.go`
 - [ ] X2. `test(scenarios)`: seeded faults in the twins (push, PR or merge fails at step N, a worker dies, a limit hits), the seed is printed and replayable, `sometimes` checks that a scenario reaches its state; T5; after X1
 - [ ] D2. Small plan tasks go through the stable instance one at a time, each reviewed; its defects get normal PRs
 - [ ] D3. Stop hook self-audit (#253 closed; branch `claude/project-thread-itaacy`): reopen after Mac live check

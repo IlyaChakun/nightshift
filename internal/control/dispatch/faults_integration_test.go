@@ -100,6 +100,10 @@ func TestScenariosWithFaults(t *testing.T) {
 			})
 		}
 	})
+	// Without Postgres every seed skips (pgtest), and nothing can be said about the run.
+	if len(outcomes) < len(seeds) && !t.Failed() {
+		t.Skipf("%d of %d seeds ran: the sometimes checks need them all", len(outcomes), len(seeds))
+	}
 	if !t.Failed() && !replay {
 		checkSometimes(t, seeds, outcomes)
 	}

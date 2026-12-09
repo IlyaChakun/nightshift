@@ -230,6 +230,62 @@ func TestTheOverviewSaysWhyAnEscalatedTaskStopped(t *testing.T) {
 	}
 }
 
+// Live round of 2026-12-09: a spec card on the Overview showed the whole `lead.spec` payload and
+// a review its handoff arrays. The card says what the owner was asked in the chat, else the task's
+// status line (an approved spec card of the same task is not the question); with no card, the newest words about the task, never a payload.
+func TestTheOverviewShowsWhatTheOwnerWasAsked(t *testing.T) {
+	db := pgtest.Start(t)
+	svc := db.ServicePool(t)
+	ctx := t.Context()
+	q := bookdb.New(svc)
+	spec, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add export"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add import"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := q.CreateTask(ctx, bookdb.CreateTaskParams{Tenant: "example-solo", Repo: "example/app", Title: "Add a filter"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Exec(ctx, `WITH moved AS (UPDATE book.tasks SET state = 'human_review' WHERE id = $1 RETURNING id), said AS (
+			INSERT INTO book.events (tenant, task_id, kind, actor, payload)
+			SELECT 'example-solo', id, 'handoff', 'builder', '{"done":["filter"],"pending":[]}'::jsonb FROM moved)
+		INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status)
+		SELECT 'example-solo', id, 'chat', c.payload::jsonb, c.key || id::text, 'sent' FROM moved, (VALUES
+			('{"kind":"spec_for_approval","version":1,"text":"Spec: a filter.","buttons":[{"action":"approve","label":"Approve"}]}', 'ask-'),
+			('{"kind":"blocker_or_summary","version":1,"slot":"status","text":"Waits for your review of pull request 7"}', 'st-')) AS c(payload, key)`, status.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`UPDATE book.tasks SET state = CASE WHEN id = $1::bigint THEN 'spec' ELSE 'human_review' END WHERE id IN ($1::bigint, $2::bigint)`,
+		`INSERT INTO book.events (tenant, task_id, kind, actor, payload) VALUES
+			('example-solo', $1::bigint, 'lead.spec', 'lead', '{"spec":{"goal":"export","tasks":[{"title":"csv"}]},"merge":"owner"}'),
+			('example-solo', $2::bigint, 'task_created', 'cli:U0PERSON1', '{"text":"Import the old data","source":"cli"}'),
+			('example-solo', $2::bigint, 'handoff', 'builder', '{"decisions":["one pass"],"done":["import"],"pending":[]}')`,
+		`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES
+			('example-solo', $1::bigint, 'chat', '{"kind":"spec_for_approval","version":1,"text":"Spec: export the report as CSV. One task.","buttons":[{"action":"approve","label":"Approve"}]}', 'ask-' || $1::bigint::text, 'sent'),
+			('example-solo', $1::bigint, 'chat', '{"kind":"blocker_or_summary","version":1,"slot":"status","text":"Status: spec"}', 'st-' || $2::bigint::text, 'sent')`,
+	} {
+		if _, err := svc.Exec(ctx, stmt, spec.ID, review.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := &readapi.Book{Pool: readOnlyPool(t, db), Mask: mask.NewMasker(), Config: map[string]config.Tenant{"example-solo": {Name: "example-solo"}}}
+	o, err := b.Overview(ctx, "example-solo")
+	if err != nil || len(o.Waiting) != 3 {
+		t.Fatalf("waiting %+v (%v)", o.Waiting, err)
+	}
+	for _, w := range o.Waiting {
+		want := map[int64]string{spec.ID: "Spec: export the report as CSV. One task.", review.ID: "task_created Import the old data", status.ID: "Waits for your review of pull request 7"}[w.Task.ID]
+		if w.Text != want {
+			t.Errorf("the card of %s reads %q, want %q", w.Task.Title, w.Text, want)
+		}
+	}
+}
+
 func unknownTenantRefused(t *testing.T, b *readapi.Book) {
 	t.Helper()
 	ctx := t.Context()

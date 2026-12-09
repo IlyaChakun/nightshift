@@ -1,6 +1,7 @@
 package readapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -276,7 +277,7 @@ func (b *Book) cardsWaiting(ctx context.Context, q *bookdb.Queries, tenant strin
 			// Its newest text is Builder's handoff, a payload: say why it stopped, as the task page does.
 			text, err = b.escalatedText(ctx, q, t.ID)
 		} else {
-			text, err = b.newestText(ctx, tenant, t.ID)
+			text, err = b.askedText(ctx, tenant, t.ID, t.State)
 		}
 		if err != nil {
 			return err
@@ -286,14 +287,50 @@ func (b *Book) cardsWaiting(ctx context.Context, q *bookdb.Queries, tenant strin
 	return nil
 }
 
-// newestText is the newest whole text Lead, the conductor or the owner wrote about the task.
+// askedText is what the owner was asked about a waiting task. While a spec or a design waits it is
+// Lead's card, the one that waits or else the newest. Later it is a promotion card that waits, else
+// the task's status line, which names the pull request of a review. A task with no card falls back
+// to the newest text written about it (live round of 2026-12-09: a spec card showed the `lead.spec`
+// payload and a review the handoff arrays, the newest events of their tasks).
+func (b *Book) askedText(ctx context.Context, tenant string, id int64, state string) (string, error) {
+	entries, err := b.conversation(ctx, tenant, id, state)
+	if err != nil {
+		return "", err
+	}
+	// Lead's card is the question while the spec or the design waits; later it is answered, and only
+	// a promotion card still asks.
+	leadAsks := state == string(flow.Spec) || state == string(flow.DesignReview)
+	newest, status := "", ""
+	for _, e := range slices.Backward(entries) {
+		switch {
+		case e.Card == nil:
+		case e.Who != "lead":
+			if status == "" {
+				status = e.Text
+			}
+		case !leadAsks && !isPromotion(e.Card):
+		case e.Card.Waiting:
+			return e.Text, nil
+		case leadAsks && newest == "":
+			newest = e.Text
+		}
+	}
+	if text := cmp.Or(newest, status); text != "" {
+		return text, nil
+	}
+	return b.newestText(ctx, tenant, id)
+}
+
+// newestText is the newest text Lead, the conductor or the owner wrote about the task in words.
+// An event that carries fields, not a text, is skipped: its full text is the payload, key by key.
 func (b *Book) newestText(ctx context.Context, tenant string, id int64) (string, error) {
 	entries, err := summary.MaskedTimeline(ctx, b.Pool, tenant, id, b.Mask.String)
 	if err != nil {
 		return "", fmt.Errorf("readapi: card text: %w", err)
 	}
 	for _, e := range slices.Backward(entries) {
-		if e.Full != "" {
+		// summary.fullText writes "<kind> <text>" for words and "<kind>\n<key>: <value>..." for fields.
+		if kind, _, _ := strings.Cut(e.Full, "\n"); e.Full != "" && strings.Contains(kind, " ") {
 			return e.Full, nil
 		}
 	}

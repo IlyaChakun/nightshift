@@ -659,18 +659,33 @@ func TestTheJourneysRunBeforeTheTagAndStopItOnAFinding(t *testing.T) {
 	if strings.Contains(calls, "stable up") || strings.TrimSpace(r.git("tag")) != "" {
 		t.Errorf("a failed journey upgraded:\n%s", calls)
 	}
+	// Ctrl-C reaches docker compose too, which ends with the signal's status before the trap runs
+	// (live round of 2026-12-09, J14): that is an interrupt, not a finding.
+	r = newUpgradeRepo(t)
+	out, _, err = r.runWith("JOURNEYS_EXIT=130")
+	if err == nil || strings.Contains(out, "found defects") || !strings.Contains(out, "interrupted during the journeys on example-solo; nothing was tagged") {
+		t.Errorf("an interrupted journey run must say so: %v\n%s", err, out)
+	}
 }
 
 // Regression (Mac upgrade, 2026-12-03): a TERM during the journeys did nothing until they ended,
 // because bash runs a trap only after its foreground child exits. The script now stops the
-// journeys at once, and its cleanup still wakes the stable worker.
+// journeys at once, and its cleanup still wakes the stable worker. Live round of 2026-12-09 (J14):
+// an interrupt there ended with "the journeys found defects"; it now says it was interrupted.
 func TestATermDuringTheJourneysStopsThemAtOnce(t *testing.T) {
 	t.Parallel()
+	interruptJourneys(t, syscall.SIGTERM)
+}
+
+func interruptJourneys(t *testing.T, sig syscall.Signal) {
+	t.Helper()
 	r := newUpgradeRepo(t)
+	var out strings.Builder
 	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(r.dir, "deploy/upgrade.sh"), "--check-only")                              //nolint:gosec // the script under test
 	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.bin, "PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.log, "JOURNEYS_HANG=1", //nolint:forbidigo // the stand-ins first
 		"DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
 		"NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=")
+	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -687,19 +702,22 @@ func TestATermDuringTheJourneysStopsThemAtOnce(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	start := time.Now()
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+	if err := cmd.Process.Signal(sig); err != nil {
 		t.Fatal(err)
 	}
 	err := cmd.Wait()
 	calls, _ := os.ReadFile(r.log)
 	if took := time.Since(start); took > 20*time.Second {
-		t.Fatalf("the script ended %s after TERM", took)
+		t.Fatalf("the script ended %s after %v:\n%s\n%s", took, sig, out.String(), calls)
 	}
 	if code := cmd.ProcessState.ExitCode(); code != 130 {
-		t.Errorf("exit code %d, want 130 (%v)", code, err)
+		t.Errorf("exit code %d, want 130 (%v)\n%s", code, err, out.String())
 	}
 	if !strings.Contains(string(calls), "journeys stopped") || !strings.Contains(string(calls), "stable compose start worker") {
 		t.Fatalf("exit %v; the journeys were not stopped or the stable worker not woken:\n%s", err, calls)
+	}
+	if text := out.String(); strings.Contains(text, "found defects") || !strings.Contains(text, "interrupted during the journeys on example-solo; nothing was tagged") {
+		t.Errorf("an interrupt must say so, not report defects:\n%s", text)
 	}
 }
 

@@ -59,8 +59,9 @@ dev() {
 book() { "$1" exec -T postgres psql -U postgres -d book -tA -c "$2"; }
 stable_compose() { stable compose "$@"; }
 
-# child is a long step run in the background (journeys), so an interrupt reaches the trap at once.
-child=""
+# child is a long step run in the background (journeys), so an interrupt reaches the trap at once;
+# child_step names it for the interrupt's last line.
+child="" child_step=""
 stop_child() {
   if [[ -n $child ]]; then
     # The child is a subshell running dev(); its own child is docker compose, so stop that first.
@@ -70,6 +71,18 @@ stop_child() {
     wait "$child" 2>/dev/null || true
     child=""
   fi
+}
+
+# interrupted ends the run after an INT, TERM or HUP: it says so, and never that a check failed.
+# Only a check step can name what was not tagged; later the activation's own lines say where it is.
+interrupted() {
+  if [[ -n $child_step ]]; then
+    echo "upgrade: interrupted during $child_step; nothing was tagged" >&2
+  else
+    echo "upgrade: interrupted" >&2
+  fi
+  stop_child
+  exit 130
 }
 
 cleanup() {
@@ -380,10 +393,17 @@ journeys() {
   # In the background and waited for: bash runs a trap only after a foreground child ends, so an
   # interrupt during a journey of an hour or more did nothing until it ended (Mac upgrade,
   # 2026-12-03). The trap stops the child; cleanup then stops the development stack it runs on.
+  # An interrupt is not a finding: Ctrl-C also reaches docker compose, which then ends with the
+  # signal's status (above 128), maybe before the trap runs (live round of 2026-12-09, J14).
+  local status=0
+  child_step="the journeys on $tenant"
   dev exec -T nightshift nightshift eval journeys --tenant "$tenant" --tag "${commit:0:7}-$(date -u +%m%d%H%M%S)" &
   child=$!
-  wait "$child" || die "the journeys on $tenant found defects (above); nothing was tagged"
+  wait "$child" || status=$?
   child=""
+  ((status <= 128)) || interrupted
+  ((status == 0)) || die "the journeys on $tenant found defects (above); nothing was tagged"
+  child_step=""
 }
 
 # errors_in <compose function> <since>: error lines of every service. A worker that asks for a
@@ -599,7 +619,7 @@ main() {
   same_versions
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT
-  trap 'stop_child; exit 130' INT TERM HUP
+  trap interrupted INT TERM HUP
   copy_config # before anything starts: the check tenant releases in quiet hours, on the development stack only
 
   check

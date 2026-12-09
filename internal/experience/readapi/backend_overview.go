@@ -287,15 +287,19 @@ func (b *Book) cardsWaiting(ctx context.Context, q *bookdb.Queries, tenant strin
 	return nil
 }
 
-// askedText is what the owner was asked about a waiting task: the text of the card that waits for
-// them in the chat, else of Lead's newest card, else the task's status line (a review has no card of
-// Lead's: its status line names the pull request). A task with no card falls back to the newest text written about it (live round of 2026-12-09: a spec card showed
-// the `lead.spec` payload and a review the handoff arrays, the newest events of their tasks).
+// askedText is what the owner was asked about a waiting task. While a spec or a design waits it is
+// Lead's card, the one that waits or else the newest. Later it is a promotion card that waits, else
+// the task's status line, which names the pull request of a review. A task with no card falls back
+// to the newest text written about it (live round of 2026-12-09: a spec card showed the `lead.spec`
+// payload and a review the handoff arrays, the newest events of their tasks).
 func (b *Book) askedText(ctx context.Context, tenant string, id int64, state string) (string, error) {
 	entries, err := b.conversation(ctx, tenant, id, state)
 	if err != nil {
 		return "", err
 	}
+	// Lead's card is the question while the spec or the design waits; later it is answered, and only
+	// a promotion card still asks.
+	leadAsks := state == string(flow.Spec) || state == string(flow.DesignReview)
 	newest, status := "", ""
 	for _, e := range slices.Backward(entries) {
 		switch {
@@ -304,9 +308,10 @@ func (b *Book) askedText(ctx context.Context, tenant string, id int64, state str
 			if status == "" {
 				status = e.Text
 			}
+		case !leadAsks && !isPromotion(e.Card):
 		case e.Card.Waiting:
 			return e.Text, nil
-		case newest == "":
+		case leadAsks && newest == "":
 			newest = e.Text
 		}
 	}

@@ -232,7 +232,7 @@ func TestTheOverviewSaysWhyAnEscalatedTaskStopped(t *testing.T) {
 
 // Live round of 2026-12-09: a spec card on the Overview showed the whole `lead.spec` payload and
 // a review its handoff arrays. The card says what the owner was asked in the chat, else the task's
-// status line; with no card, the newest words about the task, never a payload.
+// status line (an approved spec card of the same task is not the question); with no card, the newest words about the task, never a payload.
 func TestTheOverviewShowsWhatTheOwnerWasAsked(t *testing.T) {
 	db := pgtest.Start(t)
 	svc := db.ServicePool(t)
@@ -254,7 +254,9 @@ func TestTheOverviewShowsWhatTheOwnerWasAsked(t *testing.T) {
 			INSERT INTO book.events (tenant, task_id, kind, actor, payload)
 			SELECT 'example-solo', id, 'handoff', 'builder', '{"done":["filter"],"pending":[]}'::jsonb FROM moved)
 		INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status)
-		SELECT 'example-solo', id, 'chat', '{"kind":"blocker_or_summary","version":1,"slot":"status","text":"Waits for your review of pull request 7"}'::jsonb, 'st-' || id::text, 'sent' FROM moved`, status.ID); err != nil {
+		SELECT 'example-solo', id, 'chat', c.payload::jsonb, c.key || id::text, 'sent' FROM moved, (VALUES
+			('{"kind":"spec_for_approval","version":1,"text":"Spec: a filter.","buttons":[{"action":"approve","label":"Approve"}]}', 'ask-'),
+			('{"kind":"blocker_or_summary","version":1,"slot":"status","text":"Waits for your review of pull request 7"}', 'st-')) AS c(payload, key)`, status.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, stmt := range []string{

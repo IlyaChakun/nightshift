@@ -68,3 +68,4 @@
 | An upgrade reruns on the same commit (J13) | passed 2026-12-09 on 6f61a62 (step 1 on 2026-12-03) | `docs/live-checks/J13-upgrade-reruns.md` |
 | One subscription session across stacks (B3) | passed 2026-12-09 on fe859be, a real 8 s lock wait | `docs/live-checks/B3-shared-subscription-session.md` |
 | Web UI fixes of the validation of 2026-12-03 (W9) | passed 2026-12-09 on fe859be, five findings | `docs/live-checks/W9-ui-validation-fixes.md` |
+| An interrupt stops the journeys and leaves nothing (J14) | passed 2026-12-09, step 1 on 160b376, step 2 on 505fbae | `docs/live-checks/J14-interrupt-and-doctor.md` |

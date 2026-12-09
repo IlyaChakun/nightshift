@@ -259,11 +259,45 @@ func environmentFailure(tool, what string, output []byte) bool {
 	return slices.ContainsFunc(markers, func(m string) bool { return strings.Contains(text, m) })
 }
 
-func failure(t Tool, what string, output []byte) Finding {
-	tail := strings.TrimSpace(string(output))
-	if len(tail) > maxTail {
-		tail = "..." + tail[len(tail)-maxTail:]
+// failLine marks a line that names what failed in the output of common test runners and
+// compilers: "--- FAIL: TestX" and "FAIL\tpkg" (go), "FAILED tests/x.py" (pytest), "error TS2304:" (tsc), "✕" (jest), "not ok" (TAP).
+var failLine = regexp.MustCompile(`\bFAIL(ED)?\b|\bpanic:|\b[Ee]rror( TS\d+)?:|^not ok\b|✕`)
+
+const (
+	maxFailLines = 12  // failing lines kept from before the tail
+	maxFailLine  = 160 // bytes kept of each
+	maxFailHead  = 700 // bytes of the excerpt they may take
+)
+
+// excerpt cuts a failing command's output to maxTail bytes: its end, and before it the lines
+// that name what failed when they scrolled out of the end. The end alone showed a bare "FAIL"
+// when a package failed early and the others printed after it.
+func excerpt(out string) string {
+	if len(out) <= maxTail {
+		return out
 	}
+	var head strings.Builder
+	n := 0
+	for line := range strings.Lines(out[:len(out)-maxTail+maxFailHead]) {
+		line = strings.TrimRight(line, "\r\n")
+		if n == maxFailLines || !failLine.MatchString(line) {
+			continue
+		}
+		line = truncate(line, maxFailLine)
+		if head.Len()+len(line)+1 > maxFailHead {
+			break
+		}
+		head.WriteString(line + "\n")
+		n++
+	}
+	if n == 0 {
+		return "..." + out[len(out)-maxTail:]
+	}
+	return "failing lines before the end:\n" + head.String() + "..." + out[len(out)-maxTail+head.Len():]
+}
+
+func failure(t Tool, what string, output []byte) Finding {
+	tail := excerpt(strings.TrimSpace(string(output)))
 	f := Finding{
 		RuleID: t.Name + ".failed", Category: t.Category, Severity: Block, LayerCaught: "L1",
 		Message: t.Name + " " + what,

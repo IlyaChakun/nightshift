@@ -60,6 +60,9 @@ lint:
 test:
 	seed=$$(date +%s); echo "test shuffle seed: $$seed"; $(GO) test -race -count=1 -shuffle=$$seed ./...
 	$(GO) test -tags twins -count=1 -run '^TestTwin' ./cmd/nightshift
+	@# The factory's worker has no Docker: every test passes or skips where Postgres cannot start
+	@# (-short skips the same way). A parent test that judges results of skipped subtests fails here.
+	$(GO) test -race -short -count=1 ./...
 
 # compose-local against a real Docker engine: starts containers, so it is not part of verify (CI runs it).
 engine-test:

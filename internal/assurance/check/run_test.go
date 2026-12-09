@@ -3,6 +3,7 @@ package check_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,29 @@ func TestRunTurnsFailuresIntoFindings(t *testing.T) {
 	})
 	if len(r.New) != 2 || r.New[0].RuleID != "verify.failed" || r.New[1].RuleID != "junk.failed" {
 		t.Fatalf("report: %+v", r.New)
+	}
+}
+
+// A package that fails early scrolls out of the end of the output when the others print after
+// it: the finding keeps the lines that name the failure (task 1080 of 2026-12-09 showed Builder
+// a bare "FAIL").
+func TestFailureKeepsTheFailingLines(t *testing.T) {
+	r := run(t, check.Options{Verify: `echo "--- FAIL: TestScenariosWithFaults (0.00s)"; printf 'FAIL\texample/pkg/dispatch\t0.021s\n'; i=0; while [ $i -lt 200 ]; do printf 'ok  \texample/pkg/number%d\t0.01s\n' $i; i=$((i+1)); done; echo FAIL; exit 1`})
+	if len(r.New) != 1 || r.New[0].RuleID != "verify.failed" {
+		t.Fatalf("report: %+v", r.New)
+	}
+	msg := r.New[0].Message
+	for _, want := range []string{"--- FAIL: TestScenariosWithFaults", "FAIL\texample/pkg/dispatch", "number199", "\nFAIL"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the finding lacks %q:\n%s", want, msg)
+		}
+	}
+	if len(msg) > 2000 {
+		t.Errorf("the finding is %d bytes, over the message limit", len(msg))
+	}
+	short := run(t, check.Options{Verify: "echo tests broke; exit 3"}).New[0].Message
+	if strings.Contains(short, "failing lines") || !strings.Contains(short, "tests broke") {
+		t.Errorf("a short output is kept as it is: %q", short)
 	}
 }
 

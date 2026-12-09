@@ -18,5 +18,7 @@ Run 2026-12-09 on `factory-stable-2026-12-09.3` (a471d87) and `.4` (505fbae), by
 
 Run 2026-12-09 on `factory-stable-2026-12-09.5` (c64eddd), by the Mac thread's result file (`w9b-step7-2026-12-09.md` in the project files); page text captured on the Mac, not read: step 7 did not pass. The spec card showed its text, with the chat marks literal in one paragraph; the review showed `task_created` and the task's text, because the chat gets no status line for a review. Run step 7 again on a commit where the card renders chat text and a review names its pull request. Not run: step 6.
 
+Run 2026-12-09 on `factory-stable-2026-12-09.6` (deb13b4), by the Mac thread's result file (`w9b-step7b-2026-12-09.md` in the project files); page text and screenshots on the Mac, not read: step 7 passed. The review read "Pull request #677 waits for your review on the code host.", the spec card showed no literal `*` or `---`. Seen there: `_italic_` and backticks stayed literal and nothing said that the spec goes on below the cut; the card now renders both and links the conversation (fixtures only). Not run: step 6, which keeps this check pending.
+
 Where: stack
 Status: pending

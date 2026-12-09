@@ -322,9 +322,9 @@ func (b *Book) askedText(ctx context.Context, tenant string, id int64, state str
 	if state == string(flow.HumanReview) {
 		// The chat gets no card for a review: the pull request itself asks (live round of 2026-12-09).
 		if pr > 0 {
-			return fmt.Sprintf("Pull request #%d passed the checks and Verifier. It waits for your review on the code host.", pr), nil
+			return fmt.Sprintf("Pull request #%d waits for your review on the code host.", pr), nil
 		}
-		return "The pull request passed the checks and Verifier. It waits for your review on the code host.", nil
+		return "The pull request waits for your review on the code host.", nil
 	}
 	return b.newestText(ctx, tenant, id)
 }

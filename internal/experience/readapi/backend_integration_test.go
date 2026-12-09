@@ -279,7 +279,7 @@ func TestTheOverviewShowsWhatTheOwnerWasAsked(t *testing.T) {
 		t.Fatalf("waiting %+v (%v)", o.Waiting, err)
 	}
 	for _, w := range o.Waiting {
-		want := map[int64]string{spec.ID: "Spec: export the report as CSV. One task.", review.ID: "Pull request #9 passed the checks and Verifier. It waits for your review on the code host.", status.ID: "Waits for your review of pull request 7"}[w.Task.ID]
+		want := map[int64]string{spec.ID: "Spec: export the report as CSV. One task.", review.ID: "Pull request #9 waits for your review on the code host.", status.ID: "Waits for your review of pull request 7"}[w.Task.ID]
 		if w.Text != want {
 			t.Errorf("the card of %s reads %q, want %q", w.Task.Title, w.Text, want)
 		}

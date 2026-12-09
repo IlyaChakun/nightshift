@@ -25,8 +25,8 @@ expect 1 "ten merged PRs hand off" "≥ 10 merged PRs" "${t[@]}" --merged 10
 expect 0 "an unknown merge count does not fail" "unknown PRs merged" "${t[@]}" --merged unknown
 printf '{"type":"assistant","timestamp":"%s","mess' "$now" >>"$tmp/t.jsonl"
 expect 0 "a half-written last line is skipped" "context 120010 tokens" "${t[@]}" --merged 0
-call c 260000 "$now" >"$tmp/t.jsonl"
-expect 1 "the last call's context counts" "context ≥ 250000" "${t[@]}" --merged 0
+call c 210000 "$now" >"$tmp/t.jsonl"
+expect 1 "the last call's context counts" "context ≥ 200000" "${t[@]}" --merged 0
 { call a 1000 "2020-01-01T00:00:00.000Z"; call b 1000 "$now"; } >"$tmp/t.jsonl"
 expect 1 "an old thread hands off" "≥ 4h" "${t[@]}" --merged 0
 echo '{"type":"summary"}' >"$tmp/t.jsonl"

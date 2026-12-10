@@ -23,13 +23,6 @@ Added 2026-12-02: [`P7b-continue-fresh-budget.md`](../live-checks/P7b-continue-f
 - Expect: the upgrade ends green; a service that exited non-zero still fails it.
 - Status: pending. Partly run 2026-11-26: the upgrade to `factory-stable-2026-11-26.4` (cc74a5f) ended green with its one-shot services present (`~/nightshift-evals/2026-11-26/upgrade-cc74a5f.log`). Run again 2026-11-28 on a4dc6b8: `grafana-login` exited 0 and the upgrade passed (`~/nightshift-evals/2026-11-28/V1-oneshots.txt`). Not run: a service that exits non-zero.
 
-### Review reminder
-
-- What: `review.remind_after_hours` (#331).
-- Run: set `[1]` on a test tenant and leave one pull request waiting.
-- Expect: one reminder card after about an hour; inside quiet hours it arrives when the window ends.
-- Status: failed 2026-11-26 on 8171d5e, `~/nightshift-evals/2026-11-26/reminder-result.txt`: no card arrived for a task that has no chat thread, and the reminder was still recorded as sent; fix: #376, re-run with the entry "Review reminder without a chat thread" below.
-
 ### SLA auto-merge
 
 - What: `review.sla_automerge_hours`, off unless the tenant sets it (#331).
@@ -42,13 +35,6 @@ Added 2026-12-02: [`P7b-continue-fresh-budget.md`](../live-checks/P7b-continue-f
 - What: open code-scanning alerts and idle pull requests in "Factory health", and tasks made from them (#319, #328).
 - Run: the digest above, beside `gh api repos/<owner>/<repo>/code-scanning/alerts` for the same repository.
 - Expect: the counts are equal; no "code-scanning alerts: unknown" line; one task per open alert, none twice.
-- Status: pending
-
-### Tracker projection
-
-- What: tasks projected into the tenant's tracker, cancel and priority accepted back (#284; twin only). Drafts stay in Nightshift until the owner approves.
-- Run: [project approved tasks to a real tracker](../live-checks/5-tracker-approval.md).
-- Expect: one tracker item per task, no duplicate on a retry; both changes reach the book. Needs a tracker account from the owner.
 - Status: pending
 
 ### Independent reader chain
@@ -92,13 +78,6 @@ Added 2026-12-02: [`P7b-continue-fresh-budget.md`](../live-checks/P7b-continue-f
 - Run: the steps of [`onboarding-new-tenant.md`](../live-checks/onboarding-new-tenant.md) on a repository with only a README. Then [`C10-how-we-work.md`](../live-checks/C10-how-we-work.md) and [`C11-rules-for-every-project.md`](../live-checks/C11-rules-for-every-project.md) on the same tenant.
 - Expect: one draft PR, the doctor passes after the merge, the first task's CI reports.
 - Status: pending
-
-### Remote MCP door
-
-- What: a claude.ai connector reaches the door through the tunnel (`docs/plan/doors/README.md` I8, decision 7).
-- Run: as [`I8-remote-door-claude-ai.md`](../live-checks/I8-remote-door-claude-ai.md) describes.
-- Expect: each connector lists only its own tenant's tasks with a static bearer token; no listener without the profile.
-- Status: pending. Passed in part 2026-12-04 from a claude.ai project with one connector per tenant; the 401 answers, the second agent and Codex on the same URL are not run (the check's file has the detail).
 
 ### Lead uses the book search and the project memory
 

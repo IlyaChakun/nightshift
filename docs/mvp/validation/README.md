@@ -53,10 +53,10 @@ Run by the Mac Remote Control thread, in this order: each stage needs the one be
 
 They stay pending in `docs/plan/live-checks.md` and run after the MVP, in plan order. Each needs something the MVP does not: an account or token from the owner, an unbuilt item, or a staging stack with fault injection.
 
-- Owner's account or token: "Codex on the owner's ChatGPT plan", "Supervisor on `codex`", "Tracker projection" (`5-tracker-approval.md`).
-- Waits for unbuilt work: "Remote MCP door" (doors I6).
+- Owner's account or token: "Codex on the owner's ChatGPT plan", "Supervisor on `codex`", `5-tracker-approval.md`; the work instance `C15-work-instance.md` (an organization's API key).
+- Waits for unbuilt work: `I8-remote-door-claude-ai.md` (doors I6).
 - Isolated staging with injected faults: `A01a-required-checks.md`, `A01b-approval-follows-patch.md`, `A01b-review-freshness.md`, `A01r-resume-evidence.md`, `A02a-upgrade-recovery.md`, `A03a-durable-dispatch-decisions.md`, `A03b-atomic-verdict.md`.
-- Features off by default or switched on per tenant: "SLA auto-merge", "Review reminder", "Review reminder without a chat thread", "Independent reader chain", "Problem report reproduction", "Several tenants", `L3a-lead-task-schedule.md`, "Lead uses the book search and the project memory".
+- Features off by default or switched on per tenant: "SLA auto-merge", "Review reminder without a chat thread", "Independent reader chain", "Problem report reproduction", "Several tenants", `L3a-lead-task-schedule.md`, "Lead uses the book search and the project memory".
 - Eval runs that cost model tokens: `L7-cache-tokens.md`.
 
 ## What the owner does by hand

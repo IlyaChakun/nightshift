@@ -22,6 +22,7 @@ irreversible is never taken that way.
 | 27 | Where a deploy credential lives when the first remote environment comes: with the tenant's CI or GitOps agent where the target has one (the factory holds nothing; starting a CI deploy needs the GitHub App's Actions write permission), else as a file per environment on the instance, read only by that environment's deploy job | That order; each secret and host still asked one by one | yes | 2026-12-04 |
 | 28 | Text an agent wrote may reach a prompt once it merged into the tenant repository by pull request (ADR 0038, proposed). It relaxes "agent text never enters a prompt" (design section 13), a protection against memory poisoning; without it project knowledge grows only when a person writes it. Asked only if the replay test K12a shows a gain | Yes, with the limits in the ADR: only the task's own diff, spec and check output as sources, caps, a source per entry | yes | 2026-12-04 |
 | 32 | Promote to a production environment from the browser (W11d). Today that button exists only in Slack, which the owner stops using (see "Taken"); without it the production button is reached only from the terminal. Asked when W11d starts | Yes on the local page, the same trust as the local terminal | yes | 2026-12-04 |
+| 33 | When the freeze's week (`docs/plan.md`, "Feature freeze") starts. No date is recorded, so the exit criterion cannot be measured | The day the first deploy (E7, `docs/live-checks/E7a-first-deploy-card.md`) passes live, since the freeze follows deploy stage 1 | yes | 2026-12-10 |
 
 ## Taken
 

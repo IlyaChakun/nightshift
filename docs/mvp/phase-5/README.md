@@ -7,7 +7,7 @@ Done when: raw idea → spec → tasks without a terminal; 3 duplicates get a li
 ## Status
 
 - Last done: N27 (built, live check pending), a conflicting pull request goes back to Builder on the current main; N26 (built, live check pending), cancel closes the task's pull request; N25 (built, live check pending), kept work moves onto the current base and a missing instruction file is skipped; N24 (built, live check pending), a dependency without a record goes back to Lead, Lead writes the record, an option pick is no owner number, the basis-path line always logs; live checks of 2026-12-03 on 02b6283: N21 and N23 passed, N18, N19, N20 and N22 in part (each file says what); N17 to N23 built before them.
-- Next: the [tracker acceptance check](../../plan/live-checks.md#tracker-projection) needs a real adapter and a test project. Q1b remains open for [funded runs](../../plan/mvp-followups/Q1a-monthly-credit-pools.md).
+- Next: the [tracker acceptance check](../../live-checks/5-tracker-approval.md) needs a real adapter and a test project. Q1b remains open for [funded runs](../../plan/mvp-followups/Q1a-monthly-credit-pools.md).
 - Open: L3a scheduling passed with a fake Lead on Postgres and needs a real Lead run. M4 tenant isolation, S1 on Codex, voice, support and tracker checks remain open. The owner deferred Slack. Preview acceptance belongs to phase 6 P5.
 
 ## Items (owner's audit follow-up, 2026-11-25, and its follow-ups)

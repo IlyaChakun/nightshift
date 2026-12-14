@@ -6,7 +6,7 @@ The owner's one-page plan: each phase, its state and folder. Goals: `docs/vision
 
 The MVP (phases 0–6) closed on 2026-12-04; its open items come first. Owner questions: `docs/decisions.md`.
 
-**Feature freeze (owner, 2026-12-04).** Tenant deploy stage 1 (ADR 0037) is the last feature. After it, only live checks, their fixes, tests and improvements (speed, Lead quality); no new item, stream or phase. Changes to this repository go through the factory first (skill `run-stable-factory`); a direct PR says why. Ends after a week where the factory does its own work and the owner finds no defect we missed.
+**Feature freeze (owner, 2026-12-04).** Tenant deploy stage 1 (ADR 0037) is the last feature. After it, only live checks, their fixes, tests and improvements (speed, Lead quality); no new item, stream or phase. Repository changes go through the factory first (skill `run-stable-factory`); a direct PR says why. Ends after a week (from E7 passing live) where the factory does its own work and the owner finds no defect we missed.
 
 ## Phases
 

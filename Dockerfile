@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 go build -tags twins -trimpath -ldflags "-s -w -X main.version
 # nightshift keeps the repository mirrors and applies patches with git, so it needs a base with
 # git. It owns /repos; /artifacts belongs to the worker's runner (root), and its group lets
 # nightshift read what is written there. A new volume takes this ownership from the image.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS nightshift
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS nightshift
 RUN apk add --no-cache git ca-certificates \
     && adduser -D -H -u 10001 nightshift \
     && mkdir -p /repos /artifacts \
@@ -36,7 +36,7 @@ ENTRYPOINT ["/usr/local/bin/nightshift"]
 CMD ["serve"]
 
 # The code host's twin for the CI stack: Git smart HTTP over bare repositories needs only git.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS twins
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS twins
 RUN apk add --no-cache git \
     && adduser -D -H -u 10002 twin \
     && mkdir -p /twin \
@@ -49,7 +49,7 @@ CMD ["twin", "github"]
 # The deploy service (design section 17): the only container that holds the Docker socket. It
 # checks out a revision with git and runs `docker compose` against the engine. Root, because the
 # socket is root's; compose drops every capability and mounts only what it needs.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS deployer
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS deployer
 RUN apk add --no-cache git ca-certificates docker-cli docker-cli-compose
 COPY --from=build /out/nightshift /usr/local/bin/nightshift
 ENTRYPOINT ["/usr/local/bin/nightshift"]

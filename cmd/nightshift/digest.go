@@ -120,7 +120,7 @@ func repoOwnerName(repo string) string {
 // the daily one already did. The service sends it; without a running service it waits in the outbox.
 func sendDigest(ctx context.Context, stdout io.Writer, pool *pgxpool.Pool, serviceURL string, t config.Tenant, d summary.Digest, now time.Time) error {
 	if !canMessageOwner(t) || t.People.Owner.Chat == "" {
-		return fmt.Errorf("tenant %s cannot be messaged without a task: it needs the slack-app chat adapter and people.owner.chat", t.Name)
+		return fmt.Errorf("tenant %s cannot be messaged without a task: it needs the slack-app or inbox chat adapter and people.owner.chat", t.Name)
 	}
 	m := &periodic.Morning{Pool: pool, Outbox: &outbox.Outbox{Pool: pool, Mask: mask.NewMasker(serviceURL)}}
 	if err := m.Queue(ctx, t, d, "digest-resend:"+t.Name+":"+now.UTC().Format(time.RFC3339Nano)); err != nil {

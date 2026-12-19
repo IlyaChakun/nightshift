@@ -56,6 +56,29 @@ func TestHealthNamesOldAlertsIdlePRsAndARedMain(t *testing.T) {
 	}
 }
 
+// Regression (retro 2026-12-19): a pull request labeled parked was listed as idle every
+// morning, though no health task touches it.
+func TestHealthCountsHeldPRsWithoutListingThem(t *testing.T) {
+	t.Parallel()
+	src := healthSrc{prs: []PRActivity{
+		{Number: 7, Title: "kept", Updated: now.Add(-30 * time.Hour), Labels: []string{"Parked"}},
+		{Number: 8, Title: "waits", Updated: now.Add(-30 * time.Hour), Labels: []string{"on-hold"}},
+		{Number: 9, Title: "stale", Updated: now.Add(-30 * time.Hour), Labels: []string{"bug"}},
+	}}
+	h := BuildHealth(t.Context(), src, []string{"o/r"}, now)
+	out := h.Format()
+	if len(h.Idle) != 1 || h.Held != 2 || !strings.Contains(out, "1 pull request(s) idle for 24 hours or more (2 on hold not listed)") || !strings.Contains(out, "#9 stale") {
+		t.Errorf("held pull requests: idle %d, held %d:\n%s", len(h.Idle), h.Held, out)
+	}
+	if strings.Contains(out, "#7") || strings.Contains(out, "#8") {
+		t.Errorf("a held pull request is listed:\n%s", out)
+	}
+	src.prs = src.prs[:2]
+	if out := BuildHealth(t.Context(), src, []string{"o/r"}, now).Format(); !strings.Contains(out, "none idle for 24 hours (2 on hold not listed)") {
+		t.Errorf("only held pull requests:\n%s", out)
+	}
+}
+
 func TestHealthSaysUnknownWhenAPartCannotBeRead(t *testing.T) {
 	t.Parallel()
 	out := BuildHealth(t.Context(), healthSrc{alertsErr: errors.New("403")}, []string{"o/r"}, now).Format()

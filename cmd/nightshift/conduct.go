@@ -143,7 +143,7 @@ func startConductor(ctx context.Context, wg *sync.WaitGroup, log *slog.Logger, p
 		},
 		Health:    &periodic.HealthTasks{Pool: pool, Mover: &flow.Mover{Pool: pool}, Source: forge, Checks: forge, Log: log},
 		CIHistory: &periodic.CIHistory{Pool: pool, Source: forge, Log: log},
-		Welcome:   &periodic.Welcome{Pool: pool, Outbox: d.Outbox, CanMessageOwner: canMessageOwner},
+		Welcome:   &periodic.Welcome{Pool: pool, Outbox: d.Outbox, CanMessageOwner: canWelcome},
 		Morning: &periodic.Morning{
 			Pool: pool, Outbox: d.Outbox, Merges: forge, Health: forge, Plan: forge, Log: log,
 			CanMessageOwner: canMessageOwner,
@@ -182,5 +182,12 @@ func checkRoleRuns(tenants map[string]config.Tenant, roles map[string]config.Rol
 }
 
 // canMessageOwner says whether the tenant's chat adapter can post to the owner without a task
-// thread, which the morning digest needs.
-func canMessageOwner(t config.Tenant) bool { return t.Chat.Adapter == "slack-app" }
+// thread, which the morning digest needs. The Slack app sends it as a direct message; the inbox
+// keeps it as an outbox row, which the digest door and the web UI's channel read.
+func canMessageOwner(t config.Tenant) bool {
+	return t.Chat.Adapter == "slack-app" || t.Chat.Adapter == "inbox"
+}
+
+// canWelcome says whether the tenant gets the welcome note: its text speaks of a chat channel
+// and slash commands, which only the Slack app has.
+func canWelcome(t config.Tenant) bool { return t.Chat.Adapter == "slack-app" }

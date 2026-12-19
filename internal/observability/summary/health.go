@@ -12,6 +12,22 @@ import (
 // IdlePR is how long an open pull request may go without an update before the digest lists it.
 const IdlePR = 24 * time.Hour
 
+// holdLabels mark a pull request a person keeps for now: the digest does not list it as idle
+// and no health task touches it.
+var holdLabels = []string{"on-hold", "parked"}
+
+// OnHold says whether the pull request carries one of the hold labels (on-hold, parked).
+func (p PRActivity) OnHold() bool {
+	for _, l := range p.Labels {
+		for _, hold := range holdLabels {
+			if strings.EqualFold(l, hold) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // listedAlerts is how many alerts the digest names one by one; the rest are counted.
 const listedAlerts = 5
 
@@ -22,6 +38,7 @@ type Health struct {
 	Alerts     []Alert
 	AlertsErr  error
 	Idle       []PRActivity
+	Held       int // idle pull requests left out because they are on hold
 	PRsErr     error
 	MainFailed []string
 	MainErr    error
@@ -46,7 +63,11 @@ func BuildHealth(ctx context.Context, src RepoHealth, repos []string, now time.T
 		h.PRsErr = errors.Join(h.PRsErr, wrap(r, err))
 		for _, p := range prs {
 			p.Repo = r
-			if now.Sub(p.Updated) >= IdlePR {
+			switch {
+			case now.Sub(p.Updated) < IdlePR:
+			case p.OnHold():
+				h.Held++
+			default:
 				h.Idle = append(h.Idle, p)
 			}
 		}
@@ -135,9 +156,9 @@ func (h *Health) Format() string {
 	case h.PRsErr != nil:
 		fmt.Fprintf(&b, "• open pull requests: unknown (%s)\n", plainReason(h.PRsErr))
 	case len(h.Idle) == 0:
-		b.WriteString("• pull requests: none idle for 24 hours\n")
+		fmt.Fprintf(&b, "• pull requests: none idle for 24 hours%s\n", h.held())
 	default:
-		fmt.Fprintf(&b, "• %d pull request(s) idle for 24 hours or more:\n", len(h.Idle))
+		fmt.Fprintf(&b, "• %d pull request(s) idle for 24 hours or more%s:\n", len(h.Idle), h.held())
 		for _, p := range h.Idle[:min(len(h.Idle), listedAlerts)] {
 			draft := ""
 			if p.Draft {
@@ -180,4 +201,12 @@ func (h *Health) formatAlerts(b *strings.Builder) {
 	if len(alerts) > listedAlerts {
 		fmt.Fprintf(b, "   and %d more\n", len(alerts)-listedAlerts)
 	}
+}
+
+// held names the idle pull requests left out as on hold, so the count does not read as missing.
+func (h *Health) held() string {
+	if h.Held == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%d on hold not listed)", h.Held)
 }

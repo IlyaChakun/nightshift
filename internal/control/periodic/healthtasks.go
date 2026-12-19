@@ -41,9 +41,6 @@ const (
 	maxCIDetail = 1500
 )
 
-// holdLabels mark a pull request a person keeps for now: no health task touches it.
-var holdLabels = []string{"on-hold", "parked"}
-
 // PRChecks reads the CI of a commit; the GitHub client is one.
 type PRChecks interface {
 	CI(ctx context.Context, repo, sha string) (codehost.CIResult, error)
@@ -158,7 +155,7 @@ func idleCandidates(h *summary.Health, taken map[string]bool, since time.Time, t
 	var out []summary.PRActivity
 	for _, pr := range h.Idle {
 		switch {
-		case pr.Draft, taken[fmt.Sprintf("%s#%d", pr.Repo, pr.Number)], onHold(pr):
+		case pr.Draft, taken[fmt.Sprintf("%s#%d", pr.Repo, pr.Number)], pr.OnHold():
 		case trusted != nil && !trusted(pr.Author): // an outside contributor's pull request is not the factory's work
 		case since.IsZero(), pr.Created.IsZero(), pr.Created.Before(since):
 		default:
@@ -166,17 +163,6 @@ func idleCandidates(h *summary.Health, taken map[string]bool, since time.Time, t
 		}
 	}
 	return out
-}
-
-func onHold(pr summary.PRActivity) bool {
-	for _, l := range pr.Labels {
-		for _, hold := range holdLabels {
-			if strings.EqualFold(l, hold) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // prTaskText is the task for an idle pull request with what code knows of its CI. ok is false

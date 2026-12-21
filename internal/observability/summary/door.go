@@ -36,7 +36,8 @@ func LatestDigest(ctx context.Context, pool *pgxpool.Pool, tenant string) (SentD
 	return SentDigest{Text: unescape(row.Text), At: row.CreatedAt.Time}, nil
 }
 
-// unescape undoes chatapi.Escape, which the card text went through for the chat.
+// unescape undoes chatapi.Escape, which the card text went through for the chat; chatapi.Unescape
+// is the same, which the plane boundaries keep this package from importing.
 func unescape(s string) string {
 	return strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&").Replace(s)
 }

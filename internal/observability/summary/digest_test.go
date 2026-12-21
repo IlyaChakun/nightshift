@@ -335,6 +335,12 @@ func TestConclusionSaysWhatToDo(t *testing.T) {
 	if !strings.Contains(green, "\nNothing waits for you. Main is green, no open alerts, nothing idle.\n") || strings.Contains(green, "*Factory health*") {
 		t.Errorf("a healthy factory gets one line in the head, no detail:\n%s", green)
 	}
+	// Held pull requests are not a problem, so the health part stays out, but the head counts them
+	// (DG2 live check, 2026-12-20: 15 parked pull requests were said nowhere).
+	held := Digest{Summary: Summary{Since: time.Now()}, Health: &Health{Held: 15}}.Format()
+	if !strings.Contains(held, "\nNothing waits for you. Main is green, no open alerts, nothing idle (15 pull requests on hold).\n") || strings.Contains(held, "*Factory health*") {
+		t.Errorf("a healthy factory with held pull requests counts them in the head:\n%s", held)
+	}
 	if !strings.HasSuffix(green, "*Conclusion*\n• Nothing to do today.") {
 		t.Errorf("a quiet day has a one-line conclusion:\n%s", green)
 	}

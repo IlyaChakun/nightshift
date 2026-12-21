@@ -104,7 +104,7 @@ func (b *Book) ChatChannel(ctx context.Context, tenant string) (ChatChannel, err
 		if json.Unmarshal(r.Payload, &c) != nil || c.Text == "" {
 			continue
 		}
-		out.Messages = append(out.Messages, ChatEntry{At: r.CreatedAt.Time, Who: "factory", Text: b.Mask.String(c.Text), Key: "c" + strconv.FormatInt(r.ID, 10)})
+		out.Messages = append(out.Messages, ChatEntry{At: r.CreatedAt.Time, Who: "factory", Text: b.cardText(c.Text), Key: "c" + strconv.FormatInt(r.ID, 10)})
 	}
 	waits, err := summary.PromotionWaits(ctx, b.Pool, tenant)
 	if err != nil {
@@ -260,9 +260,15 @@ func (b *Book) cardEntries(rows []bookdb.ListTaskChatCardsRow) []ChatEntry {
 		if card.Slot != "" {
 			who = "factory"
 		}
-		out = append(out, ChatEntry{At: r.CreatedAt.Time, Who: who, Text: b.Mask.String(card.Text), Card: cc, Key: "c" + strconv.FormatInt(r.ID, 10)})
+		out = append(out, ChatEntry{At: r.CreatedAt.Time, Who: who, Text: b.cardText(card.Text), Card: cc, Key: "c" + strconv.FormatInt(r.ID, 10)})
 	}
 	return out
+}
+
+// cardText is a card's text as the owner reads it in the browser: the chat escaping undone (React
+// shows text as is, so "&amp;" would show), secrets masked and door actor ids replaced.
+func (b *Book) cardText(text string) string {
+	return noDoorIDs(b.Mask.String(chatapi.Unescape(text)))
 }
 
 func (s *server) chatChannel(w http.ResponseWriter, r *http.Request) {

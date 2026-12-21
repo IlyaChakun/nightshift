@@ -6,7 +6,7 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 
 ## Status
 
-- Last done: DG2 (the morning digest reaches inbox tenants, held pull requests are not idle; live check pending); X1 and X2 (a liveness property of the conductor under outside events, and seeded faults in the twins; neither found a stuck task or a repeated side effect); K1 before them.
+- Last done: DG3 (the digest head counts held pull requests, web Chat shows card text unescaped and without door ids; live check pending); DG2 before it (its live check failed on the held count, fixed by DG3); X1 and X2 (a liveness property of the conductor under outside events, and seeded faults in the twins; neither found a stuck task or a repeated side effect); K1 before them.
 - Next: run the pending live checks of the built items (N9–N27, A0x, P5a–P8), then the unbuilt ones by need of a tenant.
 - Open: P3 waits for its first tenant; M4 needs an ADR.
 
@@ -55,5 +55,6 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 - [ ] CS1. [Run the real compose stack in CI](CS1-ci-compose-smoke.md); job `stack` runs `make drill`, the task through a preview is not built
 - [ ] CP1. [Compose paths resolve from the repository root](compose-paths-from-repo-root.md)
 - [ ] DG1. [Upgrade check pull requests out of "no recorded review"](digest-upgrade-check-prs.md)
-- [ ] DG2. `fix(digest): the morning digest reaches inbox tenants` — the digest is queued for `inbox` tenants as for `slack-app` (the welcome stays Slack-only), and pull requests labelled `parked` or `on-hold` are counted, not listed as idle (retro 2026-12-19); T1. Built; [live check pending](../../live-checks/DG2-digest-on-inbox.md)
+- [ ] DG2. `fix(digest): the morning digest reaches inbox tenants` — the digest is queued for `inbox` tenants as for `slack-app` (the welcome stays Slack-only), and pull requests labelled `parked` or `on-hold` are counted, not listed as idle (retro 2026-12-19); T1. Built; [live check](../../live-checks/DG2-digest-on-inbox.md) failed 2026-12-20 on the held count, fixed by DG3
+- [ ] DG3. `fix(digest): count held pull requests and show plain text in web Chat` — the head line says "nothing idle (N pull requests on hold)" on a healthy day, and the web Chat screen undoes the chat escaping and hides door actor ids in card text (DG2 live check, review of #692); T1, T3. Built; [live check pending](../../live-checks/DG3-held-count-and-web-chat-text.md)
 - [ ] EV1. [The evidence card shows the screenshots](evidence-images-in-chat.md)

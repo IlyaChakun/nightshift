@@ -31,6 +31,7 @@ check_config="" # the development stack's copy of deploy/config (copy_config)
 dev_started=0
 stable_paused=0
 worker_policy_off=0 # the paused stable worker has restart policy no (stop_stable_worker)
+repolicy=0          # ...and gets it back after the switch (policy_after_up)
 unverified="" # the previous tag, while a new release is not yet seen to work
 
 die() {
@@ -307,8 +308,16 @@ stop_stable_worker() {
 # the container, and with it the `no` (review of DG4), so cleanup calls this on every path.
 worker_policy_back() {
   local id
-  if id=$(stable compose ps -aq worker) && [[ -n $id ]]; then docker update --restart always "$id" >/dev/null || return 1; fi
+  id=$(stable compose ps -aq worker) || return 1
+  if [[ -n $id ]]; then docker update --restart always "$id" >/dev/null || return 1; fi
   worker_policy_off=0
+}
+
+# policy_after_up gives the worker paused before the switch its policy back once up returned.
+policy_after_up() {
+  ((repolicy)) || return 0
+  repolicy=0
+  worker_policy_back || echo "upgrade: give the stable worker its restart policy: scripts/stable.sh compose up -d --force-recreate worker" >&2
 }
 
 start_stable_worker() {
@@ -581,6 +590,7 @@ restore_previous() {
     die "recovery could not be confirmed; run: scripts/stable.sh up $previous"
   fi
   unverified=""
+  policy_after_up
   die "$previous is running again; the upgrade failed (ignore the launcher's hint to go back to $candidate)"
 }
 
@@ -599,7 +609,12 @@ upgrade() {
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   unverified=$previous
   stable_paused=0 # up can change the selected tag before returning, including on interruption
+  # Likewise the paused worker keeps `no` until up returns: an interrupted switch leaves it to the
+  # operator (review of DG4). Up of an unchanged release keeps the container and its `no`.
+  repolicy=$worker_policy_off
+  worker_policy_off=0
   stable up "$tag" || restore_previous "$previous" "$tag" "$tag did not start"
+  policy_after_up
   sleep "$settle"
   # -a lists stopped services too. A one-shot (migrate, grafana-login) is meant to exit with 0; a
   # service with a restart policy is restarted after a 0 as well, so it never rests in "exited 0".

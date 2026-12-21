@@ -46,7 +46,8 @@ echo "stable $*" >>"$CALLS"
 case "$*" in
 current) cat "$NIGHTSHIFT_STABLE_HOME/current" ;;
 *psql*) [ -z "$STABLE_DOWN" ] || exit 1; echo 0 ;;
-"compose ps -q nightshift"|"compose ps -q worker"|"compose ps -aq worker") echo "container-$4" ;;
+"compose ps -aq worker") [ -z "$PS_AQ_FAILS" ] || [ ! -f "$NIGHTSHIFT_STABLE_HOME/paused" ] || exit 1; touch "$NIGHTSHIFT_STABLE_HOME/paused"; echo "container-$4" ;;
+"compose ps -q nightshift"|"compose ps -q worker") echo "container-$4" ;;
 *" ps "*) [ "$SETTLE_READ_ERROR" != services ] || exit 1; printf '%s\n' "${SERVICES:-migrate exited 0}" ;;
 "compose logs "*) [ "$SETTLE_READ_ERROR" != logs ] || exit 1; printf '%s\n' "$CANDIDATE_LOGS" ;;
 "ui "*) echo "$2" >"$NIGHTSHIFT_STABLE_HOME/ui" ;;
@@ -367,6 +368,22 @@ func TestInterruptedActivationLeavesWorkerRecoveryWithTheOperator(t *testing.T) 
 	out, calls, err := r.runWith("INTERRUPT_ACTIVATION=yes")
 	if err == nil || !strings.Contains(out, "scripts/stable.sh up old-tag") || strings.Contains(calls, "stable compose start worker") {
 		t.Fatalf("interrupted activation: %v\n%s\n%s", err, out, calls)
+	}
+	// Review of DG4: the paused worker keeps `no`, or a Docker restart would start the old worker
+	// beside a half-switched release.
+	if strings.Contains(calls, "--restart always") {
+		t.Errorf("an interrupted switch gave the paused worker its restart policy back:\n%s", calls)
+	}
+}
+
+// Review of DG4: when the worker cannot be found, cleanup says so instead of leaving it at `no`.
+func TestAWorkerPolicyThatCannotBeRestoredIsReported(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	r.state = "escalated" // the check fails after the stable worker was paused
+	out, calls, err := r.runWith("PS_AQ_FAILS=yes")
+	if err == nil || !strings.Contains(out, "give the stable worker its restart policy") {
+		t.Errorf("err = %v, out:\n%s\n%s", err, out, calls)
 	}
 }
 

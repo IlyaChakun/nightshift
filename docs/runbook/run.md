@@ -22,7 +22,10 @@ Start, stop and operate one instance: the conductor, chat without Slack, the rem
    `docker compose ps` shows `nightshift` as healthy.
 
 Stop with `docker compose stop` (state stays in the `pgdata` volume) or `down`. Never
-`down -v`: it deletes the book and the dumps.
+`down -v`: it deletes the book and the dumps. Services restart `unless-stopped`, and Docker
+Desktop's quit counts as a stop, so after Docker starts again run `docker compose up -d`, or set
+`NIGHTSHIFT_RESTART=always` in `deploy/.env` to have them come back. The stable instance does
+that by itself ([stable.md](stable.md)).
 
 ## The conductor
 

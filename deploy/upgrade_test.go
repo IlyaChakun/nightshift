@@ -45,7 +45,8 @@ func newUpgradeRepo(t *testing.T) *upgradeRepo {
 echo "stable $*" >>"$CALLS"
 case "$*" in
 current) cat "$NIGHTSHIFT_STABLE_HOME/current" ;;
-*psql*) echo 0 ;;
+*psql*) [ -z "$STABLE_DOWN" ] || exit 1; echo 0 ;;
+"compose ps -aq worker") [ -z "$PS_AQ_FAILS" ] || [ ! -f "$NIGHTSHIFT_STABLE_HOME/paused" ] || exit 1; touch "$NIGHTSHIFT_STABLE_HOME/paused"; echo "container-$4" ;;
 "compose ps -q nightshift"|"compose ps -q worker") echo "container-$4" ;;
 *" ps "*) [ "$SETTLE_READ_ERROR" != services ] || exit 1; printf '%s\n' "${SERVICES:-migrate exited 0}" ;;
 "compose logs "*) [ "$SETTLE_READ_ERROR" != logs ] || exit 1; printf '%s\n' "$CANDIDATE_LOGS" ;;
@@ -130,7 +131,7 @@ func (r *upgradeRepo) runWith(env string, args ...string) (string, string, error
 	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.bin, "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test", "PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.log, //nolint:forbidigo // the script needs the test's PATH with the stand-ins first
 		"DRILL_EXIT="+r.drillExit, "UP_EXIT="+r.upExit, "SERVICES="+r.services, "TASK_STATE="+r.state, "CI_OK="+r.ciOK, "VERIFY_RUNS="+r.verify, "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0")
 	// The owner may export these for the stable instance; the check stack must not inherit them.
-	cmd.Env = append(cmd.Env, "NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=")
+	cmd.Env = append(cmd.Env, "NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=", "NIGHTSHIFT_RESTART=")
 	if env != "" {
 		cmd.Env = append(cmd.Env, env)
 	}
@@ -147,7 +148,9 @@ func TestUpgradeChecksOnlyAndChangesNothing(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	// The test repository pins no tools, so there is no tool install.
-	for _, want := range []string{"drill", "stable compose stop worker", "restore-test.sh", "offsite.sh", "modcache", "stable compose start worker"} {
+	// The paused worker gets no restart policy, so a Docker restart during the check cannot start
+	// a second subscription session (review of DG4), and gets it back when it is woken.
+	for _, want := range []string{"drill", "stable compose stop worker", "docker update --restart no container-worker", "restore-test.sh", "offsite.sh", "modcache", "docker update --restart always container-worker", "stable compose start worker"} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("no call with %q:\n%s", want, calls)
 		}
@@ -316,6 +319,11 @@ func TestAReleaseThatDoesNotStartIsRolledBack(t *testing.T) {
 	if err == nil || !strings.Contains(calls, "stable up old-tag") || !strings.Contains(out, "old-tag is running again") {
 		t.Fatalf("%v: %s\n%s", err, out, calls)
 	}
+	// Review of DG4: up of an unchanged release keeps the paused worker's container and its
+	// restart policy no, so the worker would stay down after the next Docker restart.
+	if !strings.HasSuffix(strings.TrimSpace(calls), "docker update --restart always container-worker") {
+		t.Errorf("the stable worker did not get its restart policy back last:\n%s", calls)
+	}
 }
 
 // A file that pins no agent CLI version must not end the run without a word.
@@ -360,6 +368,22 @@ func TestInterruptedActivationLeavesWorkerRecoveryWithTheOperator(t *testing.T) 
 	out, calls, err := r.runWith("INTERRUPT_ACTIVATION=yes")
 	if err == nil || !strings.Contains(out, "scripts/stable.sh up old-tag") || strings.Contains(calls, "stable compose start worker") {
 		t.Fatalf("interrupted activation: %v\n%s\n%s", err, out, calls)
+	}
+	// Review of DG4: the paused worker keeps `no`, or a Docker restart would start the old worker
+	// beside a half-switched release.
+	if strings.Contains(calls, "--restart always") {
+		t.Errorf("an interrupted switch gave the paused worker its restart policy back:\n%s", calls)
+	}
+}
+
+// Review of DG4: when the worker cannot be found, cleanup says so instead of leaving it at `no`.
+func TestAWorkerPolicyThatCannotBeRestoredIsReported(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	r.state = "escalated" // the check fails after the stable worker was paused
+	out, calls, err := r.runWith("PS_AQ_FAILS=yes")
+	if err == nil || !strings.Contains(out, "give the stable worker its restart policy") {
+		t.Errorf("err = %v, out:\n%s\n%s", err, out, calls)
 	}
 }
 
@@ -700,7 +724,7 @@ func interruptJourneys(t *testing.T, sig syscall.Signal, stuck string) {
 	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(r.dir, "deploy/upgrade.sh"), "--check-only")                              //nolint:gosec // the script under test
 	cmd.Env = append(os.Environ(), "NIGHTSHIFT_STABLE_HOME="+r.bin, "PATH="+r.bin+":"+os.Getenv("PATH"), "CALLS="+r.log, "JOURNEYS_HANG=1", //nolint:forbidigo // the stand-ins first
 		stuck, "LEFT_PREVIEWS=nscheck-example-solo-9 ns-example-solo-3", "DRILL_EXIT=0", "UP_EXIT=0", "TASK_STATE=released", "NIGHTSHIFT_CHECK_POLL_SECONDS=0", "NIGHTSHIFT_CHECK_SETTLE_SECONDS=0",
-		"NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=")
+		"NIGHTSHIFT_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_DEPLOY_DIR=", "NIGHTSHIFT_CHECK_PREVIEW_SUBNET=", "NIGHTSHIFT_DRILL_PREVIEW_SUBNET=", "NIGHTSHIFT_CHECK_TENANT=", "NIGHTSHIFT_RESTART=")
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -730,7 +754,7 @@ func interruptJourneys(t *testing.T, sig syscall.Signal, stuck string) {
 		t.Errorf("exit code %d, want 130 (%v)\n%s", code, err, out.String())
 	}
 	if stuck != "" {
-		if strings.Contains(string(calls), "stable compose start worker") || !strings.Contains(out.String(), "did not stop; stop it, then: scripts/stable.sh compose start worker") {
+		if strings.Contains(string(calls), "stable compose start worker") || !strings.Contains(out.String(), "did not stop; stop it, then: scripts/stable.sh compose up -d --force-recreate worker") {
 			t.Fatalf("the stable worker must stay paused while the development stack may still run:\n%s\n%s", out.String(), calls)
 		}
 		return
@@ -785,6 +809,21 @@ func TestWithASharedSessionTheStableWorkerKeepsWorking(t *testing.T) {
 				t.Errorf("the lock volume was not created:\n%s", calls)
 			}
 		})
+	}
+}
+
+// Regression (DG3 live check, 2026-12-21): with the stable instance down the upgrade printed
+// "pause the stable worker", then failed with "cannot read the stable book". It now says so
+// before anything starts.
+func TestAStableInstanceThatIsDownStopsBeforeAnythingStarts(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	out, calls, err := r.runWith("STABLE_DOWN=yes", "--check-only")
+	if err == nil || !strings.Contains(out, "the stable instance is not running") || !strings.Contains(out, "scripts/stable.sh compose up -d") {
+		t.Fatalf("err = %v, out:\n%s", err, out)
+	}
+	if strings.Contains(out, "pause the stable worker") || strings.Contains(calls, "drill") || strings.Contains(calls, "stable compose stop worker") {
+		t.Errorf("the check started with the stable instance down:\n%s\n%s", out, calls)
 	}
 }
 

@@ -30,6 +30,8 @@ work=""
 check_config="" # the development stack's copy of deploy/config (copy_config)
 dev_started=0
 stable_paused=0
+worker_policy_off=0 # the paused stable worker has restart policy no (stop_stable_worker)
+repolicy=0          # ...and gets it back after the switch (policy_after_up)
 unverified="" # the previous tag, while a new release is not yet seen to work
 
 die() {
@@ -51,7 +53,9 @@ dev() {
   local files=(-f "$work/dev/deploy/docker-compose.yml")
   # The shared subscription lock (ADR 0036), when the checked commit has it.
   if [[ -f $work/dev/deploy/docker-compose.sublease.yml ]]; then files+=(-f "$work/dev/deploy/docker-compose.sublease.yml"); fi
-  NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
+  # unless-stopped whatever deploy/.env says: a check stack left stopped after a failure must stay
+  # down when Docker starts again, or it takes a second subscription session.
+  NIGHTSHIFT_RESTART=unless-stopped NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
     NIGHTSHIFT_PREVIEW_SUBNET=$dev_preview_subnet NIGHTSHIFT_DEPLOY_DIR=$dev_deploy_dir NIGHTSHIFT_ENV_PREFIX=$check_prefix \
     docker compose -p "$dev_project" --env-file "$repo/deploy/.env" "${files[@]}" --profile deploy "$@"
 }
@@ -133,14 +137,19 @@ cleanup() {
   fi
   if ((!stopped)); then
     if ((stable_paused)); then
-      echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose start worker" >&2
+      echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose up -d --force-recreate worker" >&2
     else
       echo "upgrade: the development stack did not stop; stop it" >&2
     fi
     stable_paused=0
   fi
   if ((stable_paused)); then
-    stable compose start worker >/dev/null 2>&1 || echo "upgrade: start the stable worker by hand: scripts/stable.sh compose start worker" >&2
+    start_stable_worker >/dev/null 2>&1 || echo "upgrade: start the stable worker by hand: scripts/stable.sh compose start worker" >&2
+  fi
+  # A worker left stopped because the development stack did not stop keeps `no` until a person
+  # recreates it; otherwise the stable worker gets its policy back.
+  if ((worker_policy_off && stopped)); then
+    worker_policy_back >/dev/null 2>&1 || echo "upgrade: give the stable worker its restart policy: scripts/stable.sh compose up -d --force-recreate worker" >&2
   fi
   if [[ -n $work ]]; then rm -rf "$work"; fi
   exit "$status"
@@ -273,6 +282,49 @@ ci_green() {
   done
 }
 
+# stable_running stops the upgrade before anything starts when the stable instance has a release
+# but its book does not answer: the check would pause a worker that is not there and fail later
+# with "cannot read the stable book" (DG3 live check, 2026-12-21). A first install has no release.
+stable_running() {
+  [[ -f $state/current ]] || return 0
+  book stable_compose "SELECT 1" >/dev/null 2>&1 ||
+    die "the stable instance is not running (its book does not answer); start it with: scripts/stable.sh compose up -d (with the profiles it runs), then run the upgrade again"
+}
+
+# The stable instance runs `restart: always`, which brings a stopped worker back when Docker starts
+# again; the paused worker gets `no` until it is woken, so a Docker restart during the check cannot
+# start a second subscription session (review of DG4).
+stop_stable_worker() {
+  local id
+  stable compose stop worker
+  id=$(stable compose ps -aq worker) || die "cannot find the stable worker"
+  if [[ -n $id ]]; then
+    worker_policy_off=1
+    docker update --restart no "$id" >/dev/null || die "cannot keep the stable worker paused"
+  fi
+}
+
+# worker_policy_back gives the stable worker its policy again. `up` of an unchanged release keeps
+# the container, and with it the `no` (review of DG4), so cleanup calls this on every path.
+worker_policy_back() {
+  local id
+  id=$(stable compose ps -aq worker) || return 1
+  if [[ -n $id ]]; then docker update --restart always "$id" >/dev/null || return 1; fi
+  worker_policy_off=0
+}
+
+# policy_after_up gives the worker paused before the switch its policy back once up returned.
+policy_after_up() {
+  ((repolicy)) || return 0
+  repolicy=0
+  worker_policy_back || echo "upgrade: give the stable worker its restart policy: scripts/stable.sh compose up -d --force-recreate worker" >&2
+}
+
+start_stable_worker() {
+  worker_policy_back || true
+  stable compose start worker
+}
+
 # A subscription allows one session at a time, so without a shared lock the stable worker rests
 # during the check.
 # A job may be claimed between the count and the stop; then the worker goes back to work.
@@ -282,10 +334,10 @@ pause_stable() {
     busy=$(book stable_compose "SELECT count(*) FROM book.jobs WHERE state IN ('queued', 'running')") || die "cannot read the stable book"
     if [[ $busy == 0 ]]; then
       stable_paused=1
-      stable compose stop worker
+      stop_stable_worker
       running=$(book stable_compose "SELECT count(*) FROM book.jobs WHERE state = 'running'") || die "cannot read the stable book"
       [[ $running == 0 ]] && return 0
-      stable compose start worker
+      start_stable_worker
       stable_paused=0
     fi
     ((waited < idle_timeout)) || die "the stable instance is still busy after ${idle_timeout}s"
@@ -538,6 +590,7 @@ restore_previous() {
     die "recovery could not be confirmed; run: scripts/stable.sh up $previous"
   fi
   unverified=""
+  policy_after_up
   die "$previous is running again; the upgrade failed (ignore the launcher's hint to go back to $candidate)"
 }
 
@@ -556,7 +609,12 @@ upgrade() {
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   unverified=$previous
   stable_paused=0 # up can change the selected tag before returning, including on interruption
+  # Likewise the paused worker keeps `no` until up returns: an interrupted switch leaves it to the
+  # operator (review of DG4). Up of an unchanged release keeps the container and its `no`.
+  repolicy=$worker_policy_off
+  worker_policy_off=0
   stable up "$tag" || restore_previous "$previous" "$tag" "$tag did not start"
+  policy_after_up
   sleep "$settle"
   # -a lists stopped services too. A one-shot (migrate, grafana-login) is meant to exit with 0; a
   # service with a restart policy is restarted after a 0 as well, so it never rests in "exited 0".
@@ -655,6 +713,7 @@ main() {
 
   role_providers
   same_versions
+  stable_running
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT
   trap interrupted INT TERM HUP

@@ -30,6 +30,7 @@ work=""
 check_config="" # the development stack's copy of deploy/config (copy_config)
 dev_started=0
 stable_paused=0
+worker_policy_off=0 # the paused stable worker has restart policy no (stop_stable_worker)
 unverified="" # the previous tag, while a new release is not yet seen to work
 
 die() {
@@ -51,7 +52,9 @@ dev() {
   local files=(-f "$work/dev/deploy/docker-compose.yml")
   # The shared subscription lock (ADR 0036), when the checked commit has it.
   if [[ -f $work/dev/deploy/docker-compose.sublease.yml ]]; then files+=(-f "$work/dev/deploy/docker-compose.sublease.yml"); fi
-  NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
+  # unless-stopped whatever deploy/.env says: a check stack left stopped after a failure must stay
+  # down when Docker starts again, or it takes a second subscription session.
+  NIGHTSHIFT_RESTART=unless-stopped NIGHTSHIFT_CONFIG=${check_config:-$repo/deploy/config} NIGHTSHIFT_OFFSITE=$repo/deploy/offsite NIGHTSHIFT_OTLP="" NIGHTSHIFT_TELEMETRY=0 \
     NIGHTSHIFT_PREVIEW_SUBNET=$dev_preview_subnet NIGHTSHIFT_DEPLOY_DIR=$dev_deploy_dir NIGHTSHIFT_ENV_PREFIX=$check_prefix \
     docker compose -p "$dev_project" --env-file "$repo/deploy/.env" "${files[@]}" --profile deploy "$@"
 }
@@ -133,7 +136,7 @@ cleanup() {
   fi
   if ((!stopped)); then
     if ((stable_paused)); then
-      echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose start worker" >&2
+      echo "upgrade: the development stack did not stop; stop it, then: scripts/stable.sh compose up -d --force-recreate worker" >&2
     else
       echo "upgrade: the development stack did not stop; stop it" >&2
     fi
@@ -141,6 +144,11 @@ cleanup() {
   fi
   if ((stable_paused)); then
     start_stable_worker >/dev/null 2>&1 || echo "upgrade: start the stable worker by hand: scripts/stable.sh compose start worker" >&2
+  fi
+  # A worker left stopped because the development stack did not stop keeps `no` until a person
+  # recreates it; otherwise the stable worker gets its policy back.
+  if ((worker_policy_off && stopped)); then
+    worker_policy_back >/dev/null 2>&1 || echo "upgrade: give the stable worker its restart policy: scripts/stable.sh compose up -d --force-recreate worker" >&2
   fi
   if [[ -n $work ]]; then rm -rf "$work"; fi
   exit "$status"
@@ -284,17 +292,27 @@ stable_running() {
 
 # The stable instance runs `restart: always`, which brings a stopped worker back when Docker starts
 # again; the paused worker gets `no` until it is woken, so a Docker restart during the check cannot
-# start a second subscription session (review of DG4). The next release's `up` sets it again too.
+# start a second subscription session (review of DG4).
 stop_stable_worker() {
   local id
   stable compose stop worker
   id=$(stable compose ps -aq worker) || die "cannot find the stable worker"
-  if [[ -n $id ]]; then docker update --restart no "$id" >/dev/null || die "cannot keep the stable worker paused"; fi
+  if [[ -n $id ]]; then
+    worker_policy_off=1
+    docker update --restart no "$id" >/dev/null || die "cannot keep the stable worker paused"
+  fi
+}
+
+# worker_policy_back gives the stable worker its policy again. `up` of an unchanged release keeps
+# the container, and with it the `no` (review of DG4), so cleanup calls this on every path.
+worker_policy_back() {
+  local id
+  if id=$(stable compose ps -aq worker) && [[ -n $id ]]; then docker update --restart always "$id" >/dev/null || return 1; fi
+  worker_policy_off=0
 }
 
 start_stable_worker() {
-  local id
-  if id=$(stable compose ps -aq worker) && [[ -n $id ]]; then docker update --restart always "$id" >/dev/null; fi
+  worker_policy_back || true
   stable compose start worker
 }
 

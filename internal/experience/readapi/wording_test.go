@@ -34,6 +34,12 @@ func TestNoDoorIDs(t *testing.T) {
 	if got := noDoorIDs("approved by mcp-remote:U0CLF4YV0VB at 9"); got != "approved by owner (door) at 9" {
 		t.Errorf("got %q", got)
 	}
+	// Review of #693: the bare door names in a card's prose are words, not ids.
+	for _, words := range []string{"fix mcp-remote door auth", "the mcp-local-proxy", "mcp-remote: down"} {
+		if got := noDoorIDs(words); got != words {
+			t.Errorf("noDoorIDs(%q) = %q, want it unchanged", words, got)
+		}
+	}
 }
 
 func TestOutcomeSaysWhyATaskStopped(t *testing.T) {

@@ -652,3 +652,33 @@ func forbidWorkerSideOnUI(t *testing.T, c compose) {
 		}
 	}
 }
+
+// TestServicesComeBackAfterDockerRestarts: Docker Desktop's quit counts as a stop, so a service
+// with `unless-stopped` stays down when Docker starts again, and the stable instance missed a
+// morning digest that way (DG3 live check, 2026-12-21). Every service is `always`, but a one-shot
+// that is meant to exit, which is "no".
+func TestServicesComeBackAfterDockerRestarts(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Services map[string]struct {
+			Restart string `yaml:"restart"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	oneShots := []string{"migrate", "grafana-login"}
+	for name, s := range c.Services {
+		want := "always"
+		if slices.Contains(oneShots, name) {
+			want = "no"
+		}
+		if s.Restart != want {
+			t.Errorf("service %s has restart %q, want %q", name, s.Restart, want)
+		}
+	}
+}

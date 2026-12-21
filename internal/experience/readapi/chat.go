@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -230,7 +231,12 @@ func (b *Book) ownerEntries(events []bookdb.BookEvent) ([]ChatEntry, time.Time) 
 		if json.Unmarshal(e.Payload, &p) != nil || p.Text == "" {
 			continue
 		}
-		out = append(out, ChatEntry{At: e.CreatedAt.Time, Who: "owner", Text: b.Mask.String(p.Text), Source: p.Source, Key: "e" + strconv.FormatInt(e.ID, 10)})
+		text := p.Text
+		if strings.HasPrefix(e.Actor, "chat:") {
+			// The chat app delivers the owner's words with its markup escaped (`&amp;`, `&lt;`).
+			text = chatapi.Unescape(text)
+		}
+		out = append(out, ChatEntry{At: e.CreatedAt.Time, Who: "owner", Text: b.Mask.String(text), Source: p.Source, Key: "e" + strconv.FormatInt(e.ID, 10)})
 		last = e.CreatedAt.Time
 	}
 	return out, last

@@ -9,4 +9,4 @@ Plan: DG3 in `docs/plan/mvp-followups/README.md`; source: the DG2 live check of 
 Expect: step 2 says "nothing idle (N pull requests on hold)" in the head line, where N is the number of open pull requests labeled `parked` or `on-hold` idle for 24 hours or more. Step 3 shows `&`, `<` and `>` as typed, never `&amp;`, `&lt;` or `&gt;`, and no `mcp-remote:` or `mcp-local:` id.
 
 Where: stack
-Status: pending
+Status: failed 2026-12-21, `~/nightshift-evals/2026-12-21/` on the Mac (held count, factory cards and door ids pass; the owner's own Slack words in task threads still show `&amp;` and `&lt;`), fix: DG4

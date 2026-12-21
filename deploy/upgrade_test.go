@@ -45,7 +45,7 @@ func newUpgradeRepo(t *testing.T) *upgradeRepo {
 echo "stable $*" >>"$CALLS"
 case "$*" in
 current) cat "$NIGHTSHIFT_STABLE_HOME/current" ;;
-*psql*) echo 0 ;;
+*psql*) [ -z "$STABLE_DOWN" ] || exit 1; echo 0 ;;
 "compose ps -q nightshift"|"compose ps -q worker") echo "container-$4" ;;
 *" ps "*) [ "$SETTLE_READ_ERROR" != services ] || exit 1; printf '%s\n' "${SERVICES:-migrate exited 0}" ;;
 "compose logs "*) [ "$SETTLE_READ_ERROR" != logs ] || exit 1; printf '%s\n' "$CANDIDATE_LOGS" ;;
@@ -785,6 +785,21 @@ func TestWithASharedSessionTheStableWorkerKeepsWorking(t *testing.T) {
 				t.Errorf("the lock volume was not created:\n%s", calls)
 			}
 		})
+	}
+}
+
+// Regression (DG3 live check, 2026-12-21): with the stable instance down the upgrade printed
+// "pause the stable worker", then failed with "cannot read the stable book". It now says so
+// before anything starts.
+func TestAStableInstanceThatIsDownStopsBeforeAnythingStarts(t *testing.T) {
+	t.Parallel()
+	r := newUpgradeRepo(t)
+	out, calls, err := r.runWith("STABLE_DOWN=yes", "--check-only")
+	if err == nil || !strings.Contains(out, "the stable instance is not running") || !strings.Contains(out, "scripts/stable.sh compose up -d") {
+		t.Fatalf("err = %v, out:\n%s", err, out)
+	}
+	if strings.Contains(out, "pause the stable worker") || strings.Contains(calls, "drill") || strings.Contains(calls, "stable compose stop worker") {
+		t.Errorf("the check started with the stable instance down:\n%s\n%s", out, calls)
 	}
 }
 

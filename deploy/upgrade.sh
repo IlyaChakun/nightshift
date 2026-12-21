@@ -273,6 +273,15 @@ ci_green() {
   done
 }
 
+# stable_running stops the upgrade before anything starts when the stable instance has a release
+# but its book does not answer: the check would pause a worker that is not there and fail later
+# with "cannot read the stable book" (DG3 live check, 2026-12-21). A first install has no release.
+stable_running() {
+  [[ -f $state/current ]] || return 0
+  book stable_compose "SELECT 1" >/dev/null 2>&1 ||
+    die "the stable instance is not running (its book does not answer); start it with: scripts/stable.sh compose up -d (with the profiles it runs), then run the upgrade again"
+}
+
 # A subscription allows one session at a time, so without a shared lock the stable worker rests
 # during the check.
 # A job may be claimed between the count and the stop; then the worker goes back to work.
@@ -655,6 +664,7 @@ main() {
 
   role_providers
   same_versions
+  stable_running
   work=$(mktemp -d "${TMPDIR:-/tmp}/nightshift-upgrade.XXXXXX")
   trap cleanup EXIT
   trap interrupted INT TERM HUP

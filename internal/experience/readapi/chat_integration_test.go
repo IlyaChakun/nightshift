@@ -36,9 +36,9 @@ func TestBookReadsChatThreadsInOrderAndMasked(t *testing.T) {
 		args []any
 	}{
 		{`INSERT INTO book.events (tenant, task_id, kind, actor, payload, created_at) VALUES
-		('example-solo', $1, 'task_created', 'web:U0PERSON1', '{"text":"Add a page","source":"web"}', now() - interval '50 minutes'),
+		('example-solo', $1, 'task_created', 'web:U0PERSON1', '{"text":"Add a page &amp; more","source":"web"}', now() - interval '50 minutes'),
 		('example-solo', $1, 'lead.reply', 'lead', '{"text":"not shown: the card carries it"}', now() - interval '40 minutes'),
-		('example-solo', $1, 'owner_message', 'chat:U0PERSON1', jsonb_build_object('text', 'my key ' || $3::text, 'source', 'chat'), now() - interval '30 minutes'),
+		('example-solo', $1, 'owner_message', 'chat:U0PERSON1', jsonb_build_object('text', 'my key ' || $3::text || ' cd web &amp;&amp; x &lt;= 0', 'source', 'chat'), now() - interval '30 minutes'),
 		('example-solo', $2, 'task_created', 'cli:U0PERSON1', '{"text":"Older","source":"cli"}', now() - interval '3 hours')`, []any{task.ID, older.ID, leak}},
 		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status, created_at) VALUES
 		('example-solo', $1, 'chat', '{"kind":"question","version":1,"text":"Which page?","buttons":[{"action":"approve","label":"Approve"}]}', 'k1', 'sent', now() - interval '40 minutes'),
@@ -74,7 +74,9 @@ func TestBookReadsChatThreadsInOrderAndMasked(t *testing.T) {
 		got = append(got, line)
 		all.WriteString(line + "\n")
 	}
-	want := []string{"owner: Add a page", "lead: Which page? [decided]", "owner: my key [masked]", "lead: Spec ready [waits]", "factory: Status: spec"}
+	// DG3 live check (2026-12-21): the chat app's escaping is undone; text from another door is
+	// shown as typed, "&amp;" included.
+	want := []string{"owner: Add a page &amp; more", "lead: Which page? [decided]", "owner: my key [masked] cd web && x <= 0", "lead: Spec ready [waits]", "factory: Status: spec"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("thread:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}

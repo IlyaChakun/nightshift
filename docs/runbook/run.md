@@ -22,8 +22,8 @@ Start, stop and operate one instance: the conductor, chat without Slack, the rem
    `docker compose ps` shows `nightshift` as healthy.
 
 Stop with `docker compose stop` (state stays in the `pgdata` volume) or `down`. Never
-`down -v`: it deletes the book and the dumps. Every service is `restart: always`, so it comes back
-when Docker starts again, after a stop too; only `down` keeps it off.
+`down -v`: it deletes the book and the dumps. A stopped service stays down when Docker starts
+again (`unless-stopped`); the stable instance comes back ([stable.md](stable.md)).
 
 ## The conductor
 

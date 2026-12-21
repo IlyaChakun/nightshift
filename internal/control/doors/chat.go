@@ -128,8 +128,10 @@ func (in *Inbox) taskFor(ctx context.Context, q *bookdb.Queries, t config.Tenant
 	if len(t.Repos) == 0 {
 		return task, "", fmt.Errorf("inbox: tenant %s has no repos", t.Name)
 	}
+	// The chat app escapes its markup; a title is plain text, as from every other door, and each
+	// card escapes it again (DG4 review: web Chat showed "cd web &amp;&amp; npm ci").
 	task, err = q.CreateTask(ctx, bookdb.CreateTaskParams{
-		Tenant: t.Name, Repo: config.RepoName(t.Repos[0]), Title: chatapi.Title(in.Outbox.Mask.String(ev.Text)), ThreadRef: ref,
+		Tenant: t.Name, Repo: config.RepoName(t.Repos[0]), Title: chatapi.Title(in.Outbox.Mask.String(chatapi.Unescape(ev.Text))), ThreadRef: ref,
 	})
 	if err != nil {
 		return task, "", fmt.Errorf("inbox: create task: %w", err)

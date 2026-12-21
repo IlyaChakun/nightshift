@@ -46,7 +46,7 @@ echo "stable $*" >>"$CALLS"
 case "$*" in
 current) cat "$NIGHTSHIFT_STABLE_HOME/current" ;;
 *psql*) [ -z "$STABLE_DOWN" ] || exit 1; echo 0 ;;
-"compose ps -q nightshift"|"compose ps -q worker") echo "container-$4" ;;
+"compose ps -q nightshift"|"compose ps -q worker"|"compose ps -aq worker") echo "container-$4" ;;
 *" ps "*) [ "$SETTLE_READ_ERROR" != services ] || exit 1; printf '%s\n' "${SERVICES:-migrate exited 0}" ;;
 "compose logs "*) [ "$SETTLE_READ_ERROR" != logs ] || exit 1; printf '%s\n' "$CANDIDATE_LOGS" ;;
 "ui "*) echo "$2" >"$NIGHTSHIFT_STABLE_HOME/ui" ;;
@@ -147,7 +147,9 @@ func TestUpgradeChecksOnlyAndChangesNothing(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	// The test repository pins no tools, so there is no tool install.
-	for _, want := range []string{"drill", "stable compose stop worker", "restore-test.sh", "offsite.sh", "modcache", "stable compose start worker"} {
+	// The paused worker gets no restart policy, so a Docker restart during the check cannot start
+	// a second subscription session (review of DG4), and gets it back when it is woken.
+	for _, want := range []string{"drill", "stable compose stop worker", "docker update --restart no container-worker", "restore-test.sh", "offsite.sh", "modcache", "docker update --restart always container-worker", "stable compose start worker"} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("no call with %q:\n%s", want, calls)
 		}

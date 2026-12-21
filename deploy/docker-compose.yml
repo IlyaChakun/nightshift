@@ -1,7 +1,9 @@
 # The book, nightshift, the worker behind an egress proxy, and backups (design sections 3
 # and 22). The obs profile comes with phase 2 item 9. Start: docker compose up -d.
-# Every long-running service is `restart: always`: Docker Desktop's quit counts as a stop, so
-# `unless-stopped` left the stable instance down after Docker came back (DG3 live check, 2026-12-21).
+# Long-running services restart by NIGHTSHIFT_RESTART: scripts/stable.sh sets `always` for the
+# stable instance, because Docker Desktop's quit counts as a stop and `unless-stopped` left it down
+# after Docker came back (DG3 live check, 2026-12-21). Other stacks keep `unless-stopped`, so a
+# stack the scripts stopped on purpose stays down.
 x-hardened: &hardened
   read_only: true
   cap_drop: [ALL]
@@ -20,7 +22,7 @@ services:
       - ./postgres/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
     networks: [core]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-d", "book"], interval: 5s }
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   migrate:                                  # one shot as the schema owner; serve never holds this secret
     build: { context: .., target: nightshift, args: { VERSION: "${NIGHTSHIFT_VERSION:-dev}" } }
@@ -53,7 +55,7 @@ services:
       migrate: { condition: service_completed_successfully }
     healthcheck: { test: ["CMD", "nightshift", "status", "--health"], interval: 15s }
     stop_grace_period: 40s                  # serve waits up to 30s for running jobs
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   backup:                                   # pg_dump hourly, restore test weekly (busybox crond)
     image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
@@ -64,7 +66,7 @@ services:
       - ./backup:/etc/backup:ro
     networks: [core]
     depends_on: { postgres: { condition: service_healthy } }
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   worker:                                   # one job at a time; parallelism = replicas; no Postgres access
     build:
@@ -109,7 +111,7 @@ services:
     deploy: { replicas: 1, resources: { limits: { cpus: "4", memory: 8g, pids: 2048 } } }
     depends_on: [nightshift, egress, egress-preview, modcache, toolchain]
     stop_grace_period: 60s                  # agent stop 6s, git 10s, cleanup, then 30s to deliver the result
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   egress:                                   # Smokescreen: the only way out for the worker, by allowlist
     build: { context: .., target: egress }
@@ -122,7 +124,7 @@ services:
       - ./egress-acl.yaml:/etc/smokescreen/acl.yaml:ro
       - ./egress-config.yaml:/etc/smokescreen/config.yaml:ro
     networks: [jobs, internet]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   egress-preview:                           # Smokescreen for previews only: names under .preview.internal, in the preview subnet; no internet network
     build: { context: .., target: egress }
@@ -135,7 +137,7 @@ services:
       - ./egress-preview-acl.yaml:/etc/smokescreen/acl.yaml:ro
       - ./egress-config.yaml:/etc/smokescreen/config.yaml:ro
     networks: [jobs, preview]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   modcache:                                 # Athens: Go modules for the worker; the only container that reaches proxy.golang.org and storage.googleapis.com
     image: gomods/athens:v0.20.0@sha256:3620ce7230c723bdeac51f112541a659bf44923416b02f69cabf981fd9c0324a
@@ -148,7 +150,7 @@ services:
       ATHENS_GO_BINARY_ENV_VARS: "GOPROXY=https://proxy.golang.org"   # modules come from the public proxy, never from a version control host
     volumes: ["modcache:/var/lib/athens"]
     networks: [jobs, internet]              # the worker reaches only this port; the internet side is this service's own
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   toolchain:                                # installs the toolchain a project pins, before the agent starts (ADR 0010); the worker calls it, the agent has no way to the tool hosts
     build: { context: .., target: worker }
@@ -169,7 +171,7 @@ services:
       GOPROXY: "http://modcache:3000"       # Go tools come from the cache service, as the worker's modules do
     networks: [jobs, install]               # the worker reaches it on jobs; its way out is the install allowlist, not the worker's
     depends_on: [egress-install, modcache]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   egress-install:                           # Smokescreen with the tool hosts; only the toolchain service reaches it, the worker is not on the install network
     build: { context: .., target: egress }
@@ -182,7 +184,7 @@ services:
       - ./egress-install-acl.yaml:/etc/smokescreen/acl.yaml:ro
       - ./egress-config.yaml:/etc/smokescreen/config.yaml:ro
     networks: [install, internet]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   deployer:                                 # brings previews and releases up on the Docker engine (design section 17); the only service with the socket
     profiles: [deploy]
@@ -203,7 +205,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - "${NIGHTSHIFT_DEPLOY_DIR:-/tmp/nightshift-deploy}:${NIGHTSHIFT_DEPLOY_DIR:-/tmp/nightshift-deploy}"   # the same path on the host, because the engine mounts a checkout from there
     networks: [deploy]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   tunnel:                                   # tunnel profile: the remote MCP door through ngrok (decision 17); no port opens
     image: ngrok/ngrok:3.39.13-alpine@sha256:a51a7637a70be573615b01852af0419c4ab9dc857601b3d61ea2a082be3ec0d3
@@ -223,7 +225,7 @@ services:
       NIGHTSHIFT_TUNNEL_RETRY: "${NIGHTSHIFT_TUNNEL_RETRY:-30}"   # first wait when the domain is online elsewhere; doubles to 1 h
       NIGHTSHIFT_MCP_UPSTREAM: "${NIGHTSHIFT_MCP_UPSTREAM:-nightshift-door:8765}"   # the port of the tenants' mcp.remote.listen
     depends_on: [nightshift]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   ui:                                       # ui profile: the read-only web UI on 127.0.0.1:3100 (ADR 0035)
     build: { context: .., target: ui }
@@ -234,7 +236,7 @@ services:
     ports: ["127.0.0.1:3100:8080"]          # from the local machine only
     networks: [readapi, ui]                 # ui, because a port cannot be published from an internal network; the proxy forwards only GET and HEAD to nightshift
     depends_on: [nightshift]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   grafana-login:                            # obs profile: one shot that gives grafana_ro its login
     build: { context: .., target: nightshift, args: { VERSION: "${NIGHTSHIFT_VERSION:-dev}" } }
@@ -265,7 +267,7 @@ services:
       - ./grafana/dashboards:/etc/grafana-nightshift/dashboards:ro
       - ./grafana/start.sh:/etc/grafana-nightshift/start.sh:ro
     networks: [core, jobs, grafana]         # grafana, because a port cannot be published from an internal network
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   offsite:                                  # restic copy of the dumps, daily, encrypted
     image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
@@ -276,7 +278,7 @@ services:
       - ./backup:/etc/backup:ro
       - "${NIGHTSHIFT_OFFSITE:-./offsite}:/offsite"   # a second disk; or point the repository at cloud storage
     networks: [internet]
-    restart: always
+    restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
 networks:
   core: { internal: true }                  # Postgres and nightshift

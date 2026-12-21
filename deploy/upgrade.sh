@@ -140,7 +140,7 @@ cleanup() {
     stable_paused=0
   fi
   if ((stable_paused)); then
-    stable compose start worker >/dev/null 2>&1 || echo "upgrade: start the stable worker by hand: scripts/stable.sh compose start worker" >&2
+    start_stable_worker >/dev/null 2>&1 || echo "upgrade: start the stable worker by hand: scripts/stable.sh compose start worker" >&2
   fi
   if [[ -n $work ]]; then rm -rf "$work"; fi
   exit "$status"
@@ -282,6 +282,22 @@ stable_running() {
     die "the stable instance is not running (its book does not answer); start it with: scripts/stable.sh compose up -d (with the profiles it runs), then run the upgrade again"
 }
 
+# The stable instance runs `restart: always`, which brings a stopped worker back when Docker starts
+# again; the paused worker gets `no` until it is woken, so a Docker restart during the check cannot
+# start a second subscription session (review of DG4). The next release's `up` sets it again too.
+stop_stable_worker() {
+  local id
+  stable compose stop worker
+  id=$(stable compose ps -aq worker) || die "cannot find the stable worker"
+  if [[ -n $id ]]; then docker update --restart no "$id" >/dev/null || die "cannot keep the stable worker paused"; fi
+}
+
+start_stable_worker() {
+  local id
+  if id=$(stable compose ps -aq worker) && [[ -n $id ]]; then docker update --restart always "$id" >/dev/null; fi
+  stable compose start worker
+}
+
 # A subscription allows one session at a time, so without a shared lock the stable worker rests
 # during the check.
 # A job may be claimed between the count and the stop; then the worker goes back to work.
@@ -291,10 +307,10 @@ pause_stable() {
     busy=$(book stable_compose "SELECT count(*) FROM book.jobs WHERE state IN ('queued', 'running')") || die "cannot read the stable book"
     if [[ $busy == 0 ]]; then
       stable_paused=1
-      stable compose stop worker
+      stop_stable_worker
       running=$(book stable_compose "SELECT count(*) FROM book.jobs WHERE state = 'running'") || die "cannot read the stable book"
       [[ $running == 0 ]] && return 0
-      stable compose start worker
+      start_stable_worker
       stable_paused=0
     fi
     ((waited < idle_timeout)) || die "the stable instance is still busy after ${idle_timeout}s"

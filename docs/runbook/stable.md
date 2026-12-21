@@ -93,6 +93,10 @@ scripts/stable.sh compose logs --tail 100 nightshift worker
 scripts/stable.sh compose stop        # start again with: scripts/stable.sh compose start
 ```
 
+The stable instance runs `restart: always`: it comes back when Docker Desktop starts again, after
+a `stop` too. To keep it off across a Docker restart, use `scripts/stable.sh compose down` (the
+book stays in its volume); `scripts/stable.sh up <tag>` starts it again.
+
 Never run plain `docker compose` inside a release directory: without the project name it
 would replace the development stack.
 

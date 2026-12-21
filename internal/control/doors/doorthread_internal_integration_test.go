@@ -84,3 +84,20 @@ func cardsKeyed(t *testing.T, pool *pgxpool.Pool, id int64, like string) []chata
 	}
 	return cards
 }
+
+// DG4 review (2026-12-21): a task started in chat kept the chat app's escaping in its title, so
+// web Chat listed it as "cd web &amp;&amp; npm ci". The title is plain text, as from every door.
+func TestATaskFromChatHasAPlainTitle(t *testing.T) {
+	pool := pgtest.Start(t).ServicePool(t)
+	ctx := t.Context()
+	in := &Inbox{Pool: pool, Outbox: &outbox.Outbox{Pool: pool, Mask: mask.NewMasker()}}
+	tenant := config.Tenant{Name: "example-solo", Repos: []string{"github.com/example-owner/example-solo"}}
+	ev := chatapi.ChatEvent{Kind: chatapi.ChatMessage, User: "U1", Text: "cd web &amp;&amp; npm ci &lt;fast&gt;", Thread: chatapi.MessageRef{Channel: "C1", ID: "7.0"}}
+	task, kind, err := in.taskFor(ctx, bookdb.New(pool), tenant, ev)
+	if err != nil || kind != "task_created" {
+		t.Fatalf("taskFor: %v, %q", err, kind)
+	}
+	if task.Title != "cd web && npm ci <fast>" {
+		t.Errorf("title %q, want the chat escaping undone", task.Title)
+	}
+}

@@ -18,8 +18,9 @@ var payloadStart = regexp.MustCompile(`^([a-z][a-z0-9_.]*) [{\[]`)
 // sayingOf finds the first sentence-like field of a raw payload, even one cut short by the clip.
 var sayingOf = regexp.MustCompile(`"(?:text|note|reason|why)":\s*"((?:[^"\\]|\\.)*)`)
 
-// doorActor is an actor id of a person who used a door; no screen shows it.
-var doorActor = regexp.MustCompile(`\b(?:mcp-remote|mcp-local)[:\w-]*`)
+// doorActor is an actor id of a person who used a door (source, colon, user id); no screen shows
+// it. The bare door names stay: card text speaks of them as words.
+var doorActor = regexp.MustCompile(`\bmcp-(?:remote|local):[\w-]+`)
 
 // tidy words one timeline or activity line for a reader. It reports false for lines that only
 // describe a worker's inner steps (setup, turns, checks) or the context handed to a job: they

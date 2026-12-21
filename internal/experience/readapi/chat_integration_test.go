@@ -111,11 +111,11 @@ func TestBookChatTenantMessagesAndProductionCard(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', NULL, 'chat', jsonb_build_object('kind', 'blocker_or_summary', 'text', 'Morning digest ' || $1::text), 'd1', 'sent')`, []any{leak}},
+		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', NULL, 'chat', jsonb_build_object('kind', 'blocker_or_summary', 'text', 'Morning digest ' || $1::text || ' R&amp;D &lt;x&gt; by mcp-remote:U0PERSON1'), 'd1', 'sent')`, []any{leak}},
 		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-team', NULL, 'chat', '{"kind":"blocker_or_summary","text":"Other tenant"}', 'd2', 'sent')`, nil},
 		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', NULL, 'chat', '{"kind":"blocker_or_summary","slot":"status","text":"a status line"}', 'd3', 'sent')`, nil},
 		{`UPDATE book.tasks SET state = 'released' WHERE id = $1`, []any{task.ID}},
-		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', $1, 'chat', jsonb_build_object('kind', 'decision_needed', 'version', $2::int, 'text', 'Before prod', 'buttons', '[{"action":"promote","label":"Promote"},{"action":"hold","label":"Hold"}]'::jsonb), 'p1', 'sent')`, []any{task.ID, prod.ID}},
+		{`INSERT INTO book.outbox (tenant, task_id, target, payload, idempotency_key, status) VALUES ('example-solo', $1, 'chat', jsonb_build_object('kind', 'decision_needed', 'version', $2::int, 'text', 'Before prod: #7 A &amp; B', 'buttons', '[{"action":"promote","label":"Promote"},{"action":"hold","label":"Hold"}]'::jsonb), 'p1', 'sent')`, []any{task.ID, prod.ID}},
 	} {
 		if _, err := svc.Exec(ctx, st.sql, st.args...); err != nil {
 			t.Fatal(err)
@@ -127,8 +127,9 @@ func TestBookChatTenantMessagesAndProductionCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ch.Messages) != 1 || ch.Messages[0].Text != "Morning digest [masked]" {
-		t.Errorf("tenant messages %+v, want the digest once, masked", ch.Messages)
+	if len(ch.Messages) != 1 || ch.Messages[0].Text != "Morning digest [masked] R&D <x> by owner (door)" {
+		// Review of #692: the browser showed the chat escaping ("&amp;") and raw door actor ids.
+		t.Errorf("tenant messages %+v, want the digest once, masked, unescaped, without door ids", ch.Messages)
 	}
 	if len(ch.Threads) != 1 || !ch.Threads[0].Waiting {
 		t.Errorf("threads %+v, want the released task waiting on its promotion", ch.Threads)
@@ -136,6 +137,9 @@ func TestBookChatTenantMessagesAndProductionCard(t *testing.T) {
 	v, err := b.ChatThread(ctx, "example-solo", task.ID, time.Time{})
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].Card == nil {
 		t.Fatalf("thread %+v, %v", v.Entries, err)
+	}
+	if v.Entries[0].Text != "Before prod: #7 A & B" {
+		t.Errorf("card text %q, want the chat escaping undone", v.Entries[0].Text)
 	}
 	if c := v.Entries[0].Card; !c.Waiting || !c.Production {
 		t.Errorf("the prod promotion card %+v, want waiting and production", c)

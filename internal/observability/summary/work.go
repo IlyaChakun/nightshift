@@ -323,6 +323,10 @@ func (h *Health) verdict() string {
 	if bad := h.problems(); len(bad) > 0 {
 		return "Look at: " + strings.Join(bad, ", ") + "."
 	}
+	if h.PRsErr == nil && h.Held > 0 {
+		// The health part is left out on a healthy day, so the held count is said here or nowhere.
+		return fmt.Sprintf("Main is green, no open alerts, nothing idle (%d pull request%s on hold).", h.Held, plural(int64(h.Held), "s", ""))
+	}
 	return "Main is green, no open alerts, nothing idle."
 }
 

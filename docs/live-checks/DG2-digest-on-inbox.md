@@ -9,4 +9,4 @@ Plan: DG2 in `docs/plan/mvp-followups/README.md`; source: the retro of 2026-12-1
 Expect: step 2 shows a digest dated today, once per tenant; step 3 lists no pull request labeled `parked` or `on-hold` and counts them as "on hold not listed". No welcome note appears for an inbox tenant.
 
 Where: stack
-Status: passed 2026-12-21, `~/nightshift-evals/2026-12-21/` on the Mac (digest for all three tenants; held pull requests counted, by DG3); failed before on 2026-12-20, `~/nightshift-evals/2026-12-20/`, fix: DG3
+Status: passed 2026-12-21, `~/nightshift-evals/2026-12-21/` on the Mac (digest for all three tenants; held pull requests counted, by DG3); failed before on 2026-12-20, `~/nightshift-evals/2026-12-20/`, fix: DG3. The scheduled digest of 2026-12-22 also went out for all three tenants at 09:00 of their own time zone (a75cfae, `book.outbox` rows 827–829)

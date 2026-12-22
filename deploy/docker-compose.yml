@@ -12,7 +12,9 @@ x-hardened: &hardened
 
 services:
   postgres:                                 # pgvector for optional embeddings (design section 13); Debian, uid 999
-    image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    # The tag names the pgvector version and the Debian release: a new Debian has a new glibc, which
+    # changes text order under the existing indexes (docs/plan/mvp-followups/U2-pgvector-and-debian-upgrade.md).
+    image: pgvector/pgvector:0.8.7-pg18-bookworm@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
     environment:
       POSTGRES_DB: book
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin

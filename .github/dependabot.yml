@@ -33,9 +33,6 @@ updates:
       # The server and its backup client move to a new major version together, with a dump and
       # restore step: docs/plan/mvp-followups/U1-postgres-major-upgrade.md.
       - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
-      # A pgvector major version needs ALTER EXTENSION on every existing database:
-      # docs/plan/mvp-followups/U2-pgvector-and-debian-upgrade.md.
-      - { dependency-name: pgvector/pgvector, update-types: ["version-update:semver-major"] }
   - package-ecosystem: npm
     directory: /ui
     schedule: { interval: weekly }

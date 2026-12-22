@@ -208,7 +208,7 @@ services:
     restart: "${NIGHTSHIFT_RESTART:-unless-stopped}"
 
   tunnel:                                   # tunnel profile: the remote MCP door through ngrok (decision 17); no port opens
-    image: ngrok/ngrok:3.39.13-alpine@sha256:a51a7637a70be573615b01852af0419c4ab9dc857601b3d61ea2a082be3ec0d3
+    image: ngrok/ngrok:3.39.14-alpine@sha256:32778e2ef3e47d07dbc649c47aff1bac9601f6208feeb6aefaf8824f1c502ee0
     profiles: [tunnel]
     networks: [door, internet]              # door: only nightshift's remote door; internet: the ngrok service (decision 17)
     read_only: true
@@ -249,7 +249,7 @@ services:
     restart: "no"
 
   lgtm:                                     # obs profile: Grafana, Loki, Tempo and Prometheus in one container
-    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
+    image: grafana/otel-lgtm:0.43.0@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
     profiles: [obs]
     environment:
       GF_ANALYTICS_REPORTING_ENABLED: "false"

@@ -12,7 +12,7 @@ x-hardened: &hardened
 
 services:
   postgres:                                 # pgvector for optional embeddings (design section 13); Debian, uid 999
-    image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    image: pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
     environment:
       POSTGRES_DB: book
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin

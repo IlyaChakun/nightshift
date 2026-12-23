@@ -8,7 +8,7 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 
 - Last done: U3 (the image updates of 2026-12-22, passed live that day; it found U4); DG4 (web Chat shows the owner's Slack words as typed, the stable instance is `restart: always`, an upgrade stops at once when stable is down) and DG3, both passed live on 2026-12-21; DG2 ticked on the DG3 run; X1 and X2 (a liveness property of the conductor under outside events, and seeded faults in the twins; neither found a stuck task or a repeated side effect); K1 before them.
 - Next: run the pending live checks of the built items (N9–N27, A0x, P5a–P8), then the unbuilt ones by need of a tenant.
-- Open: U4 (an upgrade leaves the tunnel on its old image); P3 waits for its first tenant; M4 needs an ADR.
+- Open: U4 live check; P3 waits for its first tenant; M4 needs an ADR.
 
 ## From Phase 3 — Builder, checks, gates
 
@@ -60,5 +60,5 @@ Done when: every item below is ticked, or moved to a phase or stream that owns i
 - [x] DG4. `fix(deploy): owner's Slack words as typed, stable back after Docker restarts` — web Chat undoes the chat app's escaping in the owner's own lines, the stable instance runs `restart: always` (`NIGHTSHIFT_RESTART` set by `scripts/stable.sh`; other stacks keep `unless-stopped`; the worker the upgrade pauses gets `no` until it is woken), and `deploy/upgrade.sh` stops before anything starts when the stable book does not answer (DG3 live check); T1, T3, T6. Built; [live check](../../live-checks/DG4-owner-text-restart-and-stable-down.md) passed 2026-12-21
 - [ ] DG5. `fix(chat): plain task titles, escaped in every card` — a task started in chat keeps the chat app's escaping in its title, so web Chat lists "cd web &amp;&amp; npm ci"; storing it plain needs `chatapi.Escape` first at every card that names a title (`escalation.go`, `evidencecard.go`, `lead.go` duplicate line, status titles), or a title would ping a channel (review of DG4); T3
 - [x] U3. `chore(deps)`: the tunnel, Grafana and UI updates of 2026-12-22 and the exact Postgres image tag; CI starts neither profile. Built; [live check](../../live-checks/U3-image-updates-2026-12-22.md) passed 2026-12-22
-- [ ] U4. `fix(deploy): an upgrade recreates a running tunnel` — `scripts/stable.sh up` starts the `obs` and `deploy` profiles and the upgrade handles the UI, but nothing recreates `tunnel`, so a new ngrok image does not reach a running instance (U3 live check). Until then, after an upgrade: `scripts/stable.sh compose --profile tunnel up -d --no-deps tunnel`; T6
+- [x] U4. `fix(deploy): an upgrade recreates a running tunnel` — `scripts/stable.sh up` recreates a `tunnel` that ran before the switch, so a new ngrok image reaches a running instance (U3 live check); T6. Merged; [live check](../../live-checks/U4-upgrade-recreates-tunnel.md) pending
 - [ ] EV1. [The evidence card shows the screenshots](evidence-images-in-chat.md)

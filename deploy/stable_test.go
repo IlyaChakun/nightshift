@@ -42,6 +42,8 @@ case "$*" in
 *"ps -q --status running worker"*) echo c1 ;;
 *"ps -q --status running ui"*) [ -z "$UI_RUNNING" ] || echo u1 ;;
 *"--no-deps ui"*) [ -z "$UI_UP_FAIL" ] || exit 1 ;;
+*"ps -q --status running tunnel"*) [ -z "$TUNNEL_RUNNING" ] || echo t1 ;;
+*"--no-deps tunnel"*) [ -z "$TUNNEL_UP_FAIL" ] || exit 1 ;;
 *" logs "*)
   echo '{"level":"INFO","msg":"worker drained"}'
   n=$(grep -c ' logs ' "$CALLS")
@@ -172,6 +174,58 @@ func TestARunningUIFollowsTheRelease(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(r.state, "ui")); (err == nil) != want {
 			t.Errorf("ui running %q: ui tag recorded %v", running, err == nil)
 		}
+	}
+}
+
+// A running tunnel is recreated after both doctors; one that is off, or a first install, stays off.
+func TestARunningTunnelFollowsTheRelease(t *testing.T) {
+	t.Parallel()
+	for running, want := range map[string]bool{"1": true, "": false} {
+		r := newStableRepo(t, true)
+		out, calls, err := r.up("TUNNEL_RUNNING=" + running)
+		if err != nil {
+			t.Fatalf("%v: %s\n%s", err, out, calls)
+		}
+		if got := strings.Contains(calls, "--profile tunnel up -d --no-deps tunnel"); got != want {
+			t.Errorf("tunnel running %q: restarted %v, want %v:\n%s", running, got, want, calls)
+		}
+		if want {
+			check, up, drain := at(calls, "--profile tunnel ps -q --status running tunnel"), at(calls, "--profile tunnel up -d --no-deps tunnel"), at(calls, " kill ")
+			if check < 0 || check >= drain || drain >= at(calls, "doctor --worker") || at(calls, "doctor --worker") >= up {
+				t.Errorf("order wrong:\n%s", calls)
+			}
+		}
+	}
+	// No previous release: nothing to ask, nothing started.
+	r := newStableRepo(t, true)
+	if err := os.Remove(filepath.Join(r.state, "current")); err != nil {
+		t.Fatal(err)
+	}
+	if out, calls, err := r.up("TUNNEL_RUNNING=1"); err != nil || strings.Contains(calls, "tunnel") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+}
+
+// A tunnel that does not start is named with the retry command; the release stays.
+func TestATunnelThatFailsAfterASwitchIsNamed(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	out, calls, err := r.up("TUNNEL_RUNNING=1", "TUNNEL_UP_FAIL=1")
+	if err != nil || !strings.Contains(out, "scripts/stable.sh compose --profile tunnel up -d --no-deps tunnel") || !strings.Contains(out, "stable: new is running") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
+	}
+	if b, _ := os.ReadFile(filepath.Join(r.state, "current")); strings.TrimSpace(string(b)) != "new" {
+		t.Errorf("current = %q", b)
+	}
+}
+
+// With the UI and the tunnel running, each is restarted on the new tag.
+func TestTheUIAndTheTunnelBothFollow(t *testing.T) {
+	t.Parallel()
+	r := newStableRepo(t, true)
+	out, calls, err := r.up("UI_RUNNING=1", "TUNNEL_RUNNING=1")
+	if err != nil || !strings.Contains(calls, "--no-deps ui") || !strings.Contains(calls, "--no-deps tunnel") {
+		t.Fatalf("%v: %s\n%s", err, out, calls)
 	}
 }
 

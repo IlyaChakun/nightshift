@@ -147,7 +147,7 @@ ui() {
 }
 
 up() {
-  local tag=$1 previous="" ui_running="" i
+  local tag=$1 previous="" ui_running="" tunnel_running="" i
   if [[ -f $state/current ]]; then previous=$(current); fi
   prepare "$tag"
 
@@ -156,6 +156,7 @@ up() {
   compose "$tag" build ||
     die "build of $tag failed${previous:+; restore the images with: scripts/stable.sh up $previous}"
   if [[ -n $previous ]]; then ui_running=$(compose "$previous" --profile ui ps -q --status running ui 2>/dev/null || true); fi
+  if [[ -n $previous ]]; then tunnel_running=$(compose "$previous" --profile tunnel ps -q --status running tunnel 2>/dev/null || true); fi
   if [[ -n $previous && $previous != "$tag" ]]; then
     drain "$previous"
     echo "$previous" >"$state/previous"
@@ -178,6 +179,12 @@ up() {
     (ui "$tag") || echo "stable: the ui of $tag did not start; retry: scripts/stable.sh ui $tag" >&2
   else
     rm -f "$state/ui" # no UI runs from an older tag; a UI started later is the release's own
+  fi
+  # A running tunnel is recreated too, so a new image reaches it; a tunnel that was off stays off.
+  # One that does not start is named, not rolled back with the release.
+  if [[ -n $tunnel_running ]]; then
+    compose "$tag" --profile tunnel up -d --no-deps tunnel ||
+      echo "stable: the tunnel of $tag did not start; retry: scripts/stable.sh compose --profile tunnel up -d --no-deps tunnel" >&2
   fi
   echo "stable: $tag is running"
 }

@@ -125,7 +125,7 @@ CMD ["work"]
 
 # The read-only web UI (ADR 0035): the app is built once with Node, and only static files and a
 # pinned unprivileged nginx run. `npm ci` takes exactly the lockfile and runs no install scripts.
-FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS ui-build
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS ui-build
 WORKDIR /ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci --ignore-scripts

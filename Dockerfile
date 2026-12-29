@@ -82,7 +82,7 @@ ENTRYPOINT ["/usr/local/bin/smokescreen"]
 # without the library. PLAYWRIGHT_MCP_VERSION pins the browser tool of acceptance jobs (Playwright
 # MCP, in /opt/playwright-mcp; owner decision 2026-11-28): the Verifier browses and saves
 # screenshots through it, with no shell. Leave it empty to build without it.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS worker
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS worker
 ARG CLAUDE_CODE_VERSION=
 ARG CODEX_VERSION=
 ARG MISE_VERSION=
